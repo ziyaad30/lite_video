@@ -179,3 +179,12 @@
 - [x] Finite output `[1,8,4096]`; peak allocated/reserved 43,393,024 / 56,623,104 bytes; warmed-baseline cleanup passed (after cleanup 9,568,256 bytes vs warmed baseline 9,633,792 bytes).
 - [ ] Add and validate the model's actual video RoPE path; then extend to text cross-attention, AV cross-attention, and FFN before claiming a real paired-stream block forward.
 - **Precision constraint:** choose and validate dtype per component. FP16 attention pass on GTX 1650 does not imply FP16 VAE support; VAE may require FP32. Do not impose a global FP16 policy.
+
+ 
+### Video split-RoPE implementation — awaiting local validation
+- [x] Add independently authored split-RoPE frequency generation and application for video attention.
+- [x] Add a standalone shape/finiteness/norm/identity diagnostic.
+- [x] Integrate RoPE into the GGUF-backed video self-attention diagnostic before SDPA.
+- [ ] Run `python debugging\\test_ltx_video_rope.py` on the GTX 1650.
+- [ ] Run `python debugging\\test_gguf_video_attn1.py` and verify finite output, warmed-baseline cleanup, and peak VRAM with RoPE enabled.
+- [ ] Confirm exact production video patch-coordinate construction/configuration before treating this synthetic position grid as model-faithful.
