@@ -269,7 +269,8 @@
 - [x] Add video and audio FFN real-weight diagnostic (`debugging/test_gguf_video_audio_ffn.py`).
 - [x] User ran `debugging\\test_gguf_video_audio_ffn.py` successfully on GTX 1650; both real-weight modality FFNs produced finite outputs and passed warmed-baseline cleanup.
 - [x] Add `debugging/test_gguf_integrated_paired_stream_block.py` to execute the full reviewed paired-stream block order using actual block GGUF weights and synthetic conditioning.
-- [ ] User-run integrated block diagnostic on GTX 1650; investigate any errors before claiming full-block validation. VAE remains deferred.
+- [x] User-run integrated block-1 diagnostic passed on GTX 1650 using real GGUF weights, finite outputs at every stage, and warmed-baseline cleanup.
+- [ ] Run integrated diagnostic on representative edge/interior blocks (0, 24, 47), then implement sequential real-weight block execution with activation persistence and strict GPU-weight release. VAE remains deferred.
 
 ### 2026-12-13 — Bidirectional AV cross-attention diagnostic PASS
 - User ran `debugging/test_gguf_bidirectional_av_cross_attention.py` successfully on NVIDIA GTX 1650 4GB. Both A2V and V2A used actual block-1 GGUF attention projections, Q/K norms, optional gates, output projections, and AV scale/shift tables. Both directions consumed the same pre-cross snapshots.
@@ -293,3 +294,11 @@
 - Uses actual GGUF attention/FFN projections and block modulation tables. Text contexts, token activations, timestep modulation, and cross-timestep inputs are synthetic. Video self-attention uses the configurable latent patch grid; AV video temporal intervals repeat each frame interval across its spatial patches.
 - Default geometry remains diagnostic only: 2 frames × 2 latent rows × 2 latent columns (8 video tokens), 8 audio tokens, and 1024 text-context tokens. This is not a production geometry or a complete generation pipeline.
 - User-run GTX 1650 validation is pending. Command: `python debugging\\test_gguf_integrated_paired_stream_block.py`. Do not start sampler/UI or VAE work until this integrated block passes and sequential block execution is established.
+
+
+### 2026-12-13 — Integrated paired-stream block-1 test passed
+- User-run `debugging/test_gguf_integrated_paired_stream_block.py` passed on NVIDIA GTX 1650 with actual block-1 GGUF weights.
+- All seven stages completed in reviewed order: video self-attention, video text cross-attention, audio self-attention, audio text cross-attention, simultaneous bidirectional AV cross-attention, video FFN, audio FFN.
+- Both output streams were finite with shapes `[1,8,4096]` and `[1,8,2048]`. Per-stage checks passed. Peak CUDA allocated memory was 157,529,600 bytes; peak reserved was 234,881,024 bytes. After cleanup: 9,609,216 allocated bytes versus 23,262,720-byte warmed baseline; allocation-release assertion passed. Elapsed 5.548 seconds.
+- This validates one integrated block with real block weights, not production conditioning or the 48-block model. Synthetic activations, text contexts and timestep modulation remain.
+- Next: repeat at blocks 0, 24 and 47 to cover edge/interior tensor layouts. Then implement sequential all-48-block forward with CPU-resident GGUF weights, one active GPU block at a time, and persistent video/audio activations. Continue to defer sampler/UI and VAE.
