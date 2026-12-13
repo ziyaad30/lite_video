@@ -188,3 +188,13 @@
 - [ ] Run `python debugging\\test_ltx_video_rope.py` on the GTX 1650.
 - [ ] Run `python debugging\\test_gguf_video_attn1.py` and verify finite output, warmed-baseline cleanup, and peak VRAM with RoPE enabled.
 - [ ] Confirm exact production video patch-coordinate construction/configuration before treating this synthetic position grid as model-faithful.
+
+ 
+### Video split-RoPE — equation ordering correction; rerun required
+- [x] User-side first run passed on GTX 1650: finite output, norm error 0.001708, identity error 0.0; integrated GGUF attention finite and warmed-baseline cleanup passed.
+- [x] Audit frequency flatten order against the pinned public LTX math. Corrected from axis-major to required [token, frequency, axis].
+- [x] Add equation-level cosine/sine reference check to the standalone RoPE test.
+- [x] Correct integrated diagnostic metadata so it reports RoPE applied and only lists text attention, AV cross-attention, FFN, and block modulation as omitted.
+- [ ] Rerun python debugging\test_ltx_video_rope.py and confirm frequency_reference_max_error is below 0.001.
+- [ ] Rerun python debugging\test_gguf_video_attn1.py and confirm rope_applied=true, finite output, warmed-baseline cleanup, and peak VRAM.
+- [ ] Independently derive actual video patch interval construction from latent geometry/patchification; synthetic position coordinates are not production parity.
