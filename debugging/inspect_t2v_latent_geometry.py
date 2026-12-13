@@ -52,8 +52,21 @@ def build_geometry(frames: int, fps: float, width: int, height: int,
     audio_channels = int(dd["z_channels"])
     audio_freq = int(dd["mel_bins"]) // latent_downsample
     audio_latents_per_second = sample_rate / hop / latent_downsample
+    # Match AudioVAE.num_of_latents_from_frames() exactly. Its input is the
+    # frame COUNT, not the last frame timestamp (frames - 1) / fps.
     duration = frames / fps
+    frame_timestamp_span = max(0, frames - 1) / fps
     audio_t = round(duration * audio_latents_per_second)
+
+    # Reproduce the causal patchifier interval endpoints in seconds.
+    video_temporal_scale = 8
+    video_decoded_frames = video_t * video_temporal_scale - (video_temporal_scale - 1)
+    video_position_start = max(0, 1 - video_temporal_scale) / fps
+    video_position_end = max(0, video_t * video_temporal_scale + 1 - video_temporal_scale) / fps
+    audio_position_start = max(0, 1 - latent_downsample) * hop / sample_rate
+    audio_position_end = max(0, audio_t * latent_downsample + 1 - latent_downsample) * hop / sample_rate
+    audio_output_mel_frames = audio_t * latent_downsample - (latent_downsample - 1)
+    audio_output_duration = audio_output_mel_frames * hop / sample_rate
 
     video_shape = [1, video_channels, video_t, video_h, video_w]
     audio_shape = [1, audio_channels, audio_t, audio_freq]
@@ -63,7 +76,10 @@ def build_geometry(frames: int, fps: float, width: int, height: int,
         "video": {
             "latent_shape": video_shape,
             "transformer_tokens": video_t * video_h * video_w,
-            "compression": {"temporal": 8, "height": 32, "width": 32},
+            "decoded_frames": video_decoded_frames,
+            "requested_frame_count_roundtrips_exactly": video_decoded_frames == frames,
+            "rope_temporal_bounds_seconds": [video_position_start, video_position_end],
+            "compression": {"temporal": video_temporal_scale, "height": 32, "width": 32},
         },
         "audio": {
             "latent_shape": audio_shape,
@@ -73,11 +89,28 @@ def build_geometry(frames: int, fps: float, width: int, height: int,
             "mel_hop_length": hop,
             "latent_downsample_factor": latent_downsample,
             "latents_per_second": audio_latents_per_second,
+            "rope_temporal_bounds_seconds": [audio_position_start, audio_position_end],
+            "decoded_mel_frames": audio_output_mel_frames,
+            "decoded_duration_seconds": audio_output_duration,
+        },
+        "temporal_alignment": {
+            "last_video_frame_timestamp_span_seconds": frame_timestamp_span,
+            "video_frame_count_duration_seconds": duration,
+            "video_rope_support_seconds": video_position_end - video_position_start,
+            "audio_rope_support_seconds": audio_position_end - audio_position_start,
+            "audio_minus_video_rope_end_seconds": audio_position_end - video_position_end,
+            "audio_minus_last_video_frame_timestamp_seconds": audio_position_end - frame_timestamp_span,
+            "audio_minus_video_frame_count_duration_seconds": audio_output_duration - duration,
+            "audio_latent_nominal_step_seconds": 1.0 / audio_latents_per_second,
+            "video_latent_nominal_step_seconds": video_temporal_scale / fps,
         },
         "notes": [
-            "Geometry only; no noise tensors are allocated.",
-            "Video T uses the uploaded runtime's causal floor((F+7)/8) rule.",
-            "Audio T uses the uploaded AudioVAE round(duration*latents_per_second) rule.",
+            "Geometry and causal time-bound audit only; no noise tensors are allocated.",
+            "Video T follows StandaloneVideoVAE.downscale_ratio; decode length is T*8-7.",
+            "Audio T follows AudioVAE.num_of_latents_from_frames exactly: round((frames/fps)*latents_per_second).",
+            "Video and audio token counts are not expected to match; their RoPE bounds are expressed in seconds and reported above.",
+            "Frame timestamp span is (frames-1)/fps; frame-count duration is frames/fps. They are distinct conventions.",
+            "Audio decode support follows the causal target length T*4-3 mel frames.",
             "This does not establish transformer timestep/modulation or noise dtype.",
         ],
     }
