@@ -51,6 +51,18 @@ def finite(*values: torch.Tensor) -> bool:
     return all(bool(torch.isfinite(value).all().item()) for value in values)
 
 
+def ram_snapshot() -> dict:
+    try:
+        import psutil
+        process = psutil.Process()
+        return {
+            "process_rss_bytes": int(process.memory_info().rss),
+            "system_available_bytes": int(psutil.virtual_memory().available),
+        }
+    except Exception:
+        return {"process_rss_bytes": None, "system_available_bytes": None}
+
+
 def trim_working_set() -> bool:
     if os.name != "nt":
         return False
@@ -334,6 +346,8 @@ def run(args):
     max_peak_reserved = 0
     min_free_bytes = int(torch.cuda.mem_get_info()[0])
     max_matrix_bytes = 0
+    max_process_rss = 0
+    min_system_available = None
     completed = []
     trim_events = 0
     started = args.started
@@ -373,11 +387,19 @@ def run(args):
             trimmed = trim_working_set()
             if trimmed:
                 trim_events += 1
+        ram = ram_snapshot()
+        if ram["process_rss_bytes"] is not None:
+            max_process_rss = max(max_process_rss, ram["process_rss_bytes"])
+        if ram["system_available_bytes"] is not None:
+            min_system_available = (ram["system_available_bytes"] if min_system_available is None
+                                    else min(min_system_available, ram["system_available_bytes"]))
         emit(
             "block_complete", completed=position, total=len(blocks), block=block,
             allocated_bytes=after["allocated_bytes"],
             reserved_bytes=after["reserved_bytes"], free_bytes=after["free_bytes"],
             max_peak_allocated_bytes=max_peak_allocated,
+            process_rss_bytes=ram["process_rss_bytes"],
+            system_available_bytes=ram["system_available_bytes"],
             working_set_trimmed=trimmed,
             elapsed_seconds=round(time.perf_counter() - started, 3),
         )
@@ -417,6 +439,8 @@ def run(args):
         "peak_reserved_bytes": max_peak_reserved,
         "max_single_matrix_gpu_bytes": max_matrix_bytes,
         "min_free_bytes": min_free_bytes,
+        "max_process_rss_bytes": max_process_rss or None,
+        "min_system_available_bytes": min_system_available,
         "after_final_cleanup": after_cleanup,
         "block_gpu_weights_released_each_boundary": True,
         "final_cleanup_released": cleanup_released,
