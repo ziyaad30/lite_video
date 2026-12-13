@@ -109,6 +109,8 @@ def _load_connector_block(reader, tensor_map, runtime_module, cfg, block_index):
         if tensor is None:
             raise KeyError(f"Missing LTX-2.3 connector tensor: {gguf_name}")
         elements = int(tensor.n_elements)
+        if elements * 4 > 320 * 1024 * 1024:
+            raise MemoryError(f"Connector tensor exceeds 320 MiB decode limit: {gguf_name}")
         expected_shape = (
             tuple(reversed([int(v) for v in tensor.shape]))
             if parameter.ndim == 2
