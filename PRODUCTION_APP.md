@@ -11,7 +11,14 @@ Updated: 2026-12-14
 - Duration is displayed as frame count divided by FPS.
 - Sampler step count has no UI maximum; the production sampler must reject non-positive values and validate schedule/model constraints.
 
-## Current state — honest boundary
+## Current state — production engine and Studio connected
+
+- The validated real-input LTX-2.3 paired-stream generation path has been extracted into `engine/` and is invoked as a standalone production process. It has no imports from `debugging/`.
+- `app.py` now manages generation jobs, stage/block progress, cancellation, playback, and MP4 download.
+- The browser UI exposes only the prompt and width/height fields; it does not expose logs or diagnostic data.
+- The pipeline retains the tested sequential conditioning → transformer → video decode → audio decode → MP4 mux lifecycle.
+
+## Current state — local hardware verification pending
 
 The current UI shell and Flask routes are in place, but the reusable production generation pipeline is not yet integrated. The `POST /api/run` route deliberately returns HTTP 503 rather than launching a diagnostic and pretending sampled latents are a finished video.
 

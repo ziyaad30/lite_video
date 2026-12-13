@@ -518,3 +518,12 @@
 - [ ] Show only minimal user-facing states (ready, generating, complete, or error) where needed; no live log output. A simple progress indicator is acceptable only if driven by the pipeline's real progress callback and displayed without diagnostic detail.
 - [ ] Keep the UI separate from the generation engine. It must call the reusable pipeline API and must not import or execute debugging scripts.
 - [ ] Preserve the strict sequential model-residency lifecycle, cancellation/cleanup behavior, and no-intermediate-latent-disk-write requirement.
+
+
+## Production pipeline and Studio implementation
+
+- [x] Extract the validated real-input paired video/audio generation path into `engine/`; production imports do not reference `debugging/`.
+- [x] Add runtime geometry arguments for width, height, frames, FPS and positive sampler steps; width/height are validated against the model's 32-pixel geometry requirement.
+- [x] Add Flask job management, structured stage/block progress, cancellation, MP4 playback and download routes.
+- [x] Replace the disabled UI shell with the clean Krea-inspired video Studio: prompt, width and height only; square-corner controls; no logs or diagnostic console.
+- [ ] Pull and run the Studio locally with the configured model assets; verify a UI-triggered generation produces a playable MP4 with both streams.

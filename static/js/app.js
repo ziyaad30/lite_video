@@ -1,45 +1,17 @@
-const form=document.getElementById("run-form");
-const promptInput=document.getElementById("prompt");
-const runButton=document.getElementById("run-button");
-const preview=document.getElementById("video-preview");
-const emptyPreview=document.getElementById("preview-empty");
-const promptCount=document.getElementById("prompt-count");
-const duration=document.getElementById("duration");
-
-function updateDuration(){
-  const frames=Number(document.getElementById("frames").value);
-  const fps=Number(document.getElementById("fps").value);
-  duration.textContent=frames>0&&fps>0?(frames/fps).toFixed(2)+" sec":"—";
-}
-function updatePromptCount(){promptCount.textContent=promptInput.value.length+" / 10000";}
-for(const id of ["frames","fps"]) document.getElementById(id).addEventListener("input",updateDuration);
-promptInput.addEventListener("input",updatePromptCount);
-preview.addEventListener("loadedmetadata",()=>{
-  emptyPreview.hidden=true;
-  document.getElementById("output-state").textContent="READY";
-  document.getElementById("video-meta").textContent=preview.videoWidth+" × "+preview.videoHeight+" · "+preview.duration.toFixed(2)+" sec";
+const $=id=>document.getElementById(id);
+const form=$("form"),prompt=$("prompt"),preview=$("preview");
+let activeJob=null,pollHandle=null,startedAt=0,clockHandle=null;
+const setProgress=(value,label)=>{$("fill").style.width=Math.round(value*100)+"%";$("percent").textContent=Math.round(value*100)+"%";if(label)$("stage").textContent=label;};
+function elapsed(){if(!startedAt)return "00:00:00";const s=Math.floor((Date.now()-startedAt)/1000);return [Math.floor(s/3600),Math.floor(s%3600/60),s%60].map(n=>String(n).padStart(2,"0")).join(":");}
+prompt.addEventListener("input",()=>$("count").textContent=prompt.value.length+" / 10000");
+preview.addEventListener("loadedmetadata",()=>{$("empty").hidden=true;$("output-state").textContent="COMPLETE";$("meta").textContent=preview.videoWidth+" × "+preview.videoHeight+" · "+preview.duration.toFixed(2)+" sec · video + audio";});
+form.addEventListener("submit",async e=>{
+ e.preventDefault();$("notice").hidden=true;
+ const width=Number($("width").value),height=Number($("height").value);
+ if(!prompt.value.trim()||!Number.isInteger(width)||!Number.isInteger(height)||width<=0||height<=0||width%32||height%32){$("notice").textContent="Enter a prompt and valid dimensions (multiples of 32).";$("notice").hidden=false;return;}
+ $("generate").disabled=true;$("generate").textContent="STARTING…";$("output-state").textContent="GENERATING";$("state").textContent="GENERATING";setProgress(.01,"Starting generation");startedAt=Date.now();clockHandle=setInterval(()=>$("elapsed").textContent=elapsed(),500);
+ try{const r=await fetch("/api/run",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt:prompt.value.trim(),width,height})});const data=await r.json();if(!r.ok)throw new Error(data.error||"Could not start generation.");activeJob=data.job_id;poll();}
+ catch(err){fail(err.message);}
 });
-preview.addEventListener("error",()=>{
-  document.getElementById("output-state").textContent="PREVIEW ERROR";
-});
-form.addEventListener("submit",async event=>{
-  event.preventDefault();
-  const payload={
-    prompt:promptInput.value.trim(),
-    width:Number(document.getElementById("width").value),
-    height:Number(document.getElementById("height").value),
-    frames:Number(document.getElementById("frames").value),
-    fps:Number(document.getElementById("fps").value),
-    steps:Number(document.getElementById("steps").value),
-    seed:Number(document.getElementById("seed").value)
-  };
-  try{
-    const response=await fetch("/api/run",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
-    const result=await response.json();
-    if(!response.ok) throw new Error(result.error||"Generation could not start.");
-  }catch(error){
-    document.getElementById("engine-notice").textContent=error.message;
-  }
-});
-updateDuration();
-updatePromptCount();
+async function poll(){if(!activeJob)return;try{const r=await fetch("/api/jobs/"+activeJob);const j=await r.json();setProgress(j.progress||0,j.stage||"Generating");if(j.status==="complete"){preview.src=j.video_url;$("download").href=j.video_url+"/download";$("download").hidden=false;$("state").textContent="COMPLETE";$("output-state").textContent="COMPLETE";$("generate").disabled=false;$("generate").innerHTML="<span>↻</span> GENERATE ANOTHER";clearInterval(clockHandle);$("elapsed").textContent=elapsed();activeJob=null;return;}if(j.status==="error"){fail(j.error||"Generation failed.");return;}if(j.status==="cancelled"){fail("Generation cancelled.");return;}pollHandle=setTimeout(poll,1000);}catch(err){fail(err.message);}}
+function fail(message){clearTimeout(pollHandle);clearInterval(clockHandle);$("notice").textContent=message;$("notice").hidden=false;$("state").textContent="ERROR";$("output-state").textContent="ERROR";$("stage").textContent="Generation failed";$("generate").disabled=false;$("generate").innerHTML="<span>↻</span> TRY AGAIN";activeJob=null;}
