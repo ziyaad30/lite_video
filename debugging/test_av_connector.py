@@ -12,10 +12,12 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from management.settings import LTX_GGUF
+
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--gguf", required=True, help="Path to the LTX-2.3 transformer GGUF")
+    parser.add_argument("--gguf", default=str(LTX_GGUF), help="Path to the LTX-2.3 transformer GGUF")
     parser.add_argument("--modality", choices=("video", "audio"), required=True)
     parser.add_argument("--tokens", type=int, default=1024)
     args = parser.parse_args()
@@ -24,6 +26,8 @@ def main() -> int:
         import torch
         from gguf import GGUFReader
         from conditioning import conditioning_v23, embeddings_connector
+        if not Path(args.gguf).is_file():
+            raise FileNotFoundError(f"ltx_gguf_not_found:{args.gguf}")
         if not torch.cuda.is_available():
             raise RuntimeError("CUDA is required; CPU fallback is intentionally disabled")
         if args.tokens <= 0:
@@ -43,7 +47,7 @@ def main() -> int:
             raise RuntimeError(f"connector_output_shape_or_mask_invalid:{tuple(output.shape)}")
         if output.device.type != "cuda" or not bool(torch.isfinite(output).all().item()):
             raise RuntimeError("connector_output_not_finite_cuda")
-        result = {"status":"ok","test":"av_connector","modality":args.modality,"real_gguf_weights":True,"blocks":8,"registers":128,"input_shape":list(sample.shape),"output_shape":list(output.shape),"dtype":str(output.dtype),"device":str(output.device),"peak_allocated_bytes":int(torch.cuda.max_memory_allocated()),"peak_reserved_bytes":int(torch.cuda.max_memory_reserved()),"finite":True,"elapsed_seconds":round(time.perf_counter()-started,3)}
+        result = {"status":"ok","test":"av_connector","modality":args.modality,"model_path":str(Path(args.gguf)),"real_gguf_weights":True,"blocks":8,"registers":128,"input_shape":list(sample.shape),"output_shape":list(output.shape),"dtype":str(output.dtype),"device":str(output.device),"peak_allocated_bytes":int(torch.cuda.max_memory_allocated()),"peak_reserved_bytes":int(torch.cuda.max_memory_reserved()),"finite":True,"elapsed_seconds":round(time.perf_counter()-started,3)}
         print(json.dumps(result,separators=(",",":")))
         del output, sample, connector, reader
         gc.collect()
