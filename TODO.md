@@ -217,7 +217,7 @@
 - [x] Keep RoPE on attn1 only; attn2 text cross-attention does not use RoPE.
 - [x] Run corrected attn1 with RoPE and latent patch positions after the frequency-order fix.
 - [x] Run attn2 with 1024 context tokens: finite output and warmed-baseline cleanup passed on GTX 1650.
-- [x] Add a focused video prefix diagnostic for block AdaLN, residuals, self-attention and text cross-attention; local execution remains pending.
+- [x] Add and run the focused video prefix diagnostic for block AdaLN, residuals, self-attention and text cross-attention.
 
 
 ### 2026-12-13 — Corrected video attention diagnostics PASS
@@ -227,7 +227,7 @@
 - [x] Both attention module tests release measured allocations to the warmed baseline. The persistent 9,568,256-byte CUDA allocation is the previously attributed first-GEMM backend allocation and is excluded by warming before measurement.
 - [x] Run `debugging/test_gguf_video_block_prefix.py`: real GGUF attn1/attn2 weights and actual block scale_shift_table/prompt_scale_shift_table; synthetic video/context/timestep activations; video self-attention AdaLN + gated residual; then text cross-attention query/KV AdaLN + gated residual.
 - [x] Confirmed output [1,8,4096], finite values, warmed-baseline cleanup, and measured peak CUDA memory on GTX 1650: peak allocated/reserved 77,668,864 / 92,274,688 bytes; runtime 2.142 seconds; checksum 801.120361.
-- [ ] This remains a video-only block prefix. Audio self/text attention, bidirectional AV cross-attention, and both FFNs are still required before a full paired-stream block forward can be claimed.
+- [ ] Extend the audio stream with real GGUF audio self/text attention, then integrate bidirectional AV cross-attention and both FFNs before claiming a full paired-stream block forward.
 
 
 ### Video block-prefix diagnostic — PASS (2026-12-13)
@@ -242,3 +242,12 @@
 - [ ] Download the LTX-2.3 distilled audio VAE checkpoint: https://huggingface.co/unsloth/LTX-2.3-GGUF/blob/main/vae/ltx-2.3-22b-distilled_audio_vae.safetensors
 - [ ] Download the LTX-2.3 distilled video VAE checkpoint: https://huggingface.co/unsloth/LTX-2.3-GGUF/blob/main/vae/ltx-2.3-22b-distilled_video_vae.safetensors
 - Keep both large VAE checkpoint files local; do not commit model binaries to GitHub. After downloading, record local paths and SHA-256 hashes. Validate audio and video VAE dtype support independently on the GTX 1650; do not assume FP16 works for either component.
+
+
+### Audio block-prefix diagnostic — implemented, awaiting local CUDA run (2026-12-13)
+- [x] Add `debugging/test_gguf_audio_block_prefix.py` using the actual block's `audio_attn1`, `audio_attn2`, `audio_scale_shift_table`, and `audio_prompt_scale_shift_table` GGUF tensors.
+- [x] Implement audio 1D split-RoPE using causal AudioPatchifier time bounds in seconds, 16 kHz sample rate, 160-sample hop, latent downsample factor 4, theta 10000, and model default max position 20.
+- [x] Execute audio self-attention AdaLN + RoPE + gated residual, then audio text cross-attention query/KV AdaLN + gated residual. Activations/context/timestep modulation are synthetic; all attention and modulation weights are real GGUF tensors.
+- [ ] Run locally: `python debugging\\test_gguf_audio_block_prefix.py`.
+- [ ] Confirm finite output `[1,8,2048]`, audio position/RoPE path, warmed-baseline cleanup, and peak CUDA allocated/reserved on GTX 1650.
+- [ ] After audio prefix passes, implement both directions of AV cross-attention using pre-cross snapshots and per-modality AdaLN; then implement video/audio FFNs. The VAE remains deferred until transformer forward is complete.
