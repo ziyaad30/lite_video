@@ -1,10 +1,9 @@
 #!/usr/bin/env python
-"""Production-input, real-conditioned paired-block integration diagnostic.
+"""End-to-end LTX-2.3 T2V diagnostic: real conditioning, sampling, both VAEs, and MP4 mux.
 
-Conditioning runs in a short-lived child process. The child exits before the
-parent opens the transformer GGUF, ensuring llama_cpp/Gemma and transformer
-weights/readers never overlap. Only CPU conditioning tensors cross the stage
-boundary. No VAE, sampler, intermediate file, or UI is used.
+Gemma runs in an isolated child. Transformer sampling completes and unloads
+before the Video VAE is loaded; the Video VAE closes before Audio VAE loading.
+The final MP4 is verified to contain both video and audio streams.
 """
 from __future__ import annotations
 
@@ -620,7 +619,7 @@ def main():
     except Exception as exc:
         print(json.dumps({
             "status": "error",
-            "test": "real_input_conditioned_full_euler_schedule",
+            "test": "real_input_conditioned_video_audio_generation",
             "error_type": type(exc).__name__,
             "error": str(exc)[:220],
             "elapsed_seconds": round(time.perf_counter() - started, 3),
