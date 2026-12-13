@@ -878,3 +878,13 @@ The future reusable `video_pipeline` must preserve the strict five-stage non-ove
 - Updated `debugging/test_real_input_conditioned_paired_blocks.py` to use the editable top-level `TEST_STEPS = 2` setting instead of a `--steps` command-line argument. Set this value to any integer from 2 through 8 before running; the script rejects values outside that range. The default diagnostic now runs 2 steps (96 block-step pairs), rather than the full 8-step/384-pair schedule.
 - The underlying `make_sigma_schedule()` remains reusable for arbitrary positive counts; the 2–8 restriction applies only to this convenient real-checkpoint diagnostic setting. Choosing 8 executes the exact canonical schedule.
 - User requested no extra `py_compile` command; local instructions should contain only the actual diagnostic command. The current GitHub-hosted edit has not yet been executed against the local checkpoints.
+
+
+### 2026-12-14 — Local Flask Studio added
+
+- Added a localhost-only Flask development interface at app.py, with independent templates/index.html, static/css/app.css, and static/js/app.js assets. The visual design uses a dark graphite/green palette, a wide split workspace, and dedicated live-activity/result areas rather than a default centered form.
+- The browser exposes prompt entry and a 2–8 step selector. Flask passes the selected count through LITE_VIDEO_TEST_STEPS; direct diagnostic runs retain the editable TEST_STEPS = 2 default.
+- The activity monitor polls the local status endpoint and displays the diagnostic's per-six-block progress events, completed block-step pairs, step count, elapsed time, and final status. Stop terminates the subprocess tree (including the isolated conditioning child on Windows).
+- The current backend intentionally launches debugging/test_real_input_conditioned_paired_blocks.py. This is a sampler diagnostic, not a complete generation pipeline: it validates and then releases final latents; it does not run either VAE decoder or write a video/audio artifact. The UI states this limitation.
+- Flask is an optional UI dependency in requirements-ui.txt; model/runtime dependencies remain unchanged. Server binds to 127.0.0.1:7860 only.
+- Local validation remains pending: install the optional UI requirement, launch Flask, and run a 2-step browser job. The next engineering gate is still reusable pipeline integration plus strict sequential Video VAE then Audio VAE decode.
