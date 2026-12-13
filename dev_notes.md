@@ -270,3 +270,10 @@ Do not end a response by merely proposing the next step, asking whether to proce
 - Peak CUDA allocated/reserved: 268,435,456 bytes. After deleting the tensor and emptying cache: allocated=0 and reserved=0, with allocation_released=true. This confirms a single 256 MiB matrix can be materialized on CUDA and released cleanly in isolation.
 - Free VRAM changed from 3,456,892,928 to 3,450,601,472 bytes despite allocated/reserved returning to zero. Record this separately; free-driver memory is not identical to PyTorch allocated/reserved accounting.
 - Next gate: stage all 86 tensors of one main transformer block sequentially—dequantize one tensor on CPU, transfer it to CUDA, retain its GPU tensor, then proceed to the next. This measures realistic whole-block weight residency without executing a forward pass. A 512 MiB free-VRAM safety reserve aborts before a transfer that would breach the reserve.
+
+
+### 2026-12-13 — Whole-block CUDA staging result and test correction
+- User staged all 86 tensors in main transformer block 1 successfully: 52 F32 + 27 Q4_K + 7 Q6_K. Total dequantized GPU weight footprint was 1,546,781,440 bytes (~1.44 GiB); largest individual tensor 268,435,456 bytes. Peak CUDA allocated was 1,546,783,744 bytes. The complete block fits on the GTX 1650 4GB in this isolated weights-only test, leaving about 1.91 GB free at the staging peak.
+- The test reported 32 MiB still allocated after release. Root cause identified: Python's checksum loop variable `value` retained a reference to the final GPU tensor (32 MiB) after `del staged`. The test now explicitly deletes that reference.
+- The warning came from passing read-only mmap-backed NumPy arrays to `torch.from_numpy`. The test now copies only arrays whose `flags.writeable` is false before creating the CPU tensor. Quantized payload remains mmap-backed; only the current F32 array is copied into writable CPU storage as needed.
+- Re-run the corrected test to verify no warning and allocation returns to baseline. This was a successful 86/86 staging pass; release accounting was a test-harness lifetime bug, not a block-fit failure.
