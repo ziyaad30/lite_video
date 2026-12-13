@@ -93,6 +93,7 @@ def linear_from_gguf(x: torch.Tensor, tensors: dict, stem: str, device) -> torch
     return y
 
 
+@torch.inference_mode()
 def run(args) -> dict:
     if not torch.cuda.is_available():
         raise RuntimeError("cuda_unavailable")
@@ -151,9 +152,11 @@ def run(args) -> dict:
         raise RuntimeError("non_finite_attention_output")
     checksum=float(output.float().sum().item())
     output_shape=list(output.shape)
-    del output,attended,x,tensors,reader
+    del output,attended,x,q,k,v,tensors,reader
     gc.collect()
+    torch.cuda.synchronize()
     torch.cuda.empty_cache()
+    torch.cuda.synchronize()
     after=snapshot()
     peak_allocated=int(torch.cuda.max_memory_allocated())
     peak_reserved=int(torch.cuda.max_memory_reserved())
