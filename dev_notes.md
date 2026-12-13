@@ -144,3 +144,12 @@
 - All reported byte counts are GGUF stored sizes from metadata, not measured peak GPU allocations. They do not include activation/workspace memory or prove runtime materialization size.
 - Architecture conclusion: **sequential streaming must be designed for the main 48-block stack and the two 8-block connector stacks**, plus a separately reasoned policy for the remaining shared modules. Keep activations/conditioning alive where required, but do not load every supporting tensor onto GPU by default.
 - Next focused inspection: report the exact tensor names, shapes, and types for each connector inner block (with a compact shared-layout representation), and group the remaining outside-stack tensors by exact tensor suffix/shape/type. This is needed to map operations before implementing any loader.
+
+
+### 2026-12-13 — Focused component tensor-name inspection prepared
+- Added `--components` to `debugging/inspect_gguf.py`.
+- This bounded mode reports the exact tensor names, shapes, types, and stored sizes for one representative inner block (block 0) of each connector; the previous inspection established that all eight blocks in each connector share the same shape/type layout.
+- It also reports the exact names, shapes, types, and stored sizes of all tensors outside inner connector blocks. This covers the remaining shared/adaptive-normalization, cross-attention conditioning, patchify/output projection, scale/shift, and connector register tensors without dumping all 4,444 tensors.
+- Default output is unchanged. Do not combine `--components` with `--detail`; `--detail` is unnecessary for this focused step.
+- Next local command: `python debugging\\inspect_gguf.py --components`.
+- Goal: use exact tensor names and shapes to map connector internals and shared components before writing any GGUF tensor loader or GPU execution code.
