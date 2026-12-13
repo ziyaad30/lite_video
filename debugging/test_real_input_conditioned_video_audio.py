@@ -323,6 +323,12 @@ def main():
     reader = None
     try:
         ffmpeg_path = _ffmpeg_executable()
+        encoder_check = subprocess.run(
+            [ffmpeg_path, "-hide_banner", "-encoders"],
+            capture_output=True, text=True,
+        )
+        if encoder_check.returncode != 0 or "libx264" not in encoder_check.stdout:
+            raise RuntimeError("ffmpeg_libx264_encoder_unavailable")
         blocks = parse_blocks(args.blocks)
         sigmas = make_sigma_schedule(steps)
         torch.manual_seed(args.seed)
