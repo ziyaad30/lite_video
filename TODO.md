@@ -326,3 +326,13 @@
 - Step 2 begins with the existing LTX-2.3 conditioning implementation relocated unchanged into `conditioning/conditioning_v23.py` and `conditioning/embeddings_connector.py`.
 - Added diagnostics: `test_conditioning_imports.py`, `test_gemma_feature_capture.py`, `test_av_connector.py`, and `test_conditioning_v23.py`. These cover package imports, real Gemma layer capture, each real GGUF AV connector independently, and complete real text-conditioning output. Local hardware runs are pending.
 - Next: run package import smoke, then Gemma feature capture, then video and audio connectors individually, then full conditioning. Do not start sampler/UI/VAE work until real text conditioning and transformer integration are validated.
+
+
+### Local model paths configured — 2026-12-13
+- [x] Add `management/settings.py` as the single local path configuration used by the conditioning diagnostics.
+- [x] Configure the currently available Gemma 3 12B IT Q3_K_S GGUF (temporary until the user obtains Q3_K_M): `C:\\Users\\User\\PycharmProjects\\pythonProject\\models\\clip\\gemma-3-12b-it-Q3_K_S.gguf`.
+- [x] Configure the distilled embeddings connector aggregate projection: `C:\\Users\\User\\PycharmProjects\\pythonProject\\models\\clip\\ltx-2.3-22b-distilled_embeddings_connectors.safetensors`.
+- [x] Configure the LTX-2.3 distilled Q4_K_M transformer GGUF path already used for the streaming diagnostics.
+- [x] Update Gemma capture, AV connector, and end-to-end conditioning tests to use these defaults; command-line overrides remain available.
+- [ ] Obtain and configure the video and audio VAE checkpoint paths. They are required to establish the correct initial empty latent tensors for the first T2V run, even though VAE decoding is deferred.
+- [ ] Run the conditioning tests locally in order; the configured Windows paths are not accessible from the GitHub environment.
