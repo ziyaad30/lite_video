@@ -153,3 +153,19 @@
 - Default output is unchanged. Do not combine `--components` with `--detail`; `--detail` is unnecessary for this focused step.
 - Next local command: `python debugging\\inspect_gguf.py --components`.
 - Goal: use exact tensor names and shapes to map connector internals and shared components before writing any GGUF tensor loader or GPU execution code.
+
+ 
+### 2026-12-13 — Component tensor inventory results
+- The user's `--components` inspection completed successfully on the local 17,763,015,328-byte GGUF (4,444 tensors).
+- Main transformer layout details confirmed: block 0 and 47 each contain 52 F32 + 34 Q5_K tensors; blocks 1–46 each contain 52 F32 + 27 Q4_K + 7 Q6_K tensors. All have 86 tensors, but endpoint quantization differs.
+- Audio connector inner block 0 exact layout: 16 tensors — 7 BF16 projection/gate/FFN matrices and 9 F32 bias/norm vectors. Matrix shapes are based on width 2048 and FFN width 8192. All 8 inner blocks share the same shape/type layout. The 8 blocks plus learnable registers account for 129 tensors / 808,125,440 stored bytes.
+- Video connector inner block 0 exact layout: 16 tensors — 7 BF16 projection/gate/FFN matrices and 9 F32 bias/norm vectors. Matrix shapes are based on width 4096 and FFN width 16384. All 8 inner blocks share the same shape/type layout. The 8 blocks plus learnable registers account for 129 tensors / 3,226,862,592 stored bytes.
+- Exact connector tensor inventory identifies self-attention Q/K/V/output projections, Q/K norms, gated-attention projection, and two FFN projections. This identifies the parameter groups, but does not alone prove the connector forward-pass ordering or operation details.
+- Exact outside-inner-block inventory identifies:
+  - Main `adaln_single` (6 tensors; 675,463,168 stored bytes), including a 4096×36864 F32 linear weight.
+  - Audio `audio_adaln_single` (6; 169,959,424 bytes) and `audio_prompt_adaln_single` (6; 52,461,568 bytes).
+  - Main `prompt_adaln_single` (6; 205,586,432 bytes).
+  - Cross-modal AdaLN groups: `av_ca_a2v_gate_adaln_single` (6; 138,461,184 bytes), `av_ca_audio_scale_shift_adaln_single` (6; 86,032,384 bytes), `av_ca_v2a_gate_adaln_single` (6; 35,676,160 bytes), and `av_ca_video_scale_shift_adaln_single` (6; 339,836,928 bytes).
+  - Small patchify/output projections and scale-shift tables, plus connector learnable registers.
+- All sizes above are GGUF stored sizes, not runtime GPU allocation measurements. F32 tensors are not quantized in this checkpoint; residency must still be chosen from execution lifetime and available VRAM, not from prefix names alone.
+- Inventory stage is now complete enough to stop adding broad tensor dumps. Next stage is architecture mapping against the official LTX-2.3 implementation: identify model/connector forward order, tensor-to-module mapping, shared-module call sites, and tensor lifetimes. Do not copy old project code or begin loader implementation until this map is established.
