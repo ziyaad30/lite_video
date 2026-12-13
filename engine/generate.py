@@ -516,8 +516,8 @@ def main():
                 completed_pairs += 1
                 if not trim_working_set() and sys.platform == "win32":
                     raise RuntimeError("working_set_trim_failed")
-                if position % 6 == 0 or position == len(blocks):
-                    print(json.dumps({
+                # Emit progress after every completed transformer block.
+                print(json.dumps({
                         "event": "block_progress", "step": step_index, "steps": steps,
                         "completed_pairs": completed_pairs, "total_pairs": total_pairs,
                         "completed_blocks": position, "total_blocks": len(blocks),
@@ -526,7 +526,7 @@ def main():
                         "peak_allocated_bytes": max_peak_allocated,
                         "peak_reserved_bytes": max_peak_reserved,
                         "elapsed_seconds": round(time.perf_counter() - started, 3),
-                    }, separators=(",", ":")), file=sys.stderr, flush=True)
+                }, separators=(",", ":")), file=sys.stderr, flush=True)
                 torch.cuda.reset_peak_memory_stats(device)
 
             video_velocity_tokens = output_head(video, video_output_embedding, tensors, "video", VIDEO_WIDTH, norm_eps)
