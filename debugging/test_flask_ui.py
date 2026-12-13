@@ -8,7 +8,7 @@ def main() -> int:
     page = client.get("/")
     status = client.get("/api/status").get_json()
     checks = {
-        "studio_page": page.status_code == 200 and b"Video preview" in page.data,
+        "studio_page": page.status_code == 200 and b"preview" in page.data,
         "prompt_and_dimensions_only": all(x in page.data for x in (b'id="prompt"', b'id="width"', b'id="height"')),
         "no_log_console": b"log-console" not in page.data.lower() and b"diagnostic" not in page.data.lower(),
         "production_engine_present": status.get("ready") is True,

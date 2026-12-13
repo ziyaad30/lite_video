@@ -13,7 +13,7 @@ from pathlib import Path
 
 # Running ``python debugging\\script.py`` sets sys.path[0] to debugging/.
 # Add the checkout root so the shared management settings package is importable.
-REPO_ROOT = Path(__file__).resolve().parents[1]
+REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
