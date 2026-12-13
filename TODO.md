@@ -67,5 +67,5 @@
 
 ### RAM-safe full-stack test correction — 2026-12-13
 - [x] Reviewed Krea 2 LowVRAM LOWVRAM_OPTIMIZATION.md: Windows process working-set trim via psapi.EmptyWorkingSet every 7 completed blocks (tested default), plus final-block trim; distinct from CUDA cache clearing.
-- [ ] Update the sequential CUDA cycle test to collect Python garbage and trim the Windows working set every 7 completed blocks and at the final boundary; report trim count/support in JSON.
+- [x] Update the sequential CUDA cycle test to collect Python garbage and trim the Windows working set every 7 completed blocks and at the final boundary; report trim count/support in JSON.
 - [ ] Rerun the full 48-block cycle only after this correction. Watch system RAM and stop if it approaches the 15.9 GB limit. The previous 15.1 GB run was stopped and is not a pass.
