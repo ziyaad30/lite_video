@@ -302,3 +302,11 @@
 - Both output streams were finite with shapes `[1,8,4096]` and `[1,8,2048]`. Per-stage checks passed. Peak CUDA allocated memory was 157,529,600 bytes; peak reserved was 234,881,024 bytes. After cleanup: 9,609,216 allocated bytes versus 23,262,720-byte warmed baseline; allocation-release assertion passed. Elapsed 5.548 seconds.
 - This validates one integrated block with real block weights, not production conditioning or the 48-block model. Synthetic activations, text contexts and timestep modulation remain.
 - Next: repeat at blocks 0, 24 and 47 to cover edge/interior tensor layouts. Then implement sequential all-48-block forward with CPU-resident GGUF weights, one active GPU block at a time, and persistent video/audio activations. Continue to defer sampler/UI and VAE.
+
+
+### 2026-12-13 — Representative integrated block layouts PASS
+- User ran the complete real-weight paired-stream block diagnostic at block indices 0, 24 and 47 on NVIDIA GTX 1650 4GB. All three passed all seven stages with finite video/audio outputs and warmed-baseline allocation cleanup.
+- Each returned video `[1,8,4096]` and audio `[1,8,2048]`; peak allocated/reserved memory was identical across runs: 157,529,600 / 234,881,024 bytes.
+- Runtime: block 0 = 7.461 s; block 24 = 5.771 s; block 47 = 6.853 s. Post-cleanup allocated memory was 9,609,216 bytes for all runs.
+- This validates first, middle and last block parameter layouts and operation compatibility at diagnostic geometry. Inputs and conditioning remain synthetic; no production conditioning or full 48-block execution has been validated yet.
+- Next implementation gate: sequential real-weight paired-stream execution across all 48 blocks. Keep GGUF weights CPU-resident, stage one block at a time, preserve both activation streams, and prove each block's GPU weights are released before the next block is staged. No sampler/UI or VAE until that passes.
