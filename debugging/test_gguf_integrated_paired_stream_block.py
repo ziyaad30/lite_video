@@ -112,7 +112,7 @@ def run(args):
         use_interval_midpoints=True, dtype=dtype)
     a_bounds = audio_position_bounds(args.audio_tokens, device)
     a_rope = audio_split_rope(a_bounds, dtype)
-    v_bounds = temporal_bounds(args.video_tokens, device, args.fps)
+    v_bounds = temporal_bounds(args.frames, device, args.fps).repeat_interleave(\n        args.latent_height * args.latent_width, dim=2)
     v_av_rope = audio_split_rope(v_bounds, dtype)
 
     # Warm representative real projections and FFN GEMMs before baseline.
