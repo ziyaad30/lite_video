@@ -1,5 +1,9 @@
 # Development Notes — Lite Video
 
+## Project direction
+- `TODO.md` is the project roadmap. **Priority 1 is sequential block streaming**, the foundation for everything that follows. Complete its inspection, implementation, and validation gates before sampler, end-to-end generation, or UI work.
+- Keep `TODO.md` and this file aligned: the TODO tracks outstanding work; this file records architecture constraints, test procedures, and measured findings.
+
 ## Project rules (must follow)
 
 ### Output and test logging
@@ -121,3 +125,10 @@
 - Other non-block groups include timestep/adaptive-normalization modules, patchify projections, output projections, scale/shift tables, and audio/video cross-attention conditioning modules.
 - Updated `debugging/inspect_gguf.py` to report shape/type groups for main blocks 0, 1, and 47, plus per-inner-block counts, quantization types, stored bytes, and layout consistency for each connector.
 - Next user action: pull and run `python debugging\\inspect_gguf.py`; paste the compact JSON. This remains metadata-only inspection with no tensor dequantization or CUDA work.
+
+
+### Project roadmap reference — 2026-12-13
+- Created `TODO.md` and made **1. Foundation: Sequential Block Streaming** the first and prerequisite project priority.
+- The required behavior and validation gates are defined in `TODO.md`: CPU-resident GGUF weights; only the active block materialized on GPU; execute then release before loading the next; preserve activations/residual state; no full-transformer GPU fallback.
+- The TODO explicitly includes mapping the main transformer, endpoint differences, audio/video connector inner blocks, and all shared/non-block tensors before selecting their residency policies.
+- Sampler, end-to-end generation, and UI work must wait until sequential block streaming is understood and validated.
