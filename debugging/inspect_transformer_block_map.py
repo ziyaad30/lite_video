@@ -17,8 +17,8 @@ except Exception as exc:
     print(json.dumps({"status":"error","error":"dependency_import_failed","detail":str(exc)[:160]},separators=(",",":")))
     raise SystemExit(2)
 
-BLOCK_RE = re.compile(r"(?:^|\\.)transformer_blocks\\.(\\d+)(?:\\.|$)")
-DEFAULT_GGUF = r"C:\\Users\\User\\PycharmProjects\\pythonProject\\models\\diffusion_models\\LTX-2.3-22B-distilled-1.1-Q4_K_M.gguf"
+BLOCK_RE = re.compile(r"(?:^|\.)transformer_blocks\.(\d+)(?:\.|$)")
+DEFAULT_GGUF = r"C:\Users\User\PycharmProjects\pythonProject\models\diffusion_models\LTX-2.3-22B-distilled-1.1-Q4_K_M.gguf"
 
 
 def inspect(path: Path, block_id: int) -> dict:
