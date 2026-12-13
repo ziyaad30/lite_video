@@ -1,0 +1,198 @@
+#!/usr/bin/env python
+"""Run a real GGUF-backed video self-attention core on small synthetic activations.
+
+Loads only attn1 parameters from one GGUF block. Quantized matrices are
+dequantized on CPU, converted to FP16, staged one at a time on CUDA for their
+linear operation, then released. This validates real checkpoint projections
+and SDPA, but intentionally omits RoPE and the surrounding transformer block.
+JSON progress is written to stderr; one aggregate result goes to stdout.
+"""
+from __future__ import annotations
+
+import argparse
+import gc
+import json
+import re
+import sys
+import time
+from pathlib import Path
+
+import numpy as np
+import torch
+import torch.nn.functional as F
+from gguf import GGUFReader
+from gguf.quants import dequantize
+
+BLOCK_RE = re.compile(r"(?:^|\.)transformer_blocks\.(\d+)\.(.+)$")
+DEFAULT_GGUF = r"C:\Users\User\PycharmProjects\pythonProject\models\diffusion_models\LTX-2.3-22B-distilled-1.1-Q4_K_M.gguf"
+WIDTH = 4096
+HEADS = 32
+HEAD_DIM = 128
+MODULE = "attn1"
+
+
+def progress(stage: str, **values) -> None:
+    print(json.dumps({"event":"progress","stage":stage,**values},separators=(",",":")),file=sys.stderr,flush=True)
+
+
+def snapshot() -> dict:
+    torch.cuda.synchronize()
+    free, total = torch.cuda.mem_get_info()
+    return {"allocated_bytes":int(torch.cuda.memory_allocated()),
+            "reserved_bytes":int(torch.cuda.memory_reserved()),
+            "free_bytes":int(free),"total_bytes":int(total)}
+
+
+def index_block(reader, block_id: int) -> dict:
+    prefix=f"transformer_blocks.{block_id}.{MODULE}."
+    found={}
+    for tensor in reader.tensors:
+        name=str(tensor.name)
+        if name.startswith(prefix):
+            found[name[len(prefix):]]=tensor
+    required=("to_q.weight","to_q.bias","to_k.weight","to_k.bias",
+              "to_v.weight","to_v.bias","q_norm.weight","k_norm.weight",
+              "to_gate_logits.weight","to_gate_logits.bias",
+              "to_out.0.weight","to_out.0.bias")
+    missing=[name for name in required if name not in found]
+    if missing:
+        raise RuntimeError("missing_parameters:"+",".join(missing))
+    return found
+
+
+def cpu_values(tensor) -> torch.Tensor:
+    raw=tensor.data
+    if str(tensor.tensor_type.name)=="F32":
+        array=np.asarray(raw)
+    else:
+        array=dequantize(raw,tensor.tensor_type)
+    if int(array.size)!=int(tensor.n_elements) or not np.isfinite(array).all():
+        raise RuntimeError("invalid_tensor_payload:"+str(tensor.name))
+    shape=tuple(reversed([int(x) for x in tensor.shape]))
+    array=np.asarray(array).reshape(shape)
+    if not array.flags.writeable:
+        array=np.array(array,copy=True)
+    return torch.from_numpy(array)
+
+
+def linear_from_gguf(x: torch.Tensor, tensors: dict, stem: str, device) -> torch.Tensor:
+    wt=tensors[stem+".weight"]
+    bt=tensors[stem+".bias"]
+    weight_cpu=cpu_values(wt)
+    expected=(int(x.shape[-1]),int(weight_cpu.shape[0]))
+    if tuple(weight_cpu.shape)!=(expected[1],expected[0]):
+        raise RuntimeError(f"weight_shape_mismatch:{stem}:{tuple(weight_cpu.shape)}:expected:{(expected[1],expected[0])}")
+    bias_cpu=cpu_values(bt).reshape(-1)
+    if int(bias_cpu.numel())!=int(weight_cpu.shape[0]):
+        raise RuntimeError("bias_shape_mismatch:"+stem)
+    weight_gpu=weight_cpu.to(device=device,dtype=x.dtype)
+    bias_gpu=bias_cpu.to(device=device,dtype=x.dtype)
+    del weight_cpu,bias_cpu
+    y=F.linear(x,weight_gpu,bias_gpu)
+    del weight_gpu,bias_gpu
+    return y
+
+
+def run(args) -> dict:
+    if not torch.cuda.is_available():
+        raise RuntimeError("cuda_unavailable")
+    if args.tokens<=0:
+        raise ValueError("tokens_must_be_positive")
+    path=Path(args.gguf)
+    if not path.is_file():
+        raise FileNotFoundError(str(path))
+    device=torch.device("cuda",torch.cuda.current_device())
+    dtype=torch.float16
+    torch.cuda.empty_cache()
+    gc.collect()
+    baseline=snapshot()
+    progress("opening_gguf",block=args.block,tokens=args.tokens)
+    reader=GGUFReader(str(path),"r")
+    tensors=index_block(reader,args.block)
+    progress("gguf_opened",module=MODULE,parameter_count=len(tensors))
+    x=torch.randn((1,args.tokens,WIDTH),device=device,dtype=dtype)
+    stages=[]
+    peaks={"allocated_bytes":0,"reserved_bytes":0}
+    def mark(stage):
+        s=snapshot()
+        stages.append({"stage":stage,**s})
+        peaks["allocated_bytes"]=max(peaks["allocated_bytes"],s["allocated_bytes"])
+        peaks["reserved_bytes"]=max(peaks["reserved_bytes"],s["reserved_bytes"])
+        progress(stage,allocated_bytes=s["allocated_bytes"],reserved_bytes=s["reserved_bytes"],free_bytes=s["free_bytes"])
+    mark("input_ready")
+
+    q=linear_from_gguf(x,tensors,"to_q",device)
+    k=linear_from_gguf(x,tensors,"to_k",device)
+    v=linear_from_gguf(x,tensors,"to_v",device)
+    qn=cpu_values(tensors["q_norm.weight"]).to(device=device,dtype=dtype)
+    kn=cpu_values(tensors["k_norm.weight"]).to(device=device,dtype=dtype)
+    q=F.rms_norm(q,(WIDTH,),weight=qn,eps=1e-5)
+    k=F.rms_norm(k,(WIDTH,),weight=kn,eps=1e-5)
+    del qn,kn
+    mark("qkv_projected_and_normalized")
+
+    q=q.view(1,args.tokens,HEADS,HEAD_DIM).transpose(1,2)
+    k=k.view(1,args.tokens,HEADS,HEAD_DIM).transpose(1,2)
+    v=v.view(1,args.tokens,HEADS,HEAD_DIM).transpose(1,2)
+    attended=F.scaled_dot_product_attention(q,k,v,dropout_p=0.0)
+    attended=attended.transpose(1,2).contiguous().view(1,args.tokens,WIDTH)
+    del q,k,v
+    mark("scaled_dot_product_attention_complete")
+
+    gate=linear_from_gguf(x,tensors,"to_gate_logits",device)
+    attended=attended.view(1,args.tokens,HEADS,HEAD_DIM)*(2.0*torch.sigmoid(gate)).unsqueeze(-1)
+    attended=attended.reshape(1,args.tokens,WIDTH)
+    del gate
+    mark("gated_attention_complete")
+
+    output=linear_from_gguf(attended,tensors,"to_out.0",device)
+    if not bool(torch.isfinite(output).all().item()):
+        raise RuntimeError("non_finite_attention_output")
+    checksum=float(output.float().sum().item())
+    output_shape=list(output.shape)
+    del output,attended,x,tensors,reader
+    gc.collect()
+    torch.cuda.empty_cache()
+    after=snapshot()
+    released=after["allocated_bytes"]<=baseline["allocated_bytes"]+2*1024*1024
+    return {"status":"ok" if released else "error",
+            "test":"gguf_video_attn1_projection_sdpa",
+            "real_gguf_weights":True,"real_transformer_block_forward":False,
+            "omitted":["RoPE","text_attention","AV_cross_attention","FFN","block_modulation"],
+            "block":args.block,"module":MODULE,"tokens":args.tokens,
+            "dtype":str(dtype),"output_shape":output_shape,
+            "cuda_device":torch.cuda.get_device_name(device),
+            "baseline":baseline,"peak_sampled":peaks,"stages":stages,
+            "after_cleanup":after,"allocations_released":released,
+            "output_finite":True,"checksum":round(checksum,6),
+            "elapsed_seconds":round(time.perf_counter()-args.started,3)}
+
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("gguf",nargs="?",default=DEFAULT_GGUF)
+    p.add_argument("--block",type=int,default=1)
+    p.add_argument("--tokens",type=int,default=8)
+    a=p.parse_args()
+    a.started=time.perf_counter()
+    try:
+        result=run(a)
+        print(json.dumps(result,separators=(",",":")))
+        if result["status"]!="ok":
+            raise SystemExit(1)
+    except SystemExit:
+        raise
+    except Exception as exc:
+        if torch.cuda.is_available():
+            try:
+                torch.cuda.synchronize()
+                torch.cuda.empty_cache()
+            except Exception:
+                pass
+        print(json.dumps({"status":"error","test":"gguf_video_attn1_projection_sdpa",
+                          "error_type":type(exc).__name__,"error":str(exc)[:220]},separators=(",",":")))
+        raise SystemExit(1)
+
+
+if __name__=="__main__":
+    main()
