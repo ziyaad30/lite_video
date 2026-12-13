@@ -399,3 +399,8 @@ Test fix pushed: debugging/test_gguf_sequential_block_cuda_cycle.py now calls Wi
 - The Python GC scan returned an empty CUDA tensor list while allocator accounting still showed 9,568,256 allocated bytes. This is not proof of an allocator leak: many PyTorch tensor objects are not visible through `gc.get_objects()`, so that scan cannot identify ownership reliably.
 - Removed the GC tensor-type scan (which also triggered a `torch.distributed.reduce_op` deprecation warning) and added a bounded `torch.cuda.memory._snapshot()` report. It captures active allocated blocks, total active bytes, and up to 12 largest blocks with their most recent recorded stack frames.
 - The release assertion remains unchanged. Next run should identify whether the remaining blocks are live allocations and, where allocator history is available, their Python allocation sites.
+
+
+### 2026-12-13 — Two active allocator blocks isolated
+- The allocator snapshot confirms the residual 9,568,256 bytes consist of exactly two active blocks: 8,519,680 bytes and 1,048,576 bytes. The prior snapshot contained no stack frames because allocator history had not been enabled before the allocations.
+- Enabled bounded allocator history before baseline and test execution, with stack/context capture and a 20,000-entry limit. This should populate allocation frames in the next active-block snapshot. Do not prematurely classify these as harmless CUDA library workspaces; identify their allocation sites first.
