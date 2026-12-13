@@ -14,8 +14,8 @@ except Exception as exc:
     print(json.dumps({"status": "error", "error": "gguf_import_failed", "detail": str(exc)[:300]}))
     raise SystemExit(2)
 
-MAIN_BLOCK_RE = re.compile(r"(?:^|\\.)transformer_blocks\\.(\\d+)(?:\\.|$)")
-INNER_BLOCK_RE = re.compile(r"(?:^|\\.)transformer_1d_blocks\\.(\\d+)(?:\\.|$)")
+MAIN_BLOCK_RE = re.compile(r"(?:^|\.)transformer_blocks\.(\d+)(?:\.|$)")
+INNER_BLOCK_RE = re.compile(r"(?:^|\.)transformer_1d_blocks\.(\d+)(?:\.|$)")
 
 
 def type_name(value):
@@ -140,7 +140,7 @@ def main():
     parser.add_argument(
         "gguf",
         nargs="?",
-        default=r"C:\\Users\\User\\PycharmProjects\\pythonProject\\models\\diffusion_models\\LTX-2.3-22B-distilled-1.1-Q4_K_M.gguf",
+        default=r"C:\Users\User\PycharmProjects\pythonProject\models\diffusion_models\LTX-2.3-22B-distilled-1.1-Q4_K_M.gguf",
     )
     parser.add_argument("--detail", action="store_true", help="include every tensor; output can be very large")
     args = parser.parse_args()
