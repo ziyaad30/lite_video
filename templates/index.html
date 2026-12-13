@@ -15,15 +15,17 @@
 <div class="preview-heading"><div><p class="eyebrow">OUTPUT / PLAYBACK</p><h1>Video <em>preview</em></h1></div><span class="output-state" id="output-state">NO OUTPUT</span></div>
 <div class="video-frame"><video id="preview" controls playsinline preload="metadata"></video><div class="preview-empty" id="empty"><div class="empty-mark"><i></i><i></i><i></i></div><strong>Your generated video appears here</strong><p>Your video and its audio will appear here when generation is complete.</p></div></div>
 <div class="preview-footer"><span id="meta">No video loaded</span><a id="download" hidden>DOWNLOAD VIDEO ↗</a></div>
-<div class="progress-panel"><div class="progress-head"><div><p class="eyebrow">GENERATION</p><strong id="stage">Ready when you are</strong></div><strong class="elapsed" id="elapsed">00:00:00</strong></div><div class="track"><i id="fill"></i></div><div class="progress-foot"><span id="state">READY</span><b id="percent">0%</b></div></div>
+
 </section>
 <aside class="settings-panel"><div class="panel-heading"><div><p class="eyebrow">CREATE / CONFIGURATION</p><h2>Create a video</h2></div><span class="panel-index">01</span></div>
 <form id="form"><label class="field-label" for="prompt">PROMPT</label><textarea id="prompt" maxlength="10000" placeholder="Describe the scene, subject, action, environment and camera movement..." required></textarea><div class="field-foot"><span>Describe the video you want to create</span><span id="count">0 / 10000</span></div>
 <div class="section-label">VIDEO DIMENSIONS</div><div class="dimensions">
 <label class="setting"><span>WIDTH <small>PX</small></span><input id="width" type="number" min="32" step="32" value="512" required></label>
 <label class="setting"><span>HEIGHT <small>PX</small></span><input id="height" type="number" min="32" step="32" value="288" required></label>
+</div><div class="dimensions generation-options">
+<label class="setting"><span>FRAMES</span><input id="frames" type="number" min="1" step="1" value="73" required></label>
 <label class="setting"><span>STEPS</span><input id="steps" type="number" min="1" step="1" value="2" required></label>
-</div><p class="hint">Dimensions must be multiples of 32.</p>
+</div><p class="hint">Width and height must be multiples of 32. Frames and steps must be positive whole numbers.</p>
 <button class="generate" id="generate" type="submit"><span>▶</span> GENERATE VIDEO</button>
 <p class="notice" id="notice" hidden></p></form></aside>
 </main><footer><span>LITE VIDEO <b>·</b> LOCAL STUDIO</span><span>MODEL WEIGHTS STAY ON YOUR MACHINE</span></footer>
