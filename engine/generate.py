@@ -328,6 +328,8 @@ def main():
         raise ValueError("steps_must_be_positive")
     if min(FRAMES, WIDTH, HEIGHT) <= 0 or FPS <= 0:
         raise ValueError("video_geometry_must_be_positive")
+    if FRAMES < 9 or FRAMES > 481 or (FRAMES - 9) % 8:
+        raise ValueError("frames_must_be_9_plus_8k_between_9_and_481")
     if WIDTH % 32 or HEIGHT % 32:
         raise ValueError("width_and_height_must_be_multiples_of_32")
     started = time.perf_counter()
