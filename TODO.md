@@ -424,6 +424,7 @@
 - [x] Add and run `debugging/test_video_vae_decode.py` against the real checkpoint: latent `[1,128,10,9,16]`, exact finite output `[1,73,288,512,3]`, 170 tensors CPU-resident, decoder offloaded, FP32 compute preserved.
 - [x] Video decode peak CUDA allocated/reserved: 3,199,395,328 / 3,755,999,232 bytes; CUDA allocated/reserved after close: 0 / 0; runtime 16.206 seconds.
 - [x] Record Video VAE process RSS after decode 4,278,304,768 bytes and system available RAM 2,280,505,344 bytes; monitor RAM pressure in future integration.
-- [ ] NEXT: integrate real initial video/audio noise latents, patchification/projections, production RoPE position grids, and real timestep/AdaLN modulation into the paired-stream transformer diagnostic. The existing conditioned 48-block pass still uses synthetic latent activations and timestep modulation.
-- [ ] Keep strict sequential residency: conditioning must finish and llama.cpp/Gemma must be unloaded before transformer GGUF/model loading. Do not reuse the current combined diagnostic's overlapping Gemma/transformer loading pattern in the next integration test.
+- [x] Add `debugging/test_transformer_input_preparation.py`: real-shaped FP16 Gaussian latents, real GGUF input projections, production RoPE positions, all eight real timestep/AdaLN paths, and learned block-table combination. No Gemma, VAE, or transformer block is loaded.
+- [ ] NEXT: Run `python debugging\\test_transformer_input_preparation.py` from PyCharm and inspect the compact JSON. Test sigmas are explicit routing probes only, not a sampler schedule.
+- [ ] After this passes, wire real prepared tokens, RoPE and modulation into the paired-stream transformer diagnostic. Keep Gemma/llama.cpp fully closed before transformer block execution; no stage overlap.
 - [ ] Only after real inputs/modulation and stage-boundary cleanup are validated, proceed to sampler design. No UI.
