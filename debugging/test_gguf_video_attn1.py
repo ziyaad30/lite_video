@@ -106,6 +106,13 @@ def run(args) -> dict:
     dtype=torch.float16
     torch.cuda.empty_cache()
     gc.collect()
+    history_enabled=False
+    history_error=None
+    try:
+        torch.cuda.memory._record_memory_history(enabled="all",context="all",stacks="all",max_entries=20000)
+        history_enabled=True
+    except Exception as exc:
+        history_error=type(exc).__name__+":"+str(exc)[:120]
     baseline=snapshot()
     torch.cuda.reset_peak_memory_stats()
     progress("opening_gguf",block=args.block,tokens=args.tokens)
@@ -158,7 +165,7 @@ def run(args) -> dict:
     torch.cuda.empty_cache()
     torch.cuda.synchronize()
     after=snapshot()
-    allocator_diagnostic={"available":False}
+    allocator_diagnostic={"available":False,"history_enabled":history_enabled,"history_error":history_error}
     try:
         memory_snapshot=torch.cuda.memory._snapshot()
         active=[]
@@ -175,6 +182,7 @@ def run(args) -> dict:
             "available":True,
             "active_allocated_block_count":len(active),
             "active_allocated_bytes":sum(item["size_bytes"] for item in active),
+            "history_enabled":history_enabled,"history_error":history_error,
             "largest_active_blocks":active[:12]
         }
     except Exception as diagnostic_error:
