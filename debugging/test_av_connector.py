@@ -61,6 +61,12 @@ def main() -> int:
         torch.cuda.reset_peak_memory_stats()
 
         def block_loader(block_index):
+            print(json.dumps({
+                "event": "connector_block",
+                "modality": args.modality,
+                "block": block_index,
+                "blocks_total": 8,
+            }, separators=(",", ":")), file=sys.stderr, flush=True)
             return conditioning_v23._load_connector_block(
                 reader, tensor_map, embeddings_connector, cfg, block_index
             )
