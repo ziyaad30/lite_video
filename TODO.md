@@ -445,3 +445,13 @@
 - [ ] Add focused tests for callback event ordering/count, progress arithmetic, multiple step counts, callback exceptions/cancellation, and verified unload between every pipeline stage.
 - [ ] Add a small fake-component orchestration test to validate the pipeline lifecycle without loading model checkpoints, then a real-checkpoint integration test after the transformer input and sampling gates are complete.
 - [ ] Do not start full pipeline implementation until real initial latents, production positions/timestep/AdaLN inputs, and transformer sampling contracts are validated. This is a roadmap requirement, not permission to bypass current gates.
+
+
+### 2026-12-13 — Real-conditioned 48-block traversal PASS; sampler contract confirmed
+- [x] Run the all-48-block production-input / real-conditioned paired-block diagnostic on the GTX 1650. All 48 real blocks completed; output finite; per-block weight release and conditioning-process isolation passed.
+- [x] Record result: elapsed 284.579 seconds; CUDA peak allocated/reserved 306,931,200 / 421,527,552 bytes; minimum free VRAM 3,016,491,008 bytes; cleanup allocated/reserved 9,568,256 / 23,068,672 bytes; system available RAM 7,285,452,800 bytes.
+- [x] Review upstream Lightricks LTX-2.3 distilled sampling contract: fixed 8-step sigma schedule [1.0, 0.99375, 0.9875, 0.98125, 0.975, 0.909375, 0.725, 0.421875, 0.0]; single conditioned transformer pass per step; no CFG; ordinary Euler sampler for LTX-2.3 (ancestral switch is for 2.5+).
+- [x] Confirm output contract: model produces video/audio velocity tensors; convert each to x0 = sample - sigma * velocity, then Euler-update each latent from sigma to sigma_next. This confirms the sampler math, not yet our GGUF output-head implementation.
+- [ ] NEXT: run `python debugging\\inspect_transformer_output_head.py` and return the compact JSON. Implement the exact real GGUF final output heads (norm, timestep scale/shift, projection) using discovered names/shapes/types, then validate finite video/audio velocity and x0 outputs.
+- [ ] After output-head validation, implement a single real joint video/audio Euler denoising step and verify both latent states change, remain finite, and use the correct current/next sigma values. Then expand to the canonical 8-step distilled schedule.
+- [ ] Keep CFG disabled for the distilled path. Do not use the 2.5+ ancestral sampler for this 2.3 checkpoint.
