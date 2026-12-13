@@ -20,7 +20,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--gguf", default=str(LTX_GGUF))
     parser.add_argument("--modality", choices=("video", "audio"), default="video")
-    parser.add_argument("--tokens", type=int, default=1024)
+    parser.add_argument("--tokens", type=int, default=13)
     args = parser.parse_args()
     started = time.perf_counter()
     reader = connector = sample = output = None
