@@ -24,7 +24,7 @@
 
 ### Validation gates
 - [ ] Prove GGUFReader exposes one selected block as mmap-backed payload views without copying other transformer blocks (new test: `debugging/test_gguf_block_mmap.py`).
-- [ ] Prove one selected quantized matrix can be dequantized on CPU without copying/dequantizing the rest of its block (new test: `debugging/test_gguf_single_tensor_dequant.py`).
+- [x] Prove one selected quantized matrix can be dequantized on CPU without dequantizing the rest of its block (`debugging/test_gguf_single_tensor_dequant.py`; user test passed).
 - [ ] Prove one representative block can be materialized on GPU without loading other transformer blocks.
 - [ ] Prove that the block executes correctly with required activations/residual state preserved.
 - [ ] Prove that its GPU weights are released before the next block is loaded.
@@ -43,3 +43,9 @@
 ### Latest test result — 2026-12-13
 - [x] Single-block mmap payload probe passed on block 1: 86/86 tensors mmap-backed; 249,664,256/249,664,256 bytes touched; zero payload-copy bytes; no dequantization or GPU use; 0.566 seconds.
 - [ ] Run the isolated single-tensor CPU dequantization probe: `python debugging\\test_gguf_single_tensor_dequant.py`.
+
+
+### Reference and latest test result — 2026-12-13
+- **IMPORTANT primary memory-optimization reference:** https://github.com/ziyaad30/Krea-2-LowVRAM. Use it for engineering/design lessons only; the absolute no-old-repository-code rule remains in force. Review its memory strategy in detail before finalizing LTX residency decisions.
+- [x] Single-tensor CPU dequantization passed: block 1 Q4_K gate-logits weight, [32,4096], 73,728 stored bytes → 524,288 FP32 bytes, finite, CPU-only, 0.234 seconds.
+- [ ] Next: isolated single-matrix CUDA materialization/release test with peak allocated/reserved memory reporting.
