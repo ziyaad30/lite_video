@@ -651,3 +651,10 @@ Test fix pushed: debugging/test_gguf_sequential_block_cuda_cycle.py now calls Wi
 - The first user-run `debugging/test_gguf_adaln_timestep.py` returned finite outputs and expected shapes, but a subsequent source audit found the test omitted the second SiLU in `AdaLayerNormSingle`.
 - Correct operation order is `linear_1 -> SiLU -> linear_2 -> SiLU -> final linear`: the first SiLU belongs to the timestep embedder; the second is applied by AdaLayerNormSingle after the embedder returns.
 - Restored the second SiLU in commit `8b403983cae88eef05ce05cd475184ae578ec5ac`. The previous finite/shape result does not validate the corrected math. Rerun the updated diagnostic before marking the AdaLN execution test complete.
+
+
+### 2026-12-13 — Corrected real GGUF AdaLN timestep test PASS
+- User reran `debugging/test_gguf_adaln_timestep.py` after restoring the AdaLayerNormSingle post-embedder SiLU. PASS on GTX 1650: all eight real GGUF AdaLN paths finite; expected output widths and all combined block-1 table shapes matched.
+- Confirmed activation order: timestep embedder `linear_1 -> SiLU -> linear_2`, then AdaLayerNormSingle `SiLU -> final linear`.
+- Inputs exercised distinct video/audio timestep and sigma routes: video 350, audio 650 after scaling; A2V gate receives audio sigma 650 and V2A gate receives video sigma 350. Local config values are both 1000, AV factor 1.0, prompt AdaLN enabled by model default.
+- Peak CUDA allocated: 311,713,792 bytes. This test loads no VAE and no transformer block. Marked the corrected AdaLN diagnostic complete in `TODO.md`.
