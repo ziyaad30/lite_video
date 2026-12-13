@@ -101,3 +101,14 @@
 - Do not pause for confirmation between routine, low-risk development steps, test scripts, documentation updates, or GitHub pushes that are within the agreed project scope.
 - Ask only when a genuinely important decision is ambiguous, a destructive/consequential action is involved, credentials or permissions are needed, or the next step would materially change the agreed architecture or project scope.
 - Keep each push focused and explain briefly what changed and the exact command or action the user should run next.
+
+
+### 2026-12-13 — Second inspection prepared
+- Expanded `debugging/inspect_gguf.py` to classify every tensor outside the main 48-block transformer by top-level name prefix.
+- The report now includes per-prefix tensor counts, quantization counts, stored-byte totals when exposed by GGUFReader, bounded name/shape samples, and detected inner `transformer_1d_blocks` indices.
+- It now summarizes each main transformer block's tensor count, quantization counts, and stored bytes, and checks whether all 48 blocks have identical shape/type layouts.
+- It reports the shape/type groups for block 0 as the representative layout.
+- Default output remains one compact JSON object; full tensor listing remains opt-in with `--detail`.
+- Corrected the Windows default path and block-name regular expressions after reviewing the committed source.
+- This is an inventory-only test: it does not dequantize tensors, create CUDA allocations, or write model data.
+- Next user action: pull the latest commit and run `python debugging\\inspect_gguf.py`, then paste the JSON result. Use the default mode only; do not use `--detail`.
