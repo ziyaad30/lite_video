@@ -214,6 +214,7 @@ def encode_prompt_v23(
     spec.loader.exec_module(runtime_module)
 
     outputs = {}
+    tensor_map = _connector_tensor_map(reader)
     with safe_open(str(Path(projection_path).expanduser()), framework="pt", device="cpu") as sf:
         metadata = sf.metadata() or {}
         if metadata.get("model_version") != "2.3.0":
@@ -221,10 +222,28 @@ def encode_prompt_v23(
         for modality, cfg in MODALITIES.items():
             prefix = f"text_embedding_projection.{modality}_aggregate_embed"
             projected = _aggregate_projection_cuda(sf, prefix, features, cfg)
-            connector = _load_connector(reader, runtime_module, cfg, include_registers=True)
+            connector = runtime_module.StandaloneEmbeddings1DConnector(
+                attention_head_dim=cfg["head_dim"],
+                num_attention_heads=cfg["heads"],
+                num_layers=0,
+                positional_embedding_max_pos=(4096,),
+                num_learnable_registers=128,
+                apply_gated_attention=True,
+                dtype=torch.float32,
+                device=torch.device("cpu"),
+            )
+            _load_connector_registers(reader, tensor_map, connector, cfg)
+            def block_loader(block_index):
+                return _load_connector_block(
+                    reader, tensor_map, runtime_module, cfg, block_index
+                )
             with torch.inference_mode():
-                conditioned, returned_mask = connector(
-                    projected, None, execution_device=torch.device("cuda")
+                conditioned, returned_mask = connector.forward_streaming(
+                    projected,
+                    block_loader,
+                    None,
+                    execution_device=torch.device("cuda"),
+                    num_layers=8,
                 )
             expected_tokens = math.ceil(max(1024, features.shape[1]) / 128) * 128
             if returned_mask is not None or tuple(conditioned.shape) != (1, expected_tokens, cfg["width"]):
@@ -233,11 +252,11 @@ def encode_prompt_v23(
                 raise RuntimeError(f"{modality} connector output is not finite CUDA data")
             print(
                 f"[LTX-2.3 BETA] {modality} connector execution=CUDA "
-                f"weights=CPU-staged/block-swapped dtype={conditioned.dtype} "
+                f"weights=one-block-at-a-time dtype={conditioned.dtype} "
                 f"shape={tuple(conditioned.shape)}"
             )
             outputs[modality] = conditioned.contiguous()
-            del projected, connector, conditioned
+            del projected, connector, conditioned, block_loader
             torch.cuda.empty_cache()
             gc.collect()
 
