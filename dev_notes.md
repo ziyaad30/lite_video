@@ -283,3 +283,11 @@ Do not end a response by merely proposing the next step, asking whether to proce
 - User reran the corrected block 1 test: all 86 tensors staged; 1,546,781,440 GPU weight bytes; peak allocated 1,546,783,744; after release allocated=0 and reserved=0; allocation_released=true; no NumPy writability warning. Free VRAM after release returned to 3,456,892,928 bytes, matching the initial free reading from the single-matrix test.
 - This confirms complete single-block weight residency and clean release, but still does not test block forward execution or activations.
 - Added a lifecycle test for blocks 0, 1, and 47 (edge and interior formats): stage one block, release it, verify memory returns to baseline, then proceed to the next. This remains a weight-lifecycle test, not transformer execution.
+
+
+### 2026-12-13 — Representative sequential block CUDA residency PASS
+- User ran `debugging/test_gguf_sequential_block_cuda_cycle.py` successfully for blocks 0, 1, and 47.
+- Each block staged all 86 tensors and approximately 1,546,781,440 dequantized GPU weight bytes. Blocks 0 and 47 use 52 F32 + 34 Q5_K; block 1 uses 52 F32 + 27 Q4_K + 7 Q6_K.
+- For all three blocks, peak allocated CUDA memory was 1,546,783,744 bytes and peak reserved was 1,547,698,176 bytes. Each block was released before the next; allocated and reserved memory returned to 0 each time. `all_blocks_released=true`; elapsed 11.742 seconds.
+- Conclusion: representative first, interior, and final main-transformer blocks can be independently staged and fully released on the GTX 1650 4GB without cumulative PyTorch GPU weight residency. This remains weights-only validation; no attention/FFN forward operations or activation/residual lifetime has been tested.
+- Next validation: cycle every main transformer block 0–47, reporting aggregate compact JSON rather than 48 verbose per-block records.
