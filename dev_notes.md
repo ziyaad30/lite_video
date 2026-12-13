@@ -112,3 +112,12 @@
 - Corrected the Windows default path and block-name regular expressions after reviewing the committed source.
 - This is an inventory-only test: it does not dequantize tensors, create CUDA allocations, or write model data.
 - Next user action: pull the latest commit and run `python debugging\\inspect_gguf.py`, then paste the JSON result. Use the default mode only; do not use `--detail`.
+
+
+### 2026-12-13 — Connector and endpoint layout follow-up
+- First expanded inventory confirms the 48 main blocks each contain 86 tensors.
+- Main blocks 1–46 each report 249,664,256 stored bytes; blocks 0 and 47 each report 266,613,504 bytes and have a different quantization mix. The all-block layout comparison is therefore correctly false; inspect endpoint and middle layouts separately rather than treating the stack as uniform.
+- The outside-main-transformer inventory reports 316 tensors. Audio connector: 129 tensors, 8 inner blocks, 808,125,440 stored bytes. Video connector: 129 tensors, 8 inner blocks, 3,226,862,592 stored bytes. These components are substantial and require their own loading/execution analysis.
+- Other non-block groups include timestep/adaptive-normalization modules, patchify projections, output projections, scale/shift tables, and audio/video cross-attention conditioning modules.
+- Updated `debugging/inspect_gguf.py` to report shape/type groups for main blocks 0, 1, and 47, plus per-inner-block counts, quantization types, stored bytes, and layout consistency for each connector.
+- Next user action: pull and run `python debugging\\inspect_gguf.py`; paste the compact JSON. This remains metadata-only inspection with no tensor dequantization or CUDA work.
