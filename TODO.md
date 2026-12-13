@@ -259,3 +259,12 @@
 - [x] Audio 1D split-RoPE used causal AudioPatchifier bounds; output `[1,8,2048]`, finite; checksum 167.591629.
 - [x] Peak CUDA allocated/reserved: 35,262,976 / 44,040,192 bytes; warmed-baseline cleanup passed; runtime 0.965 seconds.
 - [ ] Implement and test bidirectional AV cross-attention from pre-cross snapshots; then both FFNs. Current video and audio prefixes are separate diagnostics, not yet one paired-stream block.
+
+
+### Bidirectional AV cross-attention diagnostic — implemented, local CUDA run pending (2026-12-13)
+- [x] Add `debugging/test_gguf_bidirectional_av_cross_attention.py` using actual GGUF `audio_to_video_attn`, `video_to_audio_attn`, and both 5-row AV scale/shift/gate tables.
+- [x] Implement A2V and V2A projections, Q/K RMSNorm, separate temporal RoPE for query and key positions, optional head gates, output projections, per-modality AdaLN and gated residuals.
+- [x] Preserve simultaneous bidirectional semantics: both directions use the same pre-cross video/audio activation snapshots; V2A must not consume the A2V-updated video state.
+- [ ] Run locally: `python debugging\\test_gguf_bidirectional_av_cross_attention.py`.
+- [ ] Verify actual projection/table shapes, finite video/audio outputs, warmed-baseline cleanup, and peak CUDA memory on GTX 1650. This test uses synthetic cross-timestep modulation and synthetic temporal positions; it does not validate their production preprocessing yet.
+- [ ] After AV test passes, add video and audio FFN real-weight diagnostics and integrate all stages into one paired-stream block test. VAE remains deferred.
