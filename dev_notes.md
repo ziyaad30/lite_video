@@ -73,3 +73,22 @@
 - [ ] Confirm actual block naming/count, tensor distribution, tensor shapes, and quantization types from the checkpoint.
 - [ ] Identify shared input/output tensors and all tensors outside transformer blocks.
 - [ ] Use those findings to design the sequential block-streaming loader.
+
+
+### 2026-12-13 — Initial GGUF inspection
+- Inspector completed successfully against the user's local checkpoint.
+- File size: 17,763,015,328 bytes (approximately 16.54 GiB).
+- Total tensors: 4,444.
+- Detected transformer stack: `transformer_blocks.0` through `transformer_blocks.47` — 48 blocks.
+- Every transformer block contains exactly 86 tensors: 4,128 tensors across the 48 blocks.
+- Therefore 316 tensors are outside the detected main transformer block stack. The inspector currently shows only a bounded sample of those names; their full inventory and grouping still need inspection.
+- Tensor storage types reported:
+  - F32: 2,700
+  - Q4_K: 1,242
+  - Q5_K: 68
+  - Q6_K: 322
+  - BF16: 112
+- GGUF metadata exposes only 10 top-level keys in this reader view, including `config`, `general.architecture`, `general.file_type`, and `model_version`.
+- Initial architectural implication: the main transformer has a regular 48 × 86 tensor layout, which is a useful starting point for a block-indexed streamer. This alone does not establish tensor byte sizes, per-block memory requirements, tensor operation mapping, or whether all 86 tensors can be loaded together efficiently.
+- Important: do not assume the 316 outside-stack tensors are negligible or all safe to keep on GPU. They include connector and conditioning-related tensors in the sample. Inventory and classify them before choosing residency/loading policy.
+- Next inspection should focus on a compact classification of all non-main-block tensor name prefixes and shapes, plus per-block tensor shape/type summaries and estimated stored/dequantized sizes. Keep stdout JSON-only and bounded.
