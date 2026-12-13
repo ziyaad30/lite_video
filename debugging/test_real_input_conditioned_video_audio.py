@@ -322,6 +322,7 @@ def main():
     started = time.perf_counter()
     reader = None
     try:
+        ffmpeg_path = _ffmpeg_executable()
         blocks = parse_blocks(args.blocks)
         sigmas = make_sigma_schedule(steps)
         torch.manual_seed(args.seed)
@@ -576,6 +577,7 @@ def main():
                 "llama_cpp_absent_in_transformer_process": True,
             },
             "media": media_result,
+            "ffmpeg": Path(ffmpeg_path).name,
             "real_gguf_weights": True,
             "production_geometry": {
                 "video_latent": list(video_shape), "video_tokens": video_tokens,
