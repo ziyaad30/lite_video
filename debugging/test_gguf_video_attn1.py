@@ -165,7 +165,8 @@ def run(args) -> dict:
             "block":args.block,"module":MODULE,"tokens":args.tokens,
             "dtype":str(dtype),"output_shape":output_shape,
             "cuda_device":torch.cuda.get_device_name(device),
-            "baseline":baseline,"peak_sampled":peaks,"peak_allocated_bytes":peak_allocated,\n            "peak_reserved_bytes":peak_reserved,"stages":stages,
+            "baseline":baseline,"peak_sampled":peaks,"peak_allocated_bytes":peak_allocated,
+            "peak_reserved_bytes":peak_reserved,"stages":stages,
             "after_cleanup":after,"allocations_released":released,
             "output_finite":True,"checksum":round(checksum,6),
             "elapsed_seconds":round(time.perf_counter()-args.started,3)}
