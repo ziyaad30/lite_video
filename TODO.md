@@ -479,7 +479,7 @@
 - [x] Preserve the exact canonical 8-step distilled schedule by default; provide piecewise-linear schedule resampling for arbitrary positive step counts, with no upper cap and rejection of non-positive values.
 - [x] Add per-step/block progress accounting and per-step finite/update checks.
 - [x] Add checkpoint-free schedule tests covering 1, 2, 8, 20, 21, 40 and 100 steps, plus invalid non-positive values.
-- [ ] Run `python debugging\\test_distilled_sigma_schedule.py`.
-- [ ] Run `python debugging\\test_real_input_conditioned_paired_blocks.py --steps 2` and inspect both step summaries, 96 block-step pairs and cleanup memory.
-- [ ] After the 2-step integration passes, run the exact canonical 8-step schedule with the default command.
+- [x] Run `python debugging\\test_distilled_sigma_schedule.py`: PASS for 1, 2, 8, 20, 21, 40 and 100 steps; exact canonical eight-step schedule and non-positive rejection passed.
+- [ ] Run `python debugging\\test_real_input_conditioned_paired_blocks.py`. Set the top-level `TEST_STEPS` value in that file to an integer from 2 through 8; default is 2. No step-count command-line argument is used.
+- [ ] Inspect both step summaries, 96 block-step pairs and cleanup memory for the default 2-step run. Only increase `TEST_STEPS` when a longer validation is specifically needed; set it to 8 to test the exact canonical schedule.
 - [ ] Only after full 8-step sampling passes, move to reusable sampler/pipeline integration. Keep strict five-stage model residency and per-(step,block) progress/cancellation requirements.
