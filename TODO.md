@@ -113,3 +113,20 @@
 - [ ] Run locally: `python debugging\\test_block_activation_lifetime.py`.
 - [ ] Review peak allocated/reserved VRAM, minimum free VRAM, per-stage snapshots, and post-cleanup allocation result. If the default geometry fails, reduce token counts or disable the reservation only for diagnosis; do not silently change the recorded defaults.
 - [ ] After this synthetic memory gate, implement focused real GGUF-backed module operations and then a genuine one-block numerical forward test. Synthetic memory measurements are not a forward-pass correctness result.
+
+
+### Conditioning model downloads — required local assets
+- [ ] Download Gemma 3 12B IT Q3_K_M GGUF from Hugging Face: https://huggingface.co/unsloth/gemma-3-12b-it-GGUF/blob/main/gemma-3-12b-it-Q3_K_M.gguf
+- [ ] Download the LTX-2.3 distilled embeddings connector safetensors from Hugging Face: https://huggingface.co/unsloth/LTX-2.3-GGUF/blob/main/text_encoders/ltx-2.3-22b-distilled_embeddings_connectors.safetensors
+- Keep both large model assets local; do not commit model binaries to GitHub. Once downloaded, record their local paths and SHA-256 hashes for reproducible conditioning setup.
+
+### 2026-12-13 — Synthetic activation-lifetime diagnostic PASS
+- [x] User ran `debugging/test_block_activation_lifetime.py` successfully on `cuda:0`, GTX 1650 4GB.
+- [x] Test-only geometry: video=256 tokens, audio=128 tokens, context=1024 tokens; FP16 activations; reserved block-weight placeholder=1,546,781,440 bytes.
+- [x] Peak allocated CUDA memory: 1,583,874,048 bytes.
+- [x] Peak reserved CUDA memory: 1,593,835,520 bytes.
+- [x] Minimum free VRAM at sampled stage boundaries: 1,856,765,952 bytes.
+- [x] After cleanup: allocated=0 bytes; reserved=0 bytes; activation allocations released=true.
+- [x] Runtime=0.356 seconds.
+- Interpretation: this synthetic lifetime/memory test fits alongside the representative block-weight reservation at the tested geometry. It is not a real GGUF-backed transformer forward and does not validate numerical attention/projection behavior.
+- [ ] Next: use the confirmed parameter map and memory measurements to implement focused real GGUF-backed module operations, then build a genuine one-block forward validation. Keep activation geometry configurable and explicitly distinguish synthetic memory tests from numerical model execution.
