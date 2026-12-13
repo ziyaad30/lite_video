@@ -833,3 +833,17 @@ The future reusable `video_pipeline` must preserve the strict five-stage non-ove
 - Process RSS 123,772,928 bytes; system available RAM 7,054,442,496 bytes; elapsed 72.109 seconds.
 - Test sigma probes (video 0.35, audio 0.65) are still routing probes, not a production denoising schedule. This test is not a sampler or denoising step.
 - Updated this diagnostic to default to all 48 blocks, retain `--blocks` for focused subsets, and emit one compact JSON progress event to stderr every six blocks (plus final block). The full traversal is the next local validation gate.
+
+
+### 2026-12-13 — Real production-input, real-conditioned full 48-block traversal PASS
+- User ran the updated `debugging/test_real_input_conditioned_paired_blocks.py` with its default all-48-block selection on the GTX 1650.
+- All 48 real paired transformer blocks completed in order using production 512x288 / 73-frame / 24-FPS geometry, Gaussian video/audio latent inputs, real GGUF input projections, production RoPE, all eight real AdaLN paths, real Gemma/projection/connector contexts, and real block weights.
+- Outputs were finite with shapes video [1,1440,4096] and audio [1,76,2048]. Per-block GPU weight release passed.
+- Conditioning remained isolated: Gemma child exited before the transformer reader opened; `llama_cpp` was absent from the transformer process.
+- CUDA baseline allocated 53,634,560 bytes; peak allocated/reserved 306,931,200 / 421,527,552 bytes; minimum free VRAM 3,016,491,008 bytes; cleanup allocated/reserved 9,568,256 / 23,068,672 bytes.
+- Process RSS 123,097,088 bytes; system available RAM 7,285,452,800 bytes; elapsed 284.579 seconds.
+- **Important scope:** this is a complete 48-block transformer-stack traversal, but still not a denoising step. The final output heads, velocity-to-x0 conversion, and sigma-to-sigma latent updates have not yet executed. The distinct sigma values 0.35 / 0.65 remain test probes only.
+- Upstream Lightricks source review confirms LTX-2.3 distilled uses the fixed 8-step schedule [1.0, 0.99375, 0.9875, 0.98125, 0.975, 0.909375, 0.725, 0.421875, 0.0], with one conditioned transformer call per step and no CFG. Its sampler is ordinary Euler; the upstream distilled-pipeline switch to ancestral Euler is version-gated to LTX-2.5+.
+- Upstream model contract: final velocity outputs are converted per modality to x0 using x0 = sample - sigma * velocity. Euler then updates sample by velocity_to_x0 * (sigma_next - sigma) / sigma, equivalently sample + ((sample - x0) / sigma) * (sigma_next - sigma). Video and audio are updated jointly from their respective x0 predictions.
+- Added `debugging/inspect_transformer_output_head.py` to inventory the exact real GGUF final-head tensors and their metadata before implementing the first real denoising-step diagnostic. It performs metadata-only inspection; no dequantization, CUDA allocation, or writes.
+- **Next local gate:** run `python debugging\\inspect_transformer_output_head.py` and return its single compact JSON result. Use the exact discovered GGUF head names, shapes, and quantization types to implement and validate the output heads before adding the Euler update. No full pipeline/UI yet.
