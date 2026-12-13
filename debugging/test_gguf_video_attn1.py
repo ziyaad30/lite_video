@@ -22,6 +22,7 @@ import torch
 import torch.nn.functional as F
 from gguf import GGUFReader
 from gguf.quants import dequantize
+from ltx_video_rope import make_video_position_grid, video_split_rope_frequencies, apply_video_split_rope
 
 BLOCK_RE = re.compile(r"(?:^|\.)transformer_blocks\.(\d+)\.(.+)$")
 DEFAULT_GGUF = r"C:\Users\User\PycharmProjects\pythonProject\models\diffusion_models\LTX-2.3-22B-distilled-1.1-Q4_K_M.gguf"
@@ -154,6 +155,15 @@ def run(args) -> dict:
     q=q.view(1,args.tokens,HEADS,HEAD_DIM).transpose(1,2)
     k=k.view(1,args.tokens,HEADS,HEAD_DIM).transpose(1,2)
     v=v.view(1,args.tokens,HEADS,HEAD_DIM).transpose(1,2)
+    position_grid=make_video_position_grid(args.tokens,device)
+    rope_frequencies=video_split_rope_frequencies(
+        position_grid,inner_dim=WIDTH,heads=HEADS,
+        theta=10000.0,max_positions=(20.0,2048.0,2048.0),
+        use_interval_midpoints=True,dtype=dtype)
+    q=apply_video_split_rope(q,rope_frequencies)
+    k=apply_video_split_rope(k,rope_frequencies)
+    del position_grid,rope_frequencies
+    mark("video_rope_complete")
     attended=F.scaled_dot_product_attention(q,k,v,dropout_p=0.0)
     attended=attended.transpose(1,2).contiguous().view(1,args.tokens,WIDTH)
     del q,k,v
