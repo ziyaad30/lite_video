@@ -419,3 +419,11 @@ Test fix pushed: debugging/test_gguf_sequential_block_cuda_cycle.py now calls Wi
 - This validates a real GGUF-backed video self-attention core operation on NVIDIA GTX 1650 4GB, not a full transformer block. RoPE, text attention, AV cross-attention, FFN, and block modulation remain omitted.
 - Keep CUDA warm-up separate from measured test baselines. Do not mislabel first-use backend allocations as a per-operation leak, and do not weaken the warmed-baseline cleanup assertion.
 - Dtype policy: GTX 1650 is compute capability 7.5 with 4 GB VRAM. Do not impose one global activation/compute dtype. Validate support and numerical behavior per component. User notes FP16 may not work for VAE operations; FP32 may be required there. This attention test's FP16 pass does not establish VAE FP16 support.
+
+ 
+### 2026-12-13 — Independent video split-RoPE implementation added
+- Added `debugging/ltx_video_rope.py`, authored independently for this repository from the documented LTX split-RoPE mathematics. No upstream source code was copied.
+- Position input is explicit `[B,3,T,2]` temporal/vertical/horizontal interval endpoints. The helper supports midpoint positions or interval starts, normalized position axes, axis-frequency construction, per-head frequency layout, identity padding, and split-half rotation.
+- Added `debugging/test_ltx_video_rope.py` for shape, finiteness, norm-preservation, and zero-phase identity checks.
+- Integrated split RoPE between Q/K RMSNorm and SDPA in `debugging/test_gguf_video_attn1.py`. The diagnostic currently uses a deliberately synthetic 3D position grid (temporal=0, vertical=0, horizontal token index) and the documented defaults theta=10000, max positions [20,2048,2048], midpoint mode. This validates the RoPE operation path, **not yet the production latent patch-coordinate construction**.
+- Next local checks: run the standalone RoPE diagnostic, then the GGUF-backed attention diagnostic. The latter now includes RoPE; compare finite output, warmed-baseline cleanup, and peak VRAM. Do not claim full attention parity until actual latent coordinate construction and model configuration are confirmed.
