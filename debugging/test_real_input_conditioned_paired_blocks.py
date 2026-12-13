@@ -43,7 +43,7 @@ from test_gguf_sequential_paired_stream import (
 )
 
 FRAMES, FPS, WIDTH, HEIGHT = 73, 24.0, 512, 288
-SIGMA, SIGMA_NEXT = 1.0, 0.99375
+BASE_SIGMAS = (1.0, 0.99375, 0.9875, 0.98125, 0.975, 0.909375, 0.725, 0.421875, 0.0)
 DEFAULT_BLOCKS = ",".join(str(i) for i in range(48))
 
 
@@ -132,6 +132,15 @@ def parse_blocks(value):
     return blocks
 
 
+def make_sigma_schedule(steps):
+    if isinstance(steps, bool) or int(steps) != steps or steps <= 0:
+        raise ValueError("steps_must_be_positive_integer")
+    return tuple(float(v) for v in np.interp(
+        np.linspace(0.0, 8.0, int(steps) + 1), np.arange(9, dtype=np.float64),
+        np.asarray(BASE_SIGMAS, dtype=np.float64),
+    ))
+
+
 def output_timestep_embedding(tensors, prefix, width, timestep):
     embedded = adaln.sinusoidal_timestep(timestep)
     hidden = adaln.linear_from_tensors(embedded, tensors, prefix, "linear_1")
@@ -167,6 +176,7 @@ def main():
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--blocks", default=DEFAULT_BLOCKS)
+    parser.add_argument("--steps", type=int, default=8)
     parser.add_argument("--prompt", default="A small red fox walks through a snowy forest at sunrise.")
     parser.add_argument("--gemma", default=str(GEMMA_GGUF))
     parser.add_argument("--projection", default=str(CONNECTOR_PROJECTION))
@@ -179,6 +189,7 @@ def main():
     reader = None
     try:
         blocks = parse_blocks(args.blocks)
+        sigmas = make_sigma_schedule(args.steps)
         torch.manual_seed(args.seed)
         gc.collect()
 
@@ -262,25 +273,6 @@ def main():
         if tscale <= 0 or avscale < 0:
             raise RuntimeError("invalid_checkpoint_timestep_scale")
         av_factor = avscale / tscale
-        specs = {
-            "video_main": ("adaln_single", VIDEO_WIDTH, 9, SIGMA * tscale),
-            "audio_main": ("audio_adaln_single", AUDIO_WIDTH, 9, SIGMA * tscale),
-            "video_prompt": ("prompt_adaln_single", VIDEO_WIDTH, 2, SIGMA * tscale),
-            "audio_prompt": ("audio_prompt_adaln_single", AUDIO_WIDTH, 2, SIGMA * tscale),
-            "video_av": ("av_ca_video_scale_shift_adaln_single", VIDEO_WIDTH, 4, SIGMA * tscale),
-            "audio_av": ("av_ca_audio_scale_shift_adaln_single", AUDIO_WIDTH, 4, SIGMA * tscale),
-            "a2v_gate": ("av_ca_a2v_gate_adaln_single", VIDEO_WIDTH, 1, SIGMA * tscale * av_factor),
-            "v2a_gate": ("av_ca_v2a_gate_adaln_single", AUDIO_WIDTH, 1, SIGMA * tscale * av_factor),
-        }
-        outputs = {}
-        for label, (prefix, width, coefficient, timestep) in specs.items():
-            outputs[label] = run_adaln(tensors, prefix, width, coefficient, timestep)
-        v_t = outputs["video_main"].expand(1, video_tokens, 9, VIDEO_WIDTH)
-        a_t = outputs["audio_main"].expand(1, audio_tokens, 9, AUDIO_WIDTH)
-        v_av_scale_t = outputs["video_av"].reshape(1, 1, 4 * VIDEO_WIDTH)
-        a_av_scale_t = outputs["audio_av"].reshape(1, 1, 4 * AUDIO_WIDTH)
-        v_av_gate_t = outputs["a2v_gate"].reshape(1, 1, VIDEO_WIDTH)
-        a_av_gate_t = outputs["v2a_gate"].reshape(1, 1, AUDIO_WIDTH)
 
         # Transfer the child-produced CPU conditioning data only after the
         # child has exited and the transformer stage is active.
@@ -293,111 +285,150 @@ def main():
             raise RuntimeError("transformer_context_transfer_invalid")
         del context_cpu, mask_cpu, context_array, mask_array
 
-        head_names = {
-            "scale_shift_table", "proj_out.weight", "proj_out.bias",
-            "audio_scale_shift_table", "audio_proj_out.weight", "audio_proj_out.bias",
+        input_tensors = {
+            name: tensors[name] for name in (
+                "patchify_proj.weight", "patchify_proj.bias",
+                "audio_patchify_proj.weight", "audio_patchify_proj.bias",
+            )
         }
-        for prefix in ("adaln_single", "audio_adaln_single"):
-            base = prefix + ".emb.timestep_embedder."
-            head_names.update(base + suffix for suffix in (
-                "linear_1.weight", "linear_1.bias", "linear_2.weight", "linear_2.bias"
-            ))
-        head_tensors = {name: tensors[name] for name in head_names}
-        video_output_embedding = output_timestep_embedding(
-            head_tensors, "adaln_single", VIDEO_WIDTH, SIGMA * tscale
-        )
-        audio_output_embedding = output_timestep_embedding(
-            head_tensors, "audio_adaln_single", AUDIO_WIDTH, SIGMA * tscale
-        )
-        del tensors
+        norm_eps = float(config.get("norm_eps", 1e-6))
         torch.cuda.synchronize(device)
-        baseline = snapshot()
-        baseline_allocated = baseline["allocated_bytes"]
-        safety_bytes = args.safety_free_mib * 1024 * 1024
+.synchronize(device)
         max_peak_allocated = 0
         max_peak_reserved = 0
         max_matrix_bytes = 0
-        torch.cuda.reset_peak_memory_stats(device)
         min_free_bytes = int(torch.cuda.mem_get_info()[0])
-        completed = []
-        for position, block in enumerate(blocks, 1):
-            video, audio, matrix_bytes = execute_block(
-                reader, block, video, audio, v_context, a_context,
-                v_t, a_t, v_av_scale_t, a_av_scale_t,
-                v_av_gate_t, a_av_gate_t,
-                video_grid, audio_rope, video_cross_rope,
-                device, dtype, safety_bytes,
-                v_prompt_t=outputs["video_prompt"],
-                a_prompt_t=outputs["audio_prompt"],
-            )
-            torch.cuda.synchronize(device)
-            max_peak_allocated = max(max_peak_allocated, int(torch.cuda.max_memory_allocated(device)))
-            max_peak_reserved = max(max_peak_reserved, int(torch.cuda.max_memory_reserved(device)))
-            max_matrix_bytes = max(max_matrix_bytes, matrix_bytes)
-            min_free_bytes = min(min_free_bytes, int(torch.cuda.mem_get_info()[0]))
-            gc.collect()
-            torch.cuda.empty_cache()
-            torch.cuda.synchronize(device)
-            after = snapshot()
-            if after["allocated_bytes"] > baseline_allocated + 4 * 1024 * 1024:
-                raise RuntimeError(f"block_gpu_release_failed:{block}")
+        completed_pairs = 0
+        total_pairs = len(blocks) * args.steps
+        step_summaries = []
+        output_finite = True
+        latents_updated = False
+
+        for step_index, (sigma, sigma_next) in enumerate(zip(sigmas[:-1], sigmas[1:]), 1):
+            video_tokens_in = video_sample.permute(0, 2, 3, 4, 1).reshape(1, video_tokens, 128)
+            audio_tokens_in = audio_sample.permute(0, 2, 1, 3).reshape(1, audio_tokens, 128)
+            video = project(video_tokens_in, input_tensors["patchify_proj.weight"],
+                            input_tensors["patchify_proj.bias"], device)
+            audio = project(audio_tokens_in, input_tensors["audio_patchify_proj.weight"],
+                            input_tensors["audio_patchify_proj.bias"], device)
+            del video_tokens_in, audio_tokens_in
             if not finite(video, audio):
-                raise RuntimeError(f"block_output_non_finite:{block}")
-            completed.append(block)
-            if not trim_working_set() and sys.platform == "win32":
-                raise RuntimeError("working_set_trim_failed")
-            if position % 6 == 0 or position == len(blocks):
-                print(json.dumps({
-                    "event": "block_progress",
-                    "completed": position,
-                    "total": len(blocks),
-                    "last_block": block,
-                    "allocated_bytes": after["allocated_bytes"],
-                    "reserved_bytes": after["reserved_bytes"],
-                    "free_bytes": after["free_bytes"],
-                    "peak_allocated_bytes": max_peak_allocated,
-                    "peak_reserved_bytes": max_peak_reserved,
-                    "elapsed_seconds": round(time.perf_counter() - started, 3),
-                }, separators=(",", ":")), file=sys.stderr, flush=True)
+                raise RuntimeError(f"input_projection_non_finite_step:{step_index}")
+
+            specs = {
+                "video_main": ("adaln_single", VIDEO_WIDTH, 9, sigma * tscale),
+                "audio_main": ("audio_adaln_single", AUDIO_WIDTH, 9, sigma * tscale),
+                "video_prompt": ("prompt_adaln_single", VIDEO_WIDTH, 2, sigma * tscale),
+                "audio_prompt": ("audio_prompt_adaln_single", AUDIO_WIDTH, 2, sigma * tscale),
+                "video_av": ("av_ca_video_scale_shift_adaln_single", VIDEO_WIDTH, 4, sigma * tscale),
+                "audio_av": ("av_ca_audio_scale_shift_adaln_single", AUDIO_WIDTH, 4, sigma * tscale),
+                "a2v_gate": ("av_ca_a2v_gate_adaln_single", VIDEO_WIDTH, 1, sigma * tscale * av_factor),
+                "v2a_gate": ("av_ca_v2a_gate_adaln_single", AUDIO_WIDTH, 1, sigma * tscale * av_factor),
+            }
+            outputs = {label: run_adaln(tensors, prefix, width, coeff, timestep)
+                       for label, (prefix, width, coeff, timestep) in specs.items()}
+            v_t = outputs["video_main"].expand(1, video_tokens, 9, VIDEO_WIDTH)
+            a_t = outputs["audio_main"].expand(1, audio_tokens, 9, AUDIO_WIDTH)
+            v_av_scale_t = outputs["video_av"].reshape(1, 1, 4 * VIDEO_WIDTH)
+            a_av_scale_t = outputs["audio_av"].reshape(1, 1, 4 * AUDIO_WIDTH)
+            v_av_gate_t = outputs["a2v_gate"].reshape(1, 1, VIDEO_WIDTH)
+            a_av_gate_t = outputs["v2a_gate"].reshape(1, 1, AUDIO_WIDTH)
+            video_output_embedding = output_timestep_embedding(tensors, "adaln_single", VIDEO_WIDTH, sigma * tscale)
+            audio_output_embedding = output_timestep_embedding(tensors, "audio_adaln_single", AUDIO_WIDTH, sigma * tscale)
+            torch.cuda.synchronize(device)
+            baseline_allocated = snapshot()["allocated_bytes"]
+            safety_bytes = args.safety_free_mib * 1024 * 1024
             torch.cuda.reset_peak_memory_stats(device)
 
-        hidden_shapes = [list(video.shape), list(audio.shape)]
-        norm_eps = float(config.get("norm_eps", 1e-6))
-        video_velocity_tokens = output_head(video, video_output_embedding, head_tensors, "video", VIDEO_WIDTH, norm_eps)
-        audio_velocity_tokens = output_head(audio, audio_output_embedding, head_tensors, "audio", AUDIO_WIDTH, norm_eps)
-        video_velocity = video_velocity_tokens.reshape(
-            video_shape[0], video_shape[2], video_shape[3], video_shape[4], 128
-        ).permute(0, 4, 1, 2, 3).contiguous()
-        audio_velocity = audio_velocity_tokens.reshape(
-            audio_shape[0], audio_shape[2], audio_shape[1], audio_shape[3]
-        ).permute(0, 2, 1, 3).contiguous()
-        if tuple(video_velocity.shape) != video_shape or tuple(audio_velocity.shape) != audio_shape:
-            raise RuntimeError("output_unpatchify_shape_mismatch")
-        video_x0 = video_sample - SIGMA * video_velocity
-        audio_x0 = audio_sample - SIGMA * audio_velocity
-        video_next = video_sample + ((video_sample - video_x0) / SIGMA) * (SIGMA_NEXT - SIGMA)
-        audio_next = audio_sample + ((audio_sample - audio_x0) / SIGMA) * (SIGMA_NEXT - SIGMA)
-        output_finite = finite(video_velocity, audio_velocity, video_x0, audio_x0, video_next, audio_next)
-        latents_updated = not torch.equal(video_next, video_sample) and not torch.equal(audio_next, audio_sample)
-        if not latents_updated:
-            raise RuntimeError("joint_euler_update_did_not_change_both_modalities")
-        output_shapes = [list(video_velocity.shape), list(audio_velocity.shape)]
-        checksum = float(video_next.float().sum().item() + audio_next.float().sum().item())
-        del video, audio, video_sample, audio_sample, video_velocity_tokens, audio_velocity_tokens
-        del video_velocity, audio_velocity, video_x0, audio_x0, video_next, audio_next
-        del head_tensors, video_output_embedding, audio_output_embedding
-        del v_context, a_context, v_t, a_t
-        del v_av_scale_t, a_av_scale_t, v_av_gate_t, a_av_gate_t, outputs, specs
-        del video_grid, video_rope, audio_bounds, audio_rope
-        del video_cross_bounds, video_cross_rope, reader
+            for position, block in enumerate(blocks, 1):
+                video, audio, matrix_bytes = execute_block(
+                    reader, block, video, audio, v_context, a_context,
+                    v_t, a_t, v_av_scale_t, a_av_scale_t, v_av_gate_t, a_av_gate_t,
+                    video_grid, audio_rope, video_cross_rope, device, dtype, safety_bytes,
+                    v_prompt_t=outputs["video_prompt"], a_prompt_t=outputs["audio_prompt"],
+                )
+                torch.cuda.synchronize(device)
+                max_peak_allocated = max(max_peak_allocated, int(torch.cuda.max_memory_allocated(device)))
+                max_peak_reserved = max(max_peak_reserved, int(torch.cuda.max_memory_reserved(device)))
+                max_matrix_bytes = max(max_matrix_bytes, matrix_bytes)
+                min_free_bytes = min(min_free_bytes, int(torch.cuda.mem_get_info()[0]))
+                gc.collect()
+                torch.cuda.empty_cache()
+                torch.cuda.synchronize(device)
+                after = snapshot()
+                if after["allocated_bytes"] > baseline_allocated + 4 * 1024 * 1024:
+                    raise RuntimeError(f"block_gpu_release_failed:step={step_index},block={block}")
+                if not finite(video, audio):
+                    raise RuntimeError(f"block_output_non_finite:step={step_index},block={block}")
+                completed_pairs += 1
+                if not trim_working_set() and sys.platform == "win32":
+                    raise RuntimeError("working_set_trim_failed")
+                if position % 6 == 0 or position == len(blocks):
+                    print(json.dumps({
+                        "event": "block_progress", "step": step_index, "steps": args.steps,
+                        "completed_pairs": completed_pairs, "total_pairs": total_pairs,
+                        "completed_blocks": position, "total_blocks": len(blocks),
+                        "last_block": block, "allocated_bytes": after["allocated_bytes"],
+                        "reserved_bytes": after["reserved_bytes"], "free_bytes": after["free_bytes"],
+                        "peak_allocated_bytes": max_peak_allocated,
+                        "peak_reserved_bytes": max_peak_reserved,
+                        "elapsed_seconds": round(time.perf_counter() - started, 3),
+                    }, separators=(",", ":")), file=sys.stderr, flush=True)
+                torch.cuda.reset_peak_memory_stats(device)
+
+            video_velocity_tokens = output_head(video, video_output_embedding, tensors, "video", VIDEO_WIDTH, norm_eps)
+            audio_velocity_tokens = output_head(audio, audio_output_embedding, tensors, "audio", AUDIO_WIDTH, norm_eps)
+            video_velocity = video_velocity_tokens.reshape(
+                video_shape[0], video_shape[2], video_shape[3], video_shape[4], 128
+            ).permute(0, 4, 1, 2, 3).contiguous()
+            audio_velocity = audio_velocity_tokens.reshape(
+                audio_shape[0], audio_shape[2], audio_shape[1], audio_shape[3]
+            ).permute(0, 2, 1, 3).contiguous()
+            if tuple(video_velocity.shape) != video_shape or tuple(audio_velocity.shape) != audio_shape:
+                raise RuntimeError(f"output_unpatchify_shape_mismatch:step={step_index}")
+            video_x0 = video_sample - sigma * video_velocity
+            audio_x0 = audio_sample - sigma * audio_velocity
+            video_next = video_sample + ((video_sample - video_x0) / sigma) * (sigma_next - sigma)
+            audio_next = audio_sample + ((audio_sample - audio_x0) / sigma) * (sigma_next - sigma)
+            step_finite = finite(video_velocity, audio_velocity, video_x0, audio_x0, video_next, audio_next)
+            if not step_finite:
+                raise RuntimeError(f"denoising_step_non_finite:{step_index}")
+            step_changed = (not torch.equal(video_next, video_sample)
+                            and not torch.equal(audio_next, audio_sample))
+            if not step_changed:
+                raise RuntimeError(f"denoising_step_latents_unchanged:{step_index}")
+            output_finite = output_finite and step_finite
+            latents_updated = latents_updated or step_changed
+            step_checksum = float(video_next.float().sum().item() + audio_next.float().sum().item())
+            if not np.isfinite(step_checksum):
+                raise RuntimeError(f"denoising_step_checksum_non_finite:{step_index}")
+            step_summaries.append({"step": step_index, "sigma": sigma, "sigma_next": sigma_next,
+                                   "finite": step_finite, "video_audio_updated": step_changed,
+                                   "checksum": round(step_checksum, 6)})
+            del video, audio, video_velocity_tokens, audio_velocity_tokens
+            del video_velocity, audio_velocity, video_x0, audio_x0
+            del video_output_embedding, audio_output_embedding
+            del v_t, a_t, v_av_scale_t, a_av_scale_t, v_av_gate_t, a_av_gate_t
+            del outputs, specs
+            video_sample, audio_sample = video_next, audio_next
+            del video_next, audio_next
+            torch.cuda.synchronize(device)
+            if not finite(video_sample, audio_sample):
+                raise RuntimeError(f"updated_latents_non_finite:{step_index}")
+
+        checksum = float(video_sample.float().sum().item() + audio_sample.float().sum().item())
+        output_shapes = [list(video_sample.shape), list(audio_sample.shape)]
+        del video_sample, audio_sample, v_context, a_context, reader
         reader = None
+        del tensors, input_tensors, video_grid, video_rope, audio_bounds, audio_rope
+        del video_cross_bounds, video_cross_rope
         gc.collect()
         torch.cuda.empty_cache()
         torch.cuda.synchronize(device)
         cleanup = snapshot()
         result = {
             "status": "ok" if output_finite and np.isfinite(checksum) and cleanup["allocated_bytes"] <= 16 * 1024 * 1024 else "error",
-            "test": "real_input_conditioned_joint_euler_step",
+            "test": "real_input_conditioned_full_euler_schedule",
             "conditioning": {
                 **conditioning_info,
                 "isolated_child_process": True,
@@ -408,8 +439,7 @@ def main():
             "production_geometry": {
                 "video_latent": list(video_shape), "video_tokens": video_tokens,
                 "audio_latent": list(audio_shape), "audio_tokens": audio_tokens,
-                "video_hidden": hidden_shapes[0], "audio_hidden": hidden_shapes[1],
-                "video_velocity": output_shapes[0], "audio_velocity": output_shapes[1],
+                "video_latent_final": output_shapes[0], "audio_latent_final": output_shapes[1],
                 "fps": FPS, "width": WIDTH, "height": HEIGHT,
             },
             "real_inputs": [
@@ -418,12 +448,14 @@ def main():
                 "all_eight_real_adaln_paths", "real_gemma_projection_connector_context",
                 "real_video_audio_output_heads", "real_output_timestep_embeddings",
             ],
-            "denoising_step": {"sigma": SIGMA, "sigma_next": SIGMA_NEXT,
-                "video_audio_velocity_finite": output_finite,
-                "video_audio_latents_updated": latents_updated,
-                "canonical_distilled_first_step": True, "cfg": False,
-                "norm_eps": norm_eps},
-            "blocks_completed": completed,
+            "sampler": {"steps": args.steps, "sigma_schedule": list(sigmas),
+                "canonical_eight_step_schedule": args.steps == 8,
+                "schedule_method": "piecewise_linear_resample_of_canonical_distilled_schedule",
+                "cfg": False, "norm_eps": norm_eps,
+                "all_steps_finite": output_finite, "all_steps_updated_both_modalities": latents_updated,
+                "step_summaries": step_summaries},
+            "block_step_pairs_completed": completed_pairs,
+            "block_step_pairs_total": total_pairs,
             "output_shapes": output_shapes,
             "output_finite": output_finite,
             "latent_update_verified": latents_updated,
@@ -446,7 +478,7 @@ def main():
     except Exception as exc:
         print(json.dumps({
             "status": "error",
-            "test": "real_input_conditioned_joint_euler_step",
+            "test": "real_input_conditioned_full_euler_schedule",
             "error_type": type(exc).__name__,
             "error": str(exc)[:220],
             "elapsed_seconds": round(time.perf_counter() - started, 3),
