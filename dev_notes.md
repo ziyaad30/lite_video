@@ -680,3 +680,10 @@ Test fix pushed: debugging/test_gguf_sequential_block_cuda_cycle.py now calls Wi
 - Correction: connector block modules are still released after each block, but Windows process working-set trimming must follow the established sequential-transformer policy: every 7 blocks and at the final boundary, not every block.
 - Updated the connector cleanup callback accordingly. For its 8 blocks, Windows EmptyWorkingSet is called only after zero-based block indices 6 and 7. Other block boundaries do not invoke gc/empty_cache/working-set trimming through this callback.
 - Diagnostic output now emits working_set_trim events only when an actual Windows trim is performed. The 8-block run should therefore report exactly two successful trim events on Windows.
+
+
+### 2026-12-13 — Streamed AV connector validation PASS
+- Video connector: all 8 real GGUF blocks passed using one-block-at-a-time loading; output `[1,1024,4096]`, finite; peak CUDA allocated/reserved 1,033,896,448 / 1,136,656,384 bytes; elapsed 17.421 s. No NumPy non-writable warning was reported.
+- Audio connector: all 8 real GGUF blocks passed using one-block-at-a-time loading; output `[1,1024,2048]`, finite; peak CUDA allocated/reserved 320,406,016 / 396,361,728 bytes; elapsed 7.248 s.
+- Both modalities keep the full connector off-device and release each streamed block after execution. The video diagnostic reported working-set trim events after block indices 6 and 7.
+- Next gate: run `debugging/test_conditioning_v23.py` to validate the complete real Gemma capture → aggregate projection → video/audio connector path and verify finite CUDA AV context `[1,1024,6144]` plus boolean attention mask `[1,1024]`. Do not begin sampler or generation/UI work before this passes.
