@@ -35,12 +35,12 @@ def video_split_rope_frequencies(position_grid: torch.Tensor, *,
                                  dtype: torch.dtype | None = None) -> tuple[torch.Tensor, torch.Tensor]:
     if position_grid.ndim != 4 or position_grid.shape[1] != 3 or position_grid.shape[-1] != 2:
         raise ValueError("position_grid_must_have_shape_[B,3,T,2]")
-    if inner_dim % (2 * len(max_positions)) != 0 or inner_dim % heads:
-        raise ValueError("inner_dim_incompatible_with_rope_axes_or_heads")
     if len(max_positions) != 3 or any(float(v) <= 0 for v in max_positions):
         raise ValueError("max_positions_must_be_three_positive_values")
     if theta <= 1.0:
         raise ValueError("theta_must_be_greater_than_one")
+    if inner_dim <= 0 or heads <= 0 or inner_dim % heads or inner_dim // (2 * len(max_positions)) <= 0:
+        raise ValueError("inner_dim_incompatible_with_rope_axes_or_heads")
     batch, _, tokens, _ = position_grid.shape
     positions = position_grid.mean(dim=-1) if use_interval_midpoints else position_grid[..., 0]
     scales = torch.tensor(max_positions, device=position_grid.device, dtype=torch.float32)
