@@ -152,7 +152,7 @@ def run(args) -> dict:
         raise RuntimeError("non_finite_attention_output")
     checksum=float(output.float().sum().item())
     output_shape=list(output.shape)
-    del output,attended,x,q,k,v,tensors,reader
+    del output,attended,x,tensors,reader
     gc.collect()
     torch.cuda.synchronize()
     torch.cuda.empty_cache()
