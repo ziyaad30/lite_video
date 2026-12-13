@@ -78,6 +78,7 @@ def main() -> int:
         torch.manual_seed(1234)
         gc.collect()
         torch.cuda.empty_cache()
+        torch.cuda.reset_peak_memory_stats(device)
         reader = GGUFReader(str(LTX_GGUF), "r")
         config = read_config(reader)
         tensors = index_tensors(reader)
@@ -184,17 +185,47 @@ def main() -> int:
         )
 
         torch.cuda.synchronize(device)
+        peak_allocated = int(torch.cuda.max_memory_allocated(device))
+        peak_reserved = int(torch.cuda.max_memory_reserved(device))
+        prepared_shapes = {
+            "video_latent": list(geometry["video"]["latent_shape"]),
+            "video_tokens": int(video_hidden.shape[1]),
+            "video_hidden": list(video_hidden.shape),
+            "audio_latent": list(geometry["audio"]["latent_shape"]),
+            "audio_tokens": int(audio_hidden.shape[1]),
+            "audio_hidden": list(audio_hidden.shape),
+        }
+        position_shapes = {
+            "video_self_grid": list(video_grid.shape),
+            "video_self_rope": list(video_self_rope[0].shape),
+            "audio_bounds": list(audio_bounds.shape),
+            "audio_rope": list(audio_rope[0].shape),
+            "video_cross_bounds": list(video_cross_bounds.shape),
+            "video_cross_rope": list(video_cross_rope[0].shape),
+        }
+        modulation_shapes = {
+            "video_main": list(video_modulation.shape),
+            "audio_main": list(audio_modulation.shape),
+            "prompts": [list(v_prompt.shape), list(a_prompt.shape)],
+            "av_scale_shift": [list(v_av.shape), list(a_av.shape)],
+            "opposite_sigma_gates": [list(a2v_gate.shape), list(v2a_gate.shape)],
+        }
+        del table
+        del video_hidden, audio_hidden, video_grid, video_self_rope
+        del audio_bounds, audio_rope, video_cross_bounds, video_cross_rope
+        del video_modulation, audio_modulation, v_main, a_main, v_prompt, a_prompt
+        del v_av_table, a_av_table, v_av, a_av, a2v_gate, v2a_gate
+        del outputs, specs, tensors, reader
+        reader = None
+        gc.collect()
+        torch.cuda.empty_cache()
+        torch.cuda.synchronize(device)
+        allocated_after_cleanup = int(torch.cuda.memory_allocated(device))
+        reserved_after_cleanup = int(torch.cuda.memory_reserved(device))
         result = {
             "status": "ok",
             "test": "real_t2v_transformer_input_preparation",
-            "geometry": {
-                "video_latent": list(geometry["video"]["latent_shape"]),
-                "video_tokens": int(video_hidden.shape[1]),
-                "video_hidden": list(video_hidden.shape),
-                "audio_latent": list(geometry["audio"]["latent_shape"]),
-                "audio_tokens": int(audio_hidden.shape[1]),
-                "audio_hidden": list(audio_hidden.shape),
-            },
+            "geometry": prepared_shapes,
             "initial_noise": {
                 "dtype": str(dtype),
                 "video_gaussian": True,
@@ -204,12 +235,7 @@ def main() -> int:
                 "finite": True,
             },
             "positions": {
-                "video_self_grid": list(video_grid.shape),
-                "video_self_rope": list(video_self_rope[0].shape),
-                "audio_bounds": list(audio_bounds.shape),
-                "audio_rope": list(audio_rope[0].shape),
-                "video_cross_bounds": list(video_cross_bounds.shape),
-                "video_cross_rope": list(video_cross_rope[0].shape),
+                **position_shapes,
                 "fps": FPS,
                 "finite": True,
             },
@@ -219,19 +245,17 @@ def main() -> int:
                 "timestep_scale_multiplier": tscale,
                 "av_ca_timestep_scale_multiplier": avscale,
                 "full_denoise_mask": 1.0,
-                "video_main_shape": list(video_modulation.shape),
-                "audio_main_shape": list(audio_modulation.shape),
-                "prompt_shapes": [list(v_prompt.shape), list(a_prompt.shape)],
-                "av_scale_shift_shapes": [list(v_av.shape), list(a_av.shape)],
-                "opposite_sigma_gate_shapes": [list(a2v_gate.shape), list(v2a_gate.shape)],
+                **modulation_shapes,
                 "all_eight_real_adaln_paths_finite": True,
                 "block_tables_combined": True,
             },
             "real_gguf_weights": True,
             "cuda": {
                 "device": torch.cuda.get_device_name(device),
-                "peak_allocated": int(torch.cuda.max_memory_allocated(device)),
-                "peak_reserved": int(torch.cuda.max_memory_reserved(device)),
+                "peak_allocated": peak_allocated,
+                "peak_reserved": peak_reserved,
+                "allocated_after_cleanup": allocated_after_cleanup,
+                "reserved_after_cleanup": reserved_after_cleanup,
             },
             "ram": ram_snapshot(),
             "elapsed_seconds": round(time.perf_counter() - started, 3),
