@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import gc
+import collections
 import json
 import re
 import sys
@@ -158,6 +159,15 @@ def run(args) -> dict:
     torch.cuda.empty_cache()
     torch.cuda.synchronize()
     after=snapshot()
+    live_cuda={}
+    for obj in gc.get_objects():
+        try:
+            if isinstance(obj,torch.Tensor) and obj.is_cuda and obj.numel():
+                key=f"{str(obj.dtype)}:{tuple(obj.shape)}"
+                live_cuda[key]=live_cuda.get(key,0)+int(obj.numel()*obj.element_size())
+        except Exception:
+            pass
+    live_cuda_summary=[{"tensor":k,"bytes":v} for k,v in sorted(live_cuda.items(),key=lambda item:item[1],reverse=True)[:12]]
     peak_allocated=int(torch.cuda.max_memory_allocated())
     peak_reserved=int(torch.cuda.max_memory_reserved())
     released=after["allocated_bytes"]<=baseline["allocated_bytes"]+2*1024*1024
@@ -170,7 +180,7 @@ def run(args) -> dict:
             "cuda_device":torch.cuda.get_device_name(device),
             "baseline":baseline,"peak_sampled":peaks,"peak_allocated_bytes":peak_allocated,
             "peak_reserved_bytes":peak_reserved,"stages":stages,
-            "after_cleanup":after,"allocations_released":released,
+            "after_cleanup":after,"live_cuda_tensors":live_cuda_summary,"allocations_released":released,
             "output_finite":True,"checksum":round(checksum,6),
             "elapsed_seconds":round(time.perf_counter()-args.started,3)}
 
