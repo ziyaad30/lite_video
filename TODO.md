@@ -342,3 +342,14 @@
 - [x] Add `VIDEO_VAE` and `AUDIO_VAE` to `management/settings.py` using the user's exact local paths.
 - [ ] Inspect both VAE checkpoint metadata and tensor inventories; determine supported dtype, latent channels, spatial/temporal compression, audio compression and required initial latent shapes.
 - [ ] Add focused VAE metadata/shape diagnostics before implementing initial empty T2V latents. Do not assume FP16 compatibility; validate each VAE component's dtype requirements independently.
+
+
+### VAE source review and memory-safe metadata first — 2026-12-13
+- [x] Locate and review the user's standalone video and audio VAE implementations under `VAE/`.
+- [x] Confirm `management/settings.py` already points to the matching video and audio checkpoint filenames under the configured model root; no path change required.
+- [x] Add `debugging/inspect_vae_metadata.py`: reads safetensors metadata, tensor names/shapes/dtypes and estimated payload sizes without loading tensor payloads or allocating CUDA memory.
+- [ ] Run `python debugging\\inspect_vae_metadata.py`; use the compact JSON to verify checkpoint configs, tensor inventories and the model's actual latent geometry before creating initial T2V latent tensors.
+- [ ] Use the existing standalone VAE wrappers as the source of truth; do not duplicate their VAE logic or load either full VAE merely to infer latent shapes.
+- [ ] Review audio VAE runtime residency before any inference test: current wrapper moves the complete FP32 audio model to CUDA. Do not run it on the GTX 1650 until its memory behavior is addressed.
+- [ ] Defer `debugging/test_av_connector.py`: its current loader materializes all eight connector blocks as FP32 CPU parameters at once (video connector payload alone is roughly 3.2 GB before Python/temporary overhead). Redesign connector validation around one-block-at-a-time GGUF dequantization/staging and compact measurements before asking the user to run it.
+- [ ] Keep Gemma feature capture marked as passed; do not repeat it unless the implementation changes.
