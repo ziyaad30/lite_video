@@ -674,3 +674,9 @@ Test fix pushed: debugging/test_gguf_sequential_block_cuda_cycle.py now calls Wi
 - Added an after_block callback to connector streaming. Both the standalone connector diagnostic and production conditioning now run gc.collect(), synchronize CUDA, call torch.cuda.empty_cache(), and invoke Windows EmptyWorkingSet(GetCurrentProcess()) after every block. The diagnostic emits one block_trim JSON event per block and reports whether Windows trimming succeeded.
 - Changed connector tensor/register decode arrays to explicit writable NumPy copies before torch.from_numpy, eliminating undefined behavior from read-only mmap-backed arrays.
 - The first video pass predates these fixes. Rerun video connector diagnostic and verify eight working_set_trimmed:true events and no NumPy writability warning before proceeding to audio.
+
+
+### 2026-12-13 — Restore established seven-block working-set trim cadence
+- Correction: connector block modules are still released after each block, but Windows process working-set trimming must follow the established sequential-transformer policy: every 7 blocks and at the final boundary, not every block.
+- Updated the connector cleanup callback accordingly. For its 8 blocks, Windows EmptyWorkingSet is called only after zero-based block indices 6 and 7. Other block boundaries do not invoke gc/empty_cache/working-set trimming through this callback.
+- Diagnostic output now emits working_set_trim events only when an actual Windows trim is performed. The 8-block run should therefore report exactly two successful trim events on Windows.
