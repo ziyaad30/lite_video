@@ -44,7 +44,7 @@ from test_gguf_sequential_paired_stream import (
 
 FRAMES, FPS, WIDTH, HEIGHT = 73, 24.0, 512, 288
 VIDEO_SIGMA, AUDIO_SIGMA = 0.35, 0.65
-DEFAULT_BLOCKS = "0,24,47"
+DEFAULT_BLOCKS = ",".join(str(i) for i in range(48))
 
 
 def _conditioning_worker(send_conn, prompt, gemma_path, projection_path,
@@ -274,7 +274,7 @@ def main():
         torch.cuda.reset_peak_memory_stats(device)
         min_free_bytes = int(torch.cuda.mem_get_info()[0])
         completed = []
-        for block in blocks:
+        for position, block in enumerate(blocks, 1):
             video, audio, matrix_bytes = execute_block(
                 reader, block, video, audio, v_context, a_context,
                 v_t, a_t, v_av_scale_t, a_av_scale_t,
@@ -300,6 +300,19 @@ def main():
             completed.append(block)
             if not trim_working_set() and sys.platform == "win32":
                 raise RuntimeError("working_set_trim_failed")
+            if position % 6 == 0 or position == len(blocks):
+                print(json.dumps({
+                    "event": "block_progress",
+                    "completed": position,
+                    "total": len(blocks),
+                    "last_block": block,
+                    "allocated_bytes": after["allocated_bytes"],
+                    "reserved_bytes": after["reserved_bytes"],
+                    "free_bytes": after["free_bytes"],
+                    "peak_allocated_bytes": max_peak_allocated,
+                    "peak_reserved_bytes": max_peak_reserved,
+                    "elapsed_seconds": round(time.perf_counter() - started, 3),
+                }, separators=(",", ":")), file=sys.stderr, flush=True)
             torch.cuda.reset_peak_memory_stats(device)
 
         output_shapes = [list(video.shape), list(audio.shape)]
