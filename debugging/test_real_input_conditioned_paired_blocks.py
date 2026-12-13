@@ -43,6 +43,8 @@ from test_gguf_sequential_paired_stream import (
 )
 
 FRAMES, FPS, WIDTH, HEIGHT = 73, 24.0, 512, 288
+# Edit this value to choose a diagnostic run from 2 through 8 steps.
+TEST_STEPS = 2
 BASE_SIGMAS = (1.0, 0.99375, 0.9875, 0.98125, 0.975, 0.909375, 0.725, 0.421875, 0.0)
 DEFAULT_BLOCKS = ",".join(str(i) for i in range(48))
 
@@ -176,7 +178,6 @@ def main():
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--blocks", default=DEFAULT_BLOCKS)
-    parser.add_argument("--steps", type=int, default=8)
     parser.add_argument("--prompt", default="A small red fox walks through a snowy forest at sunrise.")
     parser.add_argument("--gemma", default=str(GEMMA_GGUF))
     parser.add_argument("--projection", default=str(CONNECTOR_PROJECTION))
@@ -185,11 +186,13 @@ def main():
     parser.add_argument("--safety-free-mib", type=int, default=512)
     parser.add_argument("--seed", type=int, default=1234)
     args = parser.parse_args()
+    if not 2 <= TEST_STEPS <= 8:
+        raise ValueError("TEST_STEPS_must_be_between_2_and_8")
     started = time.perf_counter()
     reader = None
     try:
         blocks = parse_blocks(args.blocks)
-        sigmas = make_sigma_schedule(args.steps)
+        sigmas = make_sigma_schedule(TEST_STEPS)
         torch.manual_seed(args.seed)
         gc.collect()
 
@@ -298,7 +301,7 @@ def main():
         max_matrix_bytes = 0
         min_free_bytes = int(torch.cuda.mem_get_info()[0])
         completed_pairs = 0
-        total_pairs = len(blocks) * args.steps
+        total_pairs = len(blocks) * TEST_STEPS
         step_summaries = []
         output_finite = True
         latents_updated = False
@@ -364,7 +367,7 @@ def main():
                     raise RuntimeError("working_set_trim_failed")
                 if position % 6 == 0 or position == len(blocks):
                     print(json.dumps({
-                        "event": "block_progress", "step": step_index, "steps": args.steps,
+                        "event": "block_progress", "step": step_index, "steps": TEST_STEPS,
                         "completed_pairs": completed_pairs, "total_pairs": total_pairs,
                         "completed_blocks": position, "total_blocks": len(blocks),
                         "last_block": block, "allocated_bytes": after["allocated_bytes"],
@@ -447,8 +450,8 @@ def main():
                 "all_eight_real_adaln_paths", "real_gemma_projection_connector_context",
                 "real_video_audio_output_heads", "real_output_timestep_embeddings",
             ],
-            "sampler": {"steps": args.steps, "sigma_schedule": list(sigmas),
-                "canonical_eight_step_schedule": args.steps == 8,
+            "sampler": {"steps": TEST_STEPS, "sigma_schedule": list(sigmas),
+                "canonical_eight_step_schedule": TEST_STEPS == 8,
                 "schedule_method": "piecewise_linear_resample_of_canonical_distilled_schedule",
                 "cfg": False, "norm_eps": norm_eps,
                 "all_steps_finite": output_finite, "all_steps_updated_both_modalities": latents_updated,
