@@ -418,10 +418,10 @@ def main():
 
         checksum = float(video_sample.float().sum().item() + audio_sample.float().sum().item())
         output_shapes = [list(video_sample.shape), list(audio_sample.shape)]
-        del video_sample, audio_sample, v_context, a_context, reader
-        reader = None
+        del video_sample, audio_sample, v_context, a_context
         del tensors, input_tensors, video_grid, video_rope, audio_bounds, audio_rope
-        del video_cross_bounds, video_cross_rope
+        del video_cross_bounds, video_cross_rope, reader
+        reader = None
         gc.collect()
         torch.cuda.empty_cache()
         torch.cuda.synchronize(device)
