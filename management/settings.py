@@ -6,6 +6,13 @@ from pathlib import Path
 
 MODEL_ROOT = Path(r"C:\Users\User\PycharmProjects\pythonProject\models")
 
+# Text encoder and LTX-2.3 conditioning assets.
 GEMMA_GGUF = MODEL_ROOT / "clip" / "gemma-3-12b-it-Q3_K_S.gguf"
 CONNECTOR_PROJECTION = MODEL_ROOT / "clip" / "ltx-2.3-22b-distilled_embeddings_connectors.safetensors"
+
+# Main distilled transformer.
 LTX_GGUF = MODEL_ROOT / "diffusion_models" / "LTX-2.3-22B-distilled-1.1-Q4_K_M.gguf"
+
+# VAEs: needed to establish the correct initial T2V latent geometry and formats.
+VIDEO_VAE = MODEL_ROOT / "vae" / "ltx-2.3-22b-distilled_video_vae.safetensors"
+AUDIO_VAE = MODEL_ROOT / "vae" / "ltx-2.3-22b-distilled_audio_vae.safetensors"
