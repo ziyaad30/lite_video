@@ -715,3 +715,15 @@ Test fix pushed: debugging/test_gguf_sequential_block_cuda_cycle.py now calls Wi
 - The initial video/audio latent activations and timestep/AdaLN modulation inputs remain synthetic, exactly as this integration gate specifies. Real text contexts are confirmed in the paired transformer execution.
 - Representative-block gate is complete. The next gate is the **full 48-block traversal using the same real conditioning path**. Updated the PyCharm runner so its no-argument default now selects blocks 0 through 47; no command-line configuration is needed. Existing synthetic diagnostic defaults remain unchanged.
 - Full traversal result is pending. Do not start sampler, generation, or UI work until it passes.
+
+
+### 2026-12-13 — Full real-conditioned 48-block traversal PASS
+- User ran `debugging/test_conditioned_paired_stream.py` with its no-argument PyCharm configuration on the GTX 1650. All 48 real GGUF paired transformer blocks completed with real Gemma capture, real aggregate projection, and real streamed video/audio connector weights.
+- Conditioning: 1,024 valid tokens; video context `[1,1024,4096]`; audio context `[1,1024,2048]`. All 48 block indices 0–47 completed.
+- Output streams were finite: video `[1,8,4096]`, audio `[1,8,2048]`, FP16 transformer activations.
+- Peak CUDA allocated/reserved: 158,184,960 / 226,492,416 bytes; maximum single matrix allocation 134,217,728 bytes; minimum free VRAM 3,211,526,144 bytes.
+- Maximum process RSS: 1,929,314,304 bytes; minimum available system RAM: 6,457,421,824 bytes; elapsed 226.337 seconds.
+- All block GPU weights were released at every boundary; seven working-set trims completed; final cleanup returned allocated CUDA memory to 9,568,256 bytes and reserved memory to 23,068,672 bytes. Output finite; checksum 37368.018555.
+- **Conditioned 48-block traversal gate is complete.** This remains a diagnostic, not end-to-end generation: initial video/audio latent tokens and video/audio/AV timestep modulation inputs are still synthetic.
+- Next project gate, following the roadmap: run the existing VAE metadata inspector before creating production initial T2V latents. Command: `python debugging\\inspect_vae_metadata.py`. This is metadata-only; it must not instantiate/load either VAE or allocate CUDA memory. Preserve the Video VAE FP32 compute policy and do not run the current full-resident Audio VAE inference path on the 4 GB GPU.
+- Do not start sampler, generation pipeline, or UI until the VAE metadata/latent-shape gate and remaining real input/timestep integration requirements are resolved.
