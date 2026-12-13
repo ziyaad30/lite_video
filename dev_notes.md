@@ -132,3 +132,15 @@
 - The required behavior and validation gates are defined in `TODO.md`: CPU-resident GGUF weights; only the active block materialized on GPU; execute then release before loading the next; preserve activations/residual state; no full-transformer GPU fallback.
 - The TODO explicitly includes mapping the main transformer, endpoint differences, audio/video connector inner blocks, and all shared/non-block tensors before selecting their residency policies.
 - Sampler, end-to-end generation, and UI work must wait until sequential block streaming is understood and validated.
+
+
+### 2026-12-13 — Main and connector layout results
+- The user's second local GGUF inspection completed successfully. Checkpoint: 17,763,015,328 bytes; 4,444 tensors.
+- Main transformer: 48 blocks × 86 tensors. Blocks 1–46 each report 249,664,256 stored bytes and use 52 F32 + 27 Q4_K + 7 Q6_K tensors. Blocks 0 and 47 each report 266,613,504 bytes and use 52 F32 + 34 Q5_K tensors. Do not assume one uniform quantization layout for all blocks.
+- Audio connector: 8 inner blocks, each 16 tensors (9 F32 + 7 BF16), 100,884,608 stored bytes per block; all 8 have the same shape/type layout. Total connector inventory: 129 tensors / 808,125,440 bytes, including its learnable registers.
+- Video connector: 8 inner blocks, each 16 tensors (9 F32 + 7 BF16), 403,095,680 stored bytes per block; all 8 have the same shape/type layout. Total connector inventory: 129 tensors / 3,226,862,592 bytes, including its learnable registers.
+- The connector blocks are not safe to treat as small shared GPU-resident components. In particular, a single video connector inner block has a substantial stored footprint relative to the 4 GB GPU. Assess streaming and execution separately for connector blocks.
+- Other outside-main-transformer groups include large F32 adaptive-normalization/timestep modules, audio/video cross-attention conditioning modules, patchify projections, output projections, and scale/shift tables. Their names and stored sizes are now inventoried, but their execution roles and lifetimes are not yet mapped.
+- All reported byte counts are GGUF stored sizes from metadata, not measured peak GPU allocations. They do not include activation/workspace memory or prove runtime materialization size.
+- Architecture conclusion: **sequential streaming must be designed for the main 48-block stack and the two 8-block connector stacks**, plus a separately reasoned policy for the remaining shared modules. Keep activations/conditioning alive where required, but do not load every supporting tensor onto GPU by default.
+- Next focused inspection: report the exact tensor names, shapes, and types for each connector inner block (with a compact shared-layout representation), and group the remaining outside-stack tensors by exact tensor suffix/shape/type. This is needed to map operations before implementing any loader.
