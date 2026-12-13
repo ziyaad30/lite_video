@@ -85,66 +85,70 @@ def _capture_gemma_features(prompt: str, gemma_path: str, gpu_layers: int) -> to
         gc.collect()
 
 
-def _load_connector(reader, runtime_module, cfg, include_registers=True):
-    connector = runtime_module.StandaloneEmbeddings1DConnector(
-        attention_head_dim=cfg["head_dim"],
-        num_attention_heads=cfg["heads"],
-        num_layers=8,
-        positional_embedding_max_pos=(4096,),
-        num_learnable_registers=128 if include_registers else 0,
+def _connector_tensor_map(reader):
+    return {str(t.name): t for t in reader.tensors}
+
+
+def _load_connector_block(reader, tensor_map, runtime_module, cfg, block_index):
+    """Decode and return exactly one CPU connector block."""
+    block = runtime_module._TransformerBlock1D(
+        cfg["width"],
+        cfg["heads"],
+        cfg["head_dim"],
         apply_gated_attention=True,
         dtype=torch.float32,
         device=torch.device("cpu"),
     )
-    tensor_map = {str(t.name): t for t in reader.tensors}
     loaded = 0
-    for block_index, block in enumerate(connector.transformer_1d_blocks):
-        for runtime_name, parameter in block.state_dict().items():
-            gguf_name = f"{cfg['prefix']}.transformer_1d_blocks.{block_index}.{runtime_name}"
-            tensor = tensor_map.get(gguf_name)
-            if tensor is None:
-                raise KeyError(f"Missing LTX-2.3 connector tensor: {gguf_name}")
-            elements = int(tensor.n_elements)
-            if elements * 4 > 320 * 1024 * 1024:
-                raise MemoryError(f"Connector tensor exceeds 320 MiB limit: {gguf_name}")
-            expected_shape = (
-                tuple(reversed([int(v) for v in tensor.shape]))
-                if parameter.ndim == 2
-                else tuple(int(v) for v in tensor.shape)
-            )
-            if tuple(parameter.shape) != expected_shape:
-                raise ValueError(f"Connector shape mismatch: {gguf_name}")
-            decoded = dequantize(tensor.data, tensor.tensor_type)
-            if int(decoded.size) != elements or not np.isfinite(decoded).all():
-                raise ValueError(f"Invalid connector tensor payload: {gguf_name}")
-            values = np.asarray(decoded).reshape(expected_shape).copy()
-            with torch.no_grad():
-                parameter.copy_(torch.from_numpy(values).to(dtype=parameter.dtype))
-            del decoded, values
-            loaded += 1
-        if loaded != (block_index + 1) * 16:
-            raise RuntimeError(f"Connector block {block_index} loaded an unexpected parameter count")
-        gc.collect()
-    if loaded != 128:
-        raise RuntimeError(f"Connector loaded {loaded}/128 block parameters")
-    if include_registers:
-        name = f"{cfg['prefix']}.learnable_registers"
-        tensor = tensor_map.get(name)
+    for runtime_name, parameter in block.state_dict().items():
+        gguf_name = (
+            f"{cfg['prefix']}.transformer_1d_blocks."
+            f"{block_index}.{runtime_name}"
+        )
+        tensor = tensor_map.get(gguf_name)
         if tensor is None:
-            raise KeyError(f"Missing learned connector registers: {name}")
-        shape = tuple(reversed([int(v) for v in tensor.shape]))
-        if shape != (128, cfg["width"]):
-            raise ValueError(f"Register shape mismatch: {shape}")
+            raise KeyError(f"Missing LTX-2.3 connector tensor: {gguf_name}")
+        elements = int(tensor.n_elements)
+        expected_shape = (
+            tuple(reversed([int(v) for v in tensor.shape]))
+            if parameter.ndim == 2
+            else tuple(int(v) for v in tensor.shape)
+        )
+        if tuple(parameter.shape) != expected_shape:
+            raise ValueError(f"Connector shape mismatch: {gguf_name}")
         decoded = dequantize(tensor.data, tensor.tensor_type)
-        if int(decoded.size) != 128 * cfg["width"] or not np.isfinite(decoded).all():
-            raise ValueError(f"Invalid register payload: {name}")
-        values = np.asarray(decoded).reshape(shape).copy()
+        if int(decoded.size) != elements or not np.isfinite(decoded).all():
+            raise ValueError(f"Invalid connector tensor payload: {gguf_name}")
+        values = np.asarray(decoded).reshape(expected_shape)
         with torch.no_grad():
-            connector.learnable_registers.copy_(torch.from_numpy(values))
+            parameter.copy_(torch.from_numpy(values).to(dtype=parameter.dtype))
         del decoded, values
-    if not all(bool(torch.isfinite(p).all().item()) for p in connector.parameters()):
-        raise RuntimeError("Connector contains non-finite loaded parameters")
-    return connector
+        loaded += 1
+    if loaded != 16:
+        raise RuntimeError(
+            f"Connector block {block_index} loaded {loaded}/16 parameters"
+        )
+    return block
+
+
+def _load_connector_registers(reader, tensor_map, connector, cfg):
+    name = f"{cfg['prefix']}.learnable_registers"
+    tensor = tensor_map.get(name)
+    if tensor is None:
+        raise KeyError(f"Missing learned connector registers: {name}")
+    shape = tuple(reversed([int(v) for v in tensor.shape]))
+    expected = (128, cfg["width"])
+    if shape != expected:
+        raise ValueError(f"Register shape mismatch: {shape}")
+    decoded = dequantize(tensor.data, tensor.tensor_type)
+    if int(decoded.size) != 128 * cfg["width"] or not np.isfinite(decoded).all():
+        raise ValueError(f"Invalid register payload: {name}")
+    values = np.asarray(decoded).reshape(shape)
+    with torch.no_grad():
+        connector.learnable_registers.copy_(torch.from_numpy(values))
+    del decoded, values
+    if not bool(torch.isfinite(connector.learnable_registers).all().item()):
+        raise RuntimeError("Connector registers contain non-finite values")
 
 
 def _aggregate_projection_cuda(sf, prefix: str, features: torch.Tensor, cfg: dict) -> torch.Tensor:
