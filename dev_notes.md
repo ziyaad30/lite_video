@@ -335,3 +335,17 @@ Test fix pushed: debugging/test_gguf_sequential_block_cuda_cycle.py now calls Wi
 - All payloads remain zero-copy mmap views during inventory; no dequantization, PyTorch, or CUDA allocation occurred.
 - Architecture operation order was independently reviewed against the pinned public upstream specification. It is reference-only, not implementation code. The block's AV cross-attention retains pre-cross snapshots as references to the current modality states, then applies A2V and V2A updates; FFNs execute after both cross-modal directions.
 - This pass validates the checkpoint parameter inventory, not numerical forward correctness or activation memory. Next test must separately measure activation and temporary tensor lifetimes for explicitly supplied video/audio token counts; avoid inventing latent geometry or assuming a particular clip duration.
+
+
+### 2026-12-13 — Standalone AV connector source added
+- Added root-level `embeddings_connector.py`, supplied by the user, as the standalone PyTorch implementation imported by the conditioning module through `Path(__file__).with_name("embeddings_connector.py")`.
+- Provides 1D connector attention, gated attention, split RoPE, residual FFN, learned-register suffix handling, final RMSNorm, and optional per-block CPU↔execution-device movement.
+- No ComfyUI imports. This file was committed as user-provided current-project source; no old private repository code was accessed or reused.
+- Important: the file has been committed but has NOT yet been locally syntax/runtime tested against the user's installed PyTorch or actual GGUF connector tensors. Do not call the conditioning stage validated until state-dict mapping, connector output shapes, finite values, and GPU block residency are tested.
+- This is not the complete conditioning package. Remaining required information/artifacts:
+  1. Conditioning entry-point module containing Gemma capture + aggregate projection + GGUF connector loading.
+  2. Exact custom llama.cpp build/commit or patch exposing `llama_get_gemma3_layer_outputs`.
+  3. Exact Gemma GGUF filename/path (model binary remains local).
+  4. Exact LTX-2.3 aggregate projection safetensors filename/path and SHA-256 (checkpoint binary remains local).
+  5. Compact successful local conditioning test output, if available.
+- Connector parameter names are designed to match the loader's per-block `state_dict()` traversal, including `ff.net.0.proj.*` and `ff.net.2.*`; this mapping still needs a local test against the actual connector tensors.
