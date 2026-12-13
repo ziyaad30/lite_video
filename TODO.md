@@ -147,7 +147,6 @@
 - [x] Make cleanup explicit, run garbage collection, synchronize before and after `torch.cuda.empty_cache()`, and measure memory only after synchronization.
 - [ ] Re-run `python debugging\\test_gguf_video_attn1.py`; confirm output remains finite and allocated bytes return within the 2 MiB baseline tolerance.
 
-
 ### Second attention cleanup run — still unresolved; ownership diagnostic added
 - [ ] Second run reproduced the same 9,568,256 allocated CUDA bytes after cleanup; output remained finite. `torch.inference_mode()`, explicit local-reference deletion, GC, synchronization and `empty_cache()` did not resolve it.
 - [x] Add a bounded post-cleanup inventory of live CUDA tensors using Python GC, reporting only the 12 largest shape/dtype groups and total bytes per group.
@@ -268,3 +267,10 @@
 - [ ] Run locally: `python debugging\\test_gguf_bidirectional_av_cross_attention.py`.
 - [ ] Verify actual projection/table shapes, finite video/audio outputs, warmed-baseline cleanup, and peak CUDA memory on GTX 1650. This test uses synthetic cross-timestep modulation and synthetic temporal positions; it does not validate their production preprocessing yet.
 - [ ] After AV test passes, add video and audio FFN real-weight diagnostics and integrate all stages into one paired-stream block test. VAE remains deferred.
+
+### 2026-12-13 — Bidirectional AV cross-attention diagnostic PASS
+- User ran `debugging/test_gguf_bidirectional_av_cross_attention.py` successfully on NVIDIA GTX 1650 4GB. Both A2V and V2A used actual block-1 GGUF attention projections, Q/K norms, optional gates, output projections, and AV scale/shift tables. Both directions consumed the same pre-cross snapshots.
+- Output shapes: video `[1,8,4096]`, audio `[1,8,2048]`; both finite. Peak allocated/reserved: 26,850,304 / 39,845,888 bytes. Warmed-baseline cleanup passed at 9,576,448 allocated bytes. Runtime 1.228 seconds.
+- AV timestep modulation and temporal positions remain synthetic. The test validates the attention path and simultaneous snapshot semantics, not the production AV conditioning preprocessor.
+- Added `debugging/test_gguf_video_audio_ffn.py` to test both actual GGUF FFNs with block AdaLN rows 3:6, RMSNorm, tanh-approximate GELU, and gated residuals. Expected outputs are video `[1,8,4096]` and audio `[1,8,2048]`.
+- Next local check: `python debugging\\test_gguf_video_audio_ffn.py`. If it passes, combine all video/audio attention, bidirectional AV cross-attention, and FFN stages into a single paired-stream block diagnostic. Do not start sampler/generation/UI yet; VAE remains deferred.
