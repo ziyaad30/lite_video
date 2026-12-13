@@ -390,6 +390,6 @@
 - [x] Reuse the already-open transformer GGUF reader for Gemma conditioning and stream the real 8-block video/audio connectors without opening a second GGUF reader.
 - [x] Split the returned `[1,1024,6144]` AV context on the feature axis into video `[1,1024,4096]` and audio `[1,1024,2048]`, then cast to the existing FP16 transformer activation dtype.
 - [x] Validate the boolean text attention mask and require every position to be valid before passing contexts to the existing unmasked text cross-attention calls.
-- [ ] User-run representative real-conditioned paired blocks (0, 1, 24, 47) via PyCharm.
-- [ ] If representative blocks pass, run the full 48-block real-conditioned traversal and record VRAM/RAM/runtime.
+- [x] User-run representative real-conditioned paired blocks (0, 1, 24, 47) via PyCharm: PASS; finite outputs, 158,184,960-byte peak CUDA allocation, 63.922 seconds.
+- [ ] NEXT: Run `debugging/test_conditioned_paired_stream.py` from PyCharm with no arguments. Its default now executes all 48 blocks with real conditioning; record VRAM/RAM/runtime.
 - No sampler, VAE, generation, or UI work until the conditioned transformer gate passes.
