@@ -156,16 +156,15 @@ def main() -> int:
         # tables exactly once, checking the shapes consumed by paired blocks.
         prefix = f"transformer_blocks.{BLOCK}."
         def table(name):
-            value = tensor_cpu(tensors[prefix + name])
-            return value
+            return tensors[prefix + name]
 
         v_main = add_table(outputs["video_main"], table("scale_shift_table"), 9, VIDEO_WIDTH)
         a_main = add_table(outputs["audio_main"], table("audio_scale_shift_table"), 9, AUDIO_WIDTH)
         v_prompt = add_table(outputs["video_prompt"], table("prompt_scale_shift_table"), 2, VIDEO_WIDTH)
         a_prompt = add_table(outputs["audio_prompt"], table("audio_prompt_scale_shift_table"), 2, AUDIO_WIDTH)
 
-        v_av_table = table("scale_shift_table_a2v_ca_video").to(device=device, dtype=dtype)
-        a_av_table = table("scale_shift_table_a2v_ca_audio").to(device=device, dtype=dtype)
+        v_av_table = tensor_cpu(table("scale_shift_table_a2v_ca_video")).to(device=device, dtype=dtype)
+        a_av_table = tensor_cpu(table("scale_shift_table_a2v_ca_audio")).to(device=device, dtype=dtype)
         v_av = outputs["video_av"] + v_av_table[None, None, :4]
         a_av = outputs["audio_av"] + a_av_table[None, None, :4]
         a2v_gate = outputs["a2v_gate"] + v_av_table[None, None, 4:5]
