@@ -14,7 +14,6 @@ import json
 import multiprocessing as mp
 import sys
 import time
-import traceback
 from contextlib import redirect_stdout, redirect_stderr
 from pathlib import Path
 
@@ -279,6 +278,8 @@ def main():
                 v_av_gate_t, a_av_gate_t,
                 video_grid, audio_rope, video_cross_rope,
                 device, dtype, safety_bytes,
+                v_prompt_t=outputs["video_prompt"],
+                a_prompt_t=outputs["audio_prompt"],
             )
             torch.cuda.synchronize(device)
             max_peak_allocated = max(max_peak_allocated, int(torch.cuda.max_memory_allocated(device)))
@@ -310,7 +311,6 @@ def main():
         torch.cuda.empty_cache()
         torch.cuda.synchronize(device)
         cleanup = snapshot()
-        return_code = 0
         result = {
             "status": "ok" if output_finite and np.isfinite(checksum) and cleanup["allocated_bytes"] <= 16 * 1024 * 1024 else "error",
             "test": "real_input_conditioned_paired_blocks",
@@ -351,7 +351,7 @@ def main():
             "elapsed_seconds": round(time.perf_counter() - started, 3),
         }
         print(json.dumps(result, separators=(",", ":")))
-        return return_code if result["status"] == "ok" else 1
+        return 0 if result["status"] == "ok" else 1
     except Exception as exc:
         print(json.dumps({
             "status": "error",
