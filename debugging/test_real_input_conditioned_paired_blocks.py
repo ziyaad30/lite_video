@@ -293,7 +293,6 @@ def main():
         }
         norm_eps = float(config.get("norm_eps", 1e-6))
         torch.cuda.synchronize(device)
-.synchronize(device)
         max_peak_allocated = 0
         max_peak_reserved = 0
         max_matrix_bytes = 0
