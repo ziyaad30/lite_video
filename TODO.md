@@ -130,3 +130,12 @@
 - [x] Runtime=0.356 seconds.
 - Interpretation: this synthetic lifetime/memory test fits alongside the representative block-weight reservation at the tested geometry. It is not a real GGUF-backed transformer forward and does not validate numerical attention/projection behavior.
 - [ ] Next: use the confirmed parameter map and memory measurements to implement focused real GGUF-backed module operations, then build a genuine one-block forward validation. Keep activation geometry configurable and explicitly distinguish synthetic memory tests from numerical model execution.
+
+
+### First real GGUF-backed attention operation — implemented, awaiting local test
+- [x] Add `debugging/test_gguf_video_attn1.py`: load only block N's `attn1` tensors from the real GGUF and execute Q/K/V projections, Q/K RMSNorm, scaled-dot-product attention, gated attention, and output projection on CUDA.
+- [x] Quantized projection weights are dequantized on CPU and staged to CUDA as FP16 one projection at a time; projection weights are released before staging the next matrix.
+- [x] Use configurable synthetic input token count (default 8) with the real checkpoint weights. This is a real-weight attention-core operation test, not a full transformer block forward.
+- [x] Report progress, stage memory snapshots, CUDA peak allocated/reserved, finite output, checksum, and cleanup.
+- [ ] Run locally: `python debugging\\test_gguf_video_attn1.py`.
+- [ ] Confirm shape/layout handling for quantized matrices, CUDA peak, finite output, and zero-baseline cleanup. If successful, extend the same independently implemented GGUF operation path to RoPE and text attention before AV/FFN integration.
