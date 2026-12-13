@@ -551,3 +551,9 @@ Test fix pushed: debugging/test_gguf_sequential_block_cuda_cycle.py now calls Wi
 - `test_gemma_feature_capture.py` now defaults to the configured Gemma path; `test_av_connector.py` defaults to the configured transformer GGUF; `test_conditioning_v23.py` defaults to all three assets and checks file existence before loading.
 - The paths are local to the user's Windows machine and have not been verified by this remote repository operation. No model files are added to Git.
 - VAE paths are still pending. Both VAE checkpoints are needed to construct correctly shaped/typed initial empty video and audio latents for T2V. Decoding remains out of scope until the latent-generation path works.
+
+
+### 2026-12-13 — Local VAE paths added
+- Extended `management/settings.py` with `VIDEO_VAE` = `models/vae/ltx-2.3-22b-distilled_video_vae.safetensors` and `AUDIO_VAE` = `models/vae/ltx-2.3-22b-distilled_audio_vae.safetensors` under the user's configured Windows model root.
+- These checkpoints are required to derive the initial empty video/audio latent geometry and dtype for T2V. VAE decoding remains deferred.
+- Next: inspect checkpoint metadata/tensors and independently validate dtype/shape expectations. Do not assume FP16 works for every VAE operation; the user's prior LTX-2.3 testing showed VAE precision must be validated per component.
