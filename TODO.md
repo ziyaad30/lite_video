@@ -364,5 +364,6 @@
 - [x] Extend the geometry diagnostic to report production query/KV lengths and logical QK pair counts for both AV directions.
 - [x] Derive the T2V initial latent shapes, patchification order, transformer activation dtype policy, and source timestep/AdaLN equations. Keep the Video VAE FP32 compute policy unchanged.
 - [x] Run `debugging/test_gguf_transformer_input_projection.py`: both real projections passed with finite FP16 outputs at 73 frames / 24 FPS / 512x288 (53 MB peak CUDA allocation).
-- [ ] Run `debugging/inspect_gguf_adaln_map.py` from PyCharm to inventory exact local timestep/AdaLN tensor names and shapes. Checkpoint config confirms `cross_attention_adaln=true` and both timestep multipliers are 1000.
-- [ ] Implement a focused real-weight test of video/audio AdaLN timestep MLPs and AV scale/shift/gate preparation from the exact tensor map. Keep sampler/generation work deferred.
+- [x] Run `debugging/inspect_gguf_adaln_map.py`: 338 exact AdaLN/table tensors inventoried; prompt AdaLN resolves to the model's default `True` and its real weights/tables are present.
+- [x] Derive all eight standalone AdaLN module shapes, sinusoidal embedding math, prompt sigma path, AV receiving-timestep scale/shift path, and opposite-modality sigma gate path from the pinned architecture and exact GGUF tensor map.
+- [ ] Run `debugging/test_gguf_adaln_timestep.py` from PyCharm. It executes all eight real AdaLN MLPs with bounded one-matrix-at-a-time CUDA residency and combines their outputs with real block-1 modulation tables. No VAE or transformer block is loaded.
