@@ -248,6 +248,14 @@
 - [x] Add `debugging/test_gguf_audio_block_prefix.py` using the actual block's `audio_attn1`, `audio_attn2`, `audio_scale_shift_table`, and `audio_prompt_scale_shift_table` GGUF tensors.
 - [x] Implement audio 1D split-RoPE using causal AudioPatchifier time bounds in seconds, 16 kHz sample rate, 160-sample hop, latent downsample factor 4, theta 10000, and model default max position 20.
 - [x] Execute audio self-attention AdaLN + RoPE + gated residual, then audio text cross-attention query/KV AdaLN + gated residual. Activations/context/timestep modulation are synthetic; all attention and modulation weights are real GGUF tensors.
-- [ ] Run locally: `python debugging\\test_gguf_audio_block_prefix.py`.
-- [ ] Confirm finite output `[1,8,2048]`, audio position/RoPE path, warmed-baseline cleanup, and peak CUDA allocated/reserved on GTX 1650.
-- [ ] After audio prefix passes, implement both directions of AV cross-attention using pre-cross snapshots and per-modality AdaLN; then implement video/audio FFNs. The VAE remains deferred until transformer forward is complete.
+- [x] User ran `python debugging\\test_gguf_audio_block_prefix.py` successfully on NVIDIA GTX 1650 4GB.
+- [x] Confirmed finite output `[1,8,2048]`, causal audio position/RoPE path, warmed-baseline cleanup, and peak CUDA allocated/reserved on GTX 1650: peak allocated/reserved 35,262,976 / 44,040,192 bytes; runtime 0.965 seconds; checksum 167.591629.
+- [ ] Implement both directions of AV cross-attention using pre-cross snapshots and per-modality AdaLN; then implement video/audio FFNs. The VAE remains deferred until transformer forward is complete.
+
+
+### Audio block-prefix diagnostic — PASS (2026-12-13)
+- [x] User ran `debugging/test_gguf_audio_block_prefix.py` successfully on NVIDIA GTX 1650 4GB.
+- [x] Actual GGUF block-1 `audio_attn1` / `audio_attn2` projection, norm and optional gate weights plus audio modulation tables executed sequentially; deterministic synthetic audio tokens, text context and timestep modulation.
+- [x] Audio 1D split-RoPE used causal AudioPatchifier bounds; output `[1,8,2048]`, finite; checksum 167.591629.
+- [x] Peak CUDA allocated/reserved: 35,262,976 / 44,040,192 bytes; warmed-baseline cleanup passed; runtime 0.965 seconds.
+- [ ] Implement and test bidirectional AV cross-attention from pre-cross snapshots; then both FFNs. Current video and audio prefixes are separate diagnostics, not yet one paired-stream block.
