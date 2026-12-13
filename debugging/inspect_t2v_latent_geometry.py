@@ -8,7 +8,14 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import sys
 from pathlib import Path
+
+# Running ``python debugging\\script.py`` sets sys.path[0] to debugging/.
+# Add the checkout root so the shared management settings package is importable.
+REPO_ROOT = Path(__file__).resolve().parents[1]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
 
 from safetensors import safe_open
 
@@ -18,7 +25,7 @@ from management.settings import VIDEO_VAE, AUDIO_VAE
 def checkpoint_config(path: Path, kind: str) -> dict:
     if not path.is_file():
         raise FileNotFoundError(str(path))
-    with safe_open(str(path), framework="pt", device="cpu") as f:
+    with safe_open(str(path), framework="np", device="cpu") as f:
         raw = (f.metadata() or {}).get("config")
     if not raw:
         raise ValueError(f"{kind} checkpoint has no config metadata")
