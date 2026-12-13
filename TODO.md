@@ -352,7 +352,8 @@
 - [ ] Use the existing standalone VAE wrappers as the source of truth; do not duplicate their VAE logic or load either full VAE merely to infer latent shapes.
 - [ ] Review audio VAE runtime residency before any inference test: current wrapper moves the complete FP32 audio model to CUDA. Do not run it on the GTX 1650 until its memory behavior is addressed.
 - [x] Replace the memory-heavy all-eight-block FP32 connector loader with one-block-at-a-time GGUF dequantization and execution. Only the learned registers and current block are materialized; each block is released before loading the next. Per-tensor CPU dequantization is capped at 320 MiB, and CUDA execution through the old all-block forward path is rejected.
-- [ ] Run the rewritten `debugging/test_av_connector.py` from PyCharm for video (default). It starts with 13 prompt tokens, exercises learned-register padding to 1,024 tokens, executes all eight real connector blocks sequentially, and emits compact per-block progress plus peak CUDA memory. Then run once for audio using `--modality audio`; do not run the old all-block loader.
+- [x] Initial video connector run passed all eight real GGUF blocks: output `[1,1024,4096]`, finite, peak CUDA allocated/reserved 1,033,896,448 / 1,136,656,384 bytes. That run exposed missing Windows per-block working-set trimming and a read-only NumPy register warning; its result does not validate the corrected cleanup path.
+- [ ] Rerun `debugging/test_av_connector.py` from PyCharm for video (default) after the per-block trim and writable-array fix. Expect a `block_trim` event after every block with `working_set_trimmed:true` on Windows and no NumPy non-writable warning. Only then run audio using `--modality audio`.
 - [ ] Keep Gemma feature capture marked as passed; do not repeat it unless the implementation changes.
 
 
