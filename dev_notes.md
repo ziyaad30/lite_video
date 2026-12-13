@@ -791,3 +791,13 @@ This rule takes precedence over convenience, caching, and throughput. Do not kee
 - Validates full-denoise-mask timestep routing, modality-specific prompt sigma routing, AV receiving-modality scale/shift routing, opposite-modality AV gate routing, and combination with block-0 learned modulation tables.
 - No sampler or block execution is introduced. This isolates production input preparation before wiring the outputs into the paired-stream block loop.
 - **Next local gate:** run `python debugging\\test_transformer_input_preparation.py` after pulling the latest `main`; return the single compact JSON result. Review any failure before extending the paired-stream diagnostic.
+
+
+### Reusable pipeline design constraint
+The future reusable `video_pipeline` must preserve the strict five-stage non-overlapping residency lifecycle above and expose progress callbacks during transformer sampling at each **(sampler step, transformer block)** pair. See `TODO.md` for the implementation and validation requirements.
+
+
+### 2026-12-13 — Both standalone VAE decode paths validated
+- Audio VAE real-checkpoint staged decode passed: latent [1,8,76,16] → finite waveform [1,2,144480] at 48 kHz; 1,329 tensors loaded; autoencoder/vocoder offloaded; peak CUDA allocated/reserved 1,157,130,240 / 1,222,639,616 bytes; post-cleanup 9,830,400 / 52,428,800 bytes.
+- Video VAE real-checkpoint staged decode passed: latent [1,128,10,9,16] → finite video [1,73,288,512,3]; 170 tensors loaded; decoder offloaded; FP32 compute retained; peak CUDA allocated/reserved 3,199,395,328 / 3,755,999,232 bytes; cleanup 0 / 0; elapsed 16.206 seconds.
+- These are component-level decode passes only. They do not validate orchestration-level non-overlap across all five pipeline stages.
