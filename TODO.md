@@ -493,3 +493,12 @@
 - [x] Keep the interface explicit that this diagnostic currently verifies final video/audio latents only; it does not decode VAE outputs or export playable media.
 - [ ] Run the Flask interface locally and validate a 2-step job from the browser.
 - [ ] After the full sampler and sequential VAE decode are integrated into the reusable pipeline, connect this same UI to the pipeline API rather than directly to a diagnostic script.
+
+
+### 2026-12-14 — End-to-end video + audio diagnostic added
+
+- [x] Add `debugging/test_real_input_conditioned_video_audio.py`: runs the established real conditioning and joint sampler, preserves only final CPU latents across transformer teardown, decodes video with the standalone Video VAE, closes it, decodes audio with the standalone Audio VAE, closes it, then muxes both streams into MP4.
+- [x] Verify the MP4 contains both a video and an audio stream using FFmpeg probing.
+- [x] Preflight FFmpeg before starting the expensive model run; use system FFmpeg or the `imageio-ffmpeg` fallback (`requirements-debug-media.txt`).
+- [ ] Run the new diagnostic on the local GTX 1650 with the real checkpoints. Default is the already-passed 2-step sampler setting; output: `outputs/debugging/ltx23_debug_generation.mp4`.
+- [ ] Inspect playback and confirm audio/video duration and synchronization. This new end-to-end diagnostic is added but has not yet been run on the user's Windows model environment.
