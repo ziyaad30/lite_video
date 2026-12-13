@@ -871,3 +871,10 @@ The future reusable `video_pipeline` must preserve the strict five-stage non-ove
 - Default is the exact canonical 8-step schedule: [1.0, 0.99375, 0.9875, 0.98125, 0.975, 0.909375, 0.725, 0.421875, 0.0]. For arbitrary positive step counts, the diagnostic piecewise-linearly resamples the canonical schedule over the same endpoints; this is an explicitly defined extension, not an upstream-published schedule. No upper cap is applied; non-positive values are rejected.
 - Added `--steps` (default 8), per-(step,block) progress counts, and compact per-step finite/update/checksum summaries. Added checkpoint-free `debugging/test_distilled_sigma_schedule.py` for 1, 2, 8, 20, 21, 40 and 100 steps plus rejection of non-positive counts.
 - **Next gates:** first run the fast schedule test, then run the real diagnostic with `--steps 2` to validate re-projection and a second sequential update before committing to the longer full 8-step run. Estimated runtime is about 9–10 minutes for 2 steps and about 37–40 minutes for 8 steps on the GTX 1650, based on the measured one-step runtime.
+
+
+### 2026-12-13 — Configurable short sampler diagnostic
+- The checkpoint-free sigma schedule test passed for 1, 2, 8, 20, 21, 40 and 100 steps; exact canonical eight-step values and non-positive rejection passed.
+- Updated `debugging/test_real_input_conditioned_paired_blocks.py` to use the editable top-level `TEST_STEPS = 2` setting instead of a `--steps` command-line argument. Set this value to any integer from 2 through 8 before running; the script rejects values outside that range. The default diagnostic now runs 2 steps (96 block-step pairs), rather than the full 8-step/384-pair schedule.
+- The underlying `make_sigma_schedule()` remains reusable for arbitrary positive counts; the 2–8 restriction applies only to this convenient real-checkpoint diagnostic setting. Choosing 8 executes the exact canonical schedule.
+- User requested no extra `py_compile` command; local instructions should contain only the actual diagnostic command. The current GitHub-hosted edit has not yet been executed against the local checkpoints.
