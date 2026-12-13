@@ -57,3 +57,9 @@
 - [ ] Cycle representative blocks 0, 1, and 47 sequentially: stage one block, release it fully, then stage the next; verify no cumulative GPU residency.
 
 - [ ] After sequential residency cycle passes, design a single-block forward-operation test with activation/residual buffers accounted for; do not begin full generation pipeline or UI.
+
+
+### Latest validation — 2026-12-13
+- [x] Sequential CUDA residency cycle passed for representative main blocks 0, 1, and 47: 86/86 tensors each; ~1.547 GB GPU weights; allocated/reserved returned to zero after every block; no cumulative residency; 11.742 seconds.
+- [ ] Cycle all 48 main transformer blocks sequentially, releasing each before staging the next. Keep output aggregate and compact.
+- [ ] Then design a single-block operation/activation test, accounting for both video and audio activations, residual state, and temporary cross-modal snapshots. Do not start sampler or generation/UI work.
