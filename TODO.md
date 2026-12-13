@@ -267,7 +267,8 @@
 - [x] User ran `python debugging\\test_gguf_bidirectional_av_cross_attention.py` successfully on GTX 1650.
 - [x] Verified actual projection/table shapes, finite video/audio outputs, warmed-baseline cleanup, and peak CUDA memory on GTX 1650. Cross-timestep modulation and temporal positions remain synthetic; production preprocessing is not yet validated.
 - [x] Add video and audio FFN real-weight diagnostic (`debugging/test_gguf_video_audio_ffn.py`).
-- [ ] Run the FFN diagnostic, then integrate all stages into one paired-stream block test. VAE remains deferred.
+- [x] User ran `debugging\\test_gguf_video_audio_ffn.py` successfully on GTX 1650; both real-weight modality FFNs produced finite outputs and passed warmed-baseline cleanup.
+- [ ] Integrate all stages into one paired-stream block test with persistent video/audio activations and simultaneous pre-cross snapshots. VAE remains deferred.
 
 ### 2026-12-13 — Bidirectional AV cross-attention diagnostic PASS
 - User ran `debugging/test_gguf_bidirectional_av_cross_attention.py` successfully on NVIDIA GTX 1650 4GB. Both A2V and V2A used actual block-1 GGUF attention projections, Q/K norms, optional gates, output projections, and AV scale/shift tables. Both directions consumed the same pre-cross snapshots.
@@ -275,3 +276,11 @@
 - AV timestep modulation and temporal positions remain synthetic. The test validates the attention path and simultaneous snapshot semantics, not the production AV conditioning preprocessor.
 - Added `debugging/test_gguf_video_audio_ffn.py` to test both actual GGUF FFNs with block AdaLN rows 3:6, RMSNorm, tanh-approximate GELU, and gated residuals. Expected outputs are video `[1,8,4096]` and audio `[1,8,2048]`.
 - Next local check: `python debugging\\test_gguf_video_audio_ffn.py`. If it passes, combine all video/audio attention, bidirectional AV cross-attention, and FFN stages into a single paired-stream block diagnostic. Do not start sampler/generation/UI yet; VAE remains deferred.
+
+
+### 2026-12-13 — Video and audio FFN diagnostics PASS
+- User ran `debugging/test_gguf_video_audio_ffn.py` successfully on NVIDIA GTX 1650 4GB using real block-1 GGUF FFN projection weights and scale/shift tables.
+- Video and audio outputs were finite with shapes `[1,8,4096]` and `[1,8,2048]`. Both FFN paths executed AdaLN, tanh-approximate GELU, output projection, and gated residual.
+- Peak CUDA allocated/reserved: 144,777,216 / 159,383,552 bytes. Post-cleanup allocated/reserved: 9,601,024 / 25,165,824 bytes; warmed-baseline cleanup passed. Runtime 3.392 seconds.
+- All five major operation groups now have individual real-weight diagnostics: video self/text attention, audio self/text attention, bidirectional AV cross-attention, and both FFNs. These remain separate tests; a combined full paired-stream block forward has not yet passed.
+- Next: build one integrated block diagnostic that preserves video/audio activations through the complete reviewed order and uses simultaneous pre-cross snapshots. Keep synthetic timestep/context inputs explicitly identified. Validate per-stage output finiteness, peak VRAM, and warmed-baseline cleanup. No sampler/UI or VAE work until this integrated block foundation is proven.
