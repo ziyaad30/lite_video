@@ -10,6 +10,7 @@ from __future__ import annotations
 import ctypes
 import gc
 import math
+import os
 from pathlib import Path
 
 import numpy as np
@@ -26,6 +27,30 @@ MODALITIES = {
     "video": {"prefix": "video_embeddings_connector", "width": 4096, "heads": 32, "head_dim": 128},
     "audio": {"prefix": "audio_embeddings_connector", "width": 2048, "heads": 32, "head_dim": 64},
 }
+
+
+def _trim_process_working_set() -> bool:
+    """Ask Windows to evict unused pageable pages from this process working set."""
+    if os.name != "nt":
+        return False
+    from ctypes import wintypes
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    psapi = ctypes.WinDLL("psapi", use_last_error=True)
+    kernel32.GetCurrentProcess.restype = wintypes.HANDLE
+    psapi.EmptyWorkingSet.argtypes = [wintypes.HANDLE]
+    psapi.EmptyWorkingSet.restype = wintypes.BOOL
+    if not psapi.EmptyWorkingSet(kernel32.GetCurrentProcess()):
+        raise ctypes.WinError(ctypes.get_last_error())
+    return True
+
+
+def _trim_connector_block(block_index: int) -> bool:
+    """Release Python/CUDA temporaries and trim the Windows working set."""
+    gc.collect()
+    if torch.cuda.is_available():
+        torch.cuda.synchronize()
+        torch.cuda.empty_cache()
+    return _trim_process_working_set()
 
 
 def _capture_gemma_features(prompt: str, gemma_path: str, gpu_layers: int) -> torch.Tensor:
@@ -121,7 +146,7 @@ def _load_connector_block(reader, tensor_map, runtime_module, cfg, block_index):
         decoded = dequantize(tensor.data, tensor.tensor_type)
         if int(decoded.size) != elements or not np.isfinite(decoded).all():
             raise ValueError(f"Invalid connector tensor payload: {gguf_name}")
-        values = np.asarray(decoded).reshape(expected_shape)
+        values = np.array(decoded, copy=True).reshape(expected_shape)
         with torch.no_grad():
             parameter.copy_(torch.from_numpy(values).to(dtype=parameter.dtype))
         del decoded, values
@@ -145,7 +170,7 @@ def _load_connector_registers(reader, tensor_map, connector, cfg):
     decoded = dequantize(tensor.data, tensor.tensor_type)
     if int(decoded.size) != 128 * cfg["width"] or not np.isfinite(decoded).all():
         raise ValueError(f"Invalid register payload: {name}")
-    values = np.asarray(decoded).reshape(shape)
+    values = np.array(decoded, copy=True).reshape(shape)
     with torch.no_grad():
         connector.learnable_registers.copy_(torch.from_numpy(values))
     del decoded, values
@@ -246,6 +271,7 @@ def encode_prompt_v23(
                     None,
                     execution_device=torch.device("cuda"),
                     num_layers=8,
+                    after_block=_trim_connector_block,
                 )
             expected_tokens = math.ceil(max(1024, features.shape[1]) / 128) * 128
             if returned_mask is not None or tuple(conditioned.shape) != (1, expected_tokens, cfg["width"]):
