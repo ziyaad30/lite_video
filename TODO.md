@@ -372,3 +372,15 @@
 - [x] Run `debugging/inspect_gguf_adaln_map.py`: 338 exact AdaLN/table tensors inventoried; prompt AdaLN resolves to the model's default `True` and its real weights/tables are present.
 - [x] Derive all eight standalone AdaLN module shapes, sinusoidal embedding math, prompt sigma path, AV receiving-timestep scale/shift path, and opposite-modality sigma gate path from the pinned architecture and exact GGUF tensor map.
 - [x] Run `debugging/test_gguf_adaln_timestep.py` from PyCharm after the activation-order correction. All eight real AdaLN MLPs passed with `linear_1 -> SiLU -> linear_2 -> SiLU -> final linear`; outputs and combined block-1 table shapes were finite/correct. Peak CUDA allocation: 311,713,792 bytes.
+
+
+### 2026-12-13 — End-to-end real text conditioning PASS
+- [x] User ran `debugging/test_conditioning_v23.py` successfully on the GTX 1650.
+- [x] Real Gemma-3-12B layer capture, real aggregate projection checkpoint, and real video/audio connector weights were all used.
+- [x] Video connector executed on CUDA with one-block-at-a-time weights; output `[1,1024,4096]`.
+- [x] Audio connector executed on CUDA with one-block-at-a-time weights; output `[1,1024,2048]`.
+- [x] Final AV context is finite FP32 CUDA `[1,1024,6144]`; attention mask is `[1,1024]`.
+- [x] End-to-end conditioning runtime: 46.706 seconds. Both connector streams execute all 8 real blocks.
+- [x] Text-conditioning gate is complete. Do not repeat Gemma capture, connector, or conditioning tests unless their implementation changes.
+- [ ] NEXT: integrate the real conditioning output into the existing sequential paired-stream transformer diagnostic, replacing synthetic text contexts and masks. Keep latent/token geometry explicit and configurable; verify real conditioned execution through representative paired blocks before attempting a full conditioned 48-block pass.
+- [ ] No sampler, generation pipeline, or UI until the real conditioning-to-transformer integration is validated. Preserve all established streaming, memory-trim, and dtype policies.
