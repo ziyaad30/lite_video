@@ -222,6 +222,8 @@ def run(args) -> dict:
             "test":"gguf_video_attn1_rope_projection_sdpa",
             "real_gguf_weights":True,"real_transformer_block_forward":False,
             "rope_applied":True,"rope_position_source":"latent_patch_grid",
+            "rope_config":{"type":"split","theta":10000.0,"max_positions":[20,2048,2048],
+                           "midpoint_positions":True,"frequency_count":682,"identity_pad":2},
             "position_geometry":[args.frames,args.latent_height,args.latent_width],"fps":args.fps,
             "scale_factors":[args.temporal_scale,args.spatial_scale,args.spatial_scale],
             "omitted":["text_attention","AV_cross_attention","FFN","block_modulation"],
