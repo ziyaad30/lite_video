@@ -404,3 +404,9 @@ Test fix pushed: debugging/test_gguf_sequential_block_cuda_cycle.py now calls Wi
 ### 2026-12-13 — Two active allocator blocks isolated
 - The allocator snapshot confirms the residual 9,568,256 bytes consist of exactly two active blocks: 8,519,680 bytes and 1,048,576 bytes. The prior snapshot contained no stack frames because allocator history had not been enabled before the allocations.
 - Enabled bounded allocator history before baseline and test execution, with stack/context capture and a 20,000-entry limit. This should populate allocation frames in the next active-block snapshot. Do not prematurely classify these as harmless CUDA library workspaces; identify their allocation sites first.
+
+
+### 2026-12-13 — Attention cleanup baseline and GTX 1650 dtype constraints
+- Allocator history attributes both residual active blocks to the first real GGUF Q projection call (q=linear_from_gguf(...), test line 133). Their sizes are 8,519,680 and 1,048,576 bytes. The allocation site is the first CUDA GEMM in this process; this is consistent with one-time backend workspace/initialization allocations, but attribution alone does not prove that interpretation.
+- Updated the diagnostic to execute and release one real to_q projection before capturing the cleanup baseline. The test now distinguishes cold-start CUDA allocations from allocations retained by the measured attention operation; it still requires the measured run to return to its warmed baseline. Peak counters reset after warmup.
+- Hardware/dtype constraint: target is a GTX 1650 (4 GB, compute capability 7.5). Do not assume FP16 is valid for every model component. In particular, the user has observed that VAE FP16 may be unsupported or unsuitable and FP32 may be required. Validate dtype per component; do not impose a global FP16 policy.
