@@ -118,10 +118,10 @@ def build_geometry(frames: int, fps: float, width: int, height: int,
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--frames", type=int, required=True)
-    parser.add_argument("--fps", type=float, required=True)
-    parser.add_argument("--width", type=int, required=True)
-    parser.add_argument("--height", type=int, required=True)
+    parser.add_argument("--frames", type=int, default=73)
+    parser.add_argument("--fps", type=float, default=24.0)
+    parser.add_argument("--width", type=int, default=512)
+    parser.add_argument("--height", type=int, default=288)
     args = parser.parse_args()
     try:
         video = checkpoint_config(VIDEO_VAE, "video")
