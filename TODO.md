@@ -52,4 +52,5 @@
 
 
 - [x] Single Q4_K matrix CUDA materialization/release passed on GTX 1650: 256 MiB GPU tensor; peak allocated/reserved 256 MiB; both returned to 0 after release.
-- [ ] Stage all 86 tensors of one main transformer block sequentially on CUDA, retaining staged weights; measure total dequantized footprint, peak VRAM, and release behavior. Safety guard preserves 512 MiB free.
+- [x] Stage all 86 tensors of main block 1 sequentially on CUDA: 1,546,781,440 dequantized GPU bytes; peak allocated 1,546,783,744 bytes; 86/86 staged. Initial release check exposed a 32 MiB Python loop-variable reference; corrected test now deletes it and handles read-only mmap arrays safely.
+- [ ] Re-run corrected whole-block staging test; confirm no NumPy writability warning and CUDA allocated/reserved memory return to baseline.
