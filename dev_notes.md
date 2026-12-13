@@ -320,3 +320,18 @@ Test fix pushed: debugging/test_gguf_sequential_block_cuda_cycle.py now calls Wi
 - Purpose: establish the exact GGUF-to-operation parameter map for self-attention, text cross-attention, bidirectional audio/video attention, FFNs, and per-block modulation tables before authoring any block execution code. Public upstream source is used for architecture understanding only; no external or old-repository implementation code is reused.
 - Local command: `python debugging\\inspect_transformer_block_map.py`.
 - Expected structure for block 1: 86 tensors; type counts 52 F32, 27 Q4_K, 7 Q6_K; all payload views should be mmap-backed. Parameter names/shapes will be confirmed from the user's checkpoint result before implementing the forward-operation diagnostic.
+
+
+### 2026-12-13 — Main transformer block parameter map PASS
+- User ran `debugging/inspect_transformer_block_map.py` successfully on block 1.
+- Confirmed 86/86 tensors across 14 module groups; F32=52, Q4_K=27, Q6_K=7; stored payload=249,664,256 bytes; all 86 payloads are mmap-backed.
+- Confirmed groups and their role:
+  - Video self-attention `attn1` and text cross-attention `attn2`.
+  - Audio self-attention `audio_attn1` and text cross-attention `audio_attn2`.
+  - Bidirectional audio/video attention: `audio_to_video_attn`, `video_to_audio_attn`.
+  - Video/audio FFNs: `ff`, `audio_ff`.
+  - Per-block modulation: `scale_shift_table`, `audio_scale_shift_table`, prompt tables, and directional AV cross-attention tables.
+- Parameter dimensions confirm video hidden width 4096 and audio hidden width 2048. Video FFN expands to 16384; audio FFN expands to 8192. Cross-modal projections are asymmetric: A2V query/output width 4096 with context/KV width 2048; V2A query/output width 2048 with context/KV width 4096.
+- All payloads remain zero-copy mmap views during inventory; no dequantization, PyTorch, or CUDA allocation occurred.
+- Architecture operation order was independently reviewed against the pinned public upstream specification. It is reference-only, not implementation code. The block's AV cross-attention retains pre-cross snapshots as references to the current modality states, then applies A2V and V2A updates; FFNs execute after both cross-modal directions.
+- This pass validates the checkpoint parameter inventory, not numerical forward correctness or activation memory. Next test must separately measure activation and temporary tensor lifetimes for explicitly supplied video/audio token counts; avoid inventing latent geometry or assuming a particular clip duration.
