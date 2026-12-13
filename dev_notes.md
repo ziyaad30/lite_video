@@ -512,3 +512,11 @@ Test fix pushed: debugging/test_gguf_sequential_block_cuda_cycle.py now calls Wi
 - The script emits compact aggregate JSON and concise progress records. It validates stage outputs for finite values, records per-stage CUDA memory snapshots, measures peak allocated/reserved memory, and asserts cleanup against a warmed CUDA baseline. It warms representative real projections and both FFN GEMM stages before taking that baseline.
 - Configurable defaults are only a small diagnostic: 2×2×2 video patch geometry, 8 audio tokens, and 1024 context tokens. No production maximum geometry or 48-block streaming behavior is implied.
 - Local GTX 1650 run is pending: `python debugging\\test_gguf_integrated_paired_stream_block.py`. If this passes, next validate the same integrated block across representative block indices and then establish a sequential all-48-block execution path. No sampler/UI or VAE until those foundations pass.
+
+
+### 2026-12-13 — Integrated paired-stream block-1 validation passed
+- User ran the integrated diagnostic successfully on NVIDIA GTX 1650 using actual block-1 GGUF weights. The complete seven-stage paired-stream block returned finite video/audio outputs with shapes `[1,8,4096]` and `[1,8,2048]`.
+- All intermediate stage finiteness checks passed, including both AV directions. The AV stage uses the same pre-cross video/audio snapshots for its two directions.
+- CUDA peak allocated: 157,529,600 bytes. Peak reserved: 234,881,024 bytes. Warmed baseline allocated: 23,262,720 bytes. After cleanup allocated: 9,609,216 bytes; the release assertion passed. Runtime: 5.548 seconds.
+- Scope: real block-1 attention/FFN projection weights and modulation tables; synthetic token activations, prompt contexts and timestep modulation. This does not validate production conditioning or all 48 blocks.
+- Next validation: run the same diagnostic for block indices 0, 24 and 47. These cover the first/last blocks (which have distinct Q5_K layouts) and a middle block. After those pass, build sequential real-weight execution over all 48 paired blocks, retaining modality activations while releasing each block's GPU weights before staging the next. No sampler/UI or VAE yet.
