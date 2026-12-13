@@ -1,6 +1,8 @@
 const $=id=>document.getElementById(id);
 const form=$("form"),prompt=$("prompt"),preview=$("preview");
 let activeJob=null,pollHandle=null,startedAt=0,clockHandle=null,currentProgress=0;
+function updatePreviewRatio(){const w=Number($("width").value)||16,h=Number($("height").value)||9;if(w>0&&h>0)$("video-frame").style.setProperty("--preview-ratio",w+" / "+h);}
+$("width").addEventListener("input",updatePreviewRatio);$("height").addEventListener("input",updatePreviewRatio);updatePreviewRatio();
 const formatClock=seconds=>{const n=Math.max(0,Math.floor(seconds));return [Math.floor(n/3600),Math.floor(n%3600/60),n%60].map(v=>String(v).padStart(2,"0")).join(":");};
 const setProgress=(value,label)=>{currentProgress=Math.max(0,Math.min(1,Number(value)||0));$("fill").style.width=Math.round(currentProgress*100)+"%";$("percent").textContent=Math.round(currentProgress*100)+"%";if(label)$("stage").textContent=label;updateTimer();};
 function updateTimer(){const running=startedAt?Math.floor((Date.now()-startedAt)/1000):0;const remaining=currentProgress>=1?0:(currentProgress>=.03?running*(1-currentProgress)/currentProgress:0);const eta=currentProgress>=.03||currentProgress>=1?formatClock(remaining):"00:00:00";$("elapsed").textContent=formatClock(running)+" / "+eta;}
