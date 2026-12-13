@@ -142,8 +142,10 @@ def run():
         steps = int(data.get("steps", 2))
     except (TypeError, ValueError, OverflowError):
         return jsonify(error="Invalid generation settings."), 400
-    if min(width, height, frames) <= 0 or fps <= 0 or steps <= 0:
-        return jsonify(error="Width, height, frames, FPS and steps must be positive."), 400
+    if min(width, height) <= 0 or fps <= 0 or steps <= 0:
+        return jsonify(error="Width, height, FPS and steps must be positive."), 400
+    if frames < 9 or frames > 481 or (frames - 9) % 8:
+        return jsonify(error="Frames must be 9 + 8k: 9, 17, 25, …, 481 (up to 20 seconds at 24 FPS)."), 400
     if width % 32 or height % 32:
         return jsonify(error="Width and height must be multiples of 32."), 400
     if not ENGINE.is_file():
