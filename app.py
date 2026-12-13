@@ -36,24 +36,32 @@ def _worker(job_id: str, payload: dict) -> None:
     with _lock:
         _jobs[job_id].update(status="generating", stage="Starting", progress=0.01, started=time.time())
     try:
+        # Merge both child streams so stdout cannot fill its pipe while the
+        # parent is waiting on stderr. -u makes Python diagnostics immediate.
+        command.insert(1, "-u")
+        print(f"[lite-video] Engine started (job {job_id}).", file=sys.stderr, flush=True)
+        print(f"[lite-video] Command: {subprocess.list2cmdline(command)}", file=sys.stderr, flush=True)
         process = subprocess.Popen(
-            command, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            command, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
             text=True, encoding="utf-8", errors="replace", bufsize=1,
         )
         with _lock:
             _jobs[job_id]["process"] = process
-        stderr_lines = []
-        assert process.stderr is not None
-        print(f"[lite-video] Engine started (job {job_id}).", file=sys.stderr, flush=True)
-        for line in process.stderr:
-            raw_line = line.rstrip("\r\n")
-            if raw_line:
-                stderr_lines.append(raw_line)
-                print(f"[engine] {raw_line}", file=sys.stderr, flush=True)
+        result = {}
+        assert process.stdout is not None
+        for line in process.stdout:
+            raw_line = line.rstrip("\\r\\n")
+            if not raw_line:
+                continue
+            # Every engine line (including Python tracebacks) is visible in
+            # the terminal that launched app.py.
+            print(f"[engine] {raw_line}", file=sys.stderr, flush=True)
             try:
                 event = json.loads(raw_line)
             except (ValueError, TypeError):
                 continue
+            if event.get("status") in ("ok", "error"):
+                result = event
             with _lock:
                 job = _jobs.get(job_id)
                 if not job or job["status"] == "cancelled":
@@ -72,16 +80,11 @@ def _worker(job_id: str, payload: dict) -> None:
                     done = int(event.get("completed_pairs", 0))
                     job["stage"] = "Generating video"
                     job["progress"] = max(job["progress"], min(0.86, 0.08 + 0.78 * done / total))
-        stdout = process.stdout.read() if process.stdout else ""
         code = process.wait()
-        result = json.loads(stdout.strip().splitlines()[-1]) if stdout.strip() else {}
-        if stdout.strip():
-            print(f"[engine:stdout] {stdout.strip().splitlines()[-1]}", file=sys.stderr, flush=True)
         if code != 0 or result.get("status") != "ok" or not output.is_file():
-            detail = result.get("error") or result.get("error_type") or "Generation failed."
-            if stderr_lines:
-                detail = f"{detail} | {stderr_lines[-1]}"
+            detail = result.get("error") or result.get("error_type") or f"Engine exited with code {code}."
             raise RuntimeError(detail)
+
         print(f"[lite-video] Generation complete (job {job_id}).", file=sys.stderr, flush=True)
         with _lock:
             _jobs[job_id].update(
