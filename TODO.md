@@ -428,3 +428,17 @@
 - [ ] NEXT: Run `python debugging\\test_transformer_input_preparation.py` from PyCharm and inspect the compact JSON. Test sigmas are explicit routing probes only, not a sampler schedule.
 - [ ] After this passes, wire real prepared tokens, RoPE and modulation into the paired-stream transformer diagnostic. Keep Gemma/llama.cpp fully closed before transformer block execution; no stage overlap.
 - [ ] Only after real inputs/modulation and stage-boundary cleanup are validated, proceed to sampler design. No UI.
+
+
+## Reusable video_pipeline — progress and lifecycle
+
+- [ ] Build a professional, reusable `video_pipeline` that orchestrates the complete five-stage lifecycle in the exact order defined above: VAE encode → Gemma conditioning → transformer sampling → Video VAE decode → Audio VAE decode.
+- [ ] Enforce strict non-overlap: each heavyweight model/runtime must be completely unloaded and verified closed before the next stage is allowed to load. CPU-resident model weights still count as resident; only required intermediate data tensors may survive between stages.
+- [ ] Keep the pipeline independent of the UI so it can be called from scripts, tests, and a future application. Make inputs, output destinations, generation settings, and runtime dependencies explicit; do not rely on hidden global state.
+- [ ] Provide a `progress_callback` invoked after every transformer block execution for every sampler step — one progress event per **(step, block)** pair. Do not report only once per step or once per full 48-block pass.
+- [ ] Define a stable structured progress payload with at least: stage name, event type, current step / total steps, current block / total blocks, completed block-step pairs / total block-step pairs, fractional progress, elapsed time, and a concise status. Include stage-level events for loading, execution, unloading, and completion.
+- [ ] Ensure progress is monotonic and correctly counts all configured sampler steps × all transformer blocks; never hard-code or cap the step count. Reject non-positive step counts only.
+- [ ] Keep callback overhead low; callbacks must not retain tensors, model objects, or block weights. A callback exception or cancellation request must trigger deterministic cleanup of the active stage before propagating/returning.
+- [ ] Add focused tests for callback event ordering/count, progress arithmetic, multiple step counts, callback exceptions/cancellation, and verified unload between every pipeline stage.
+- [ ] Add a small fake-component orchestration test to validate the pipeline lifecycle without loading model checkpoints, then a real-checkpoint integration test after the transformer input and sampling gates are complete.
+- [ ] Do not start full pipeline implementation until real initial latents, production positions/timestep/AdaLN inputs, and transformer sampling contracts are validated. This is a roadmap requirement, not permission to bypass current gates.
