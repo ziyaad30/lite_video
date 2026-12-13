@@ -49,3 +49,7 @@
 - **IMPORTANT primary memory-optimization reference:** https://github.com/ziyaad30/Krea-2-LowVRAM. Use it for engineering/design lessons only; the absolute no-old-repository-code rule remains in force. Review its memory strategy in detail before finalizing LTX residency decisions.
 - [x] Single-tensor CPU dequantization passed: block 1 Q4_K gate-logits weight, [32,4096], 73,728 stored bytes → 524,288 FP32 bytes, finite, CPU-only, 0.234 seconds.
 - [ ] Next: isolated single-matrix CUDA materialization/release test with peak allocated/reserved memory reporting.
+
+
+- [x] Single Q4_K matrix CUDA materialization/release passed on GTX 1650: 256 MiB GPU tensor; peak allocated/reserved 256 MiB; both returned to 0 after release.
+- [ ] Stage all 86 tensors of one main transformer block sequentially on CUDA, retaining staged weights; measure total dequantized footprint, peak VRAM, and release behavior. Safety guard preserves 512 MiB free.
