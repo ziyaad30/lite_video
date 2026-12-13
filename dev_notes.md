@@ -782,3 +782,12 @@ This rule takes precedence over convenience, caching, and throughput. Do not kee
 - Process RSS after decode: 4,278,304,768 bytes; available system RAM after decode: 2,280,505,344 bytes. RAM pressure is significant and must be monitored during later stages.
 - Both real-checkpoint VAE decode paths now pass their staged-component tests. This does not yet prove full pipeline stage orchestration or strict cross-stage non-overlap.
 - Next gate: integrate real initial video/audio noise latents, patchification/projections, production RoPE position grids, and real timestep/AdaLN modulation into the paired-stream transformer diagnostic. The current conditioned 48-block test still uses synthetic latent activations and timestep modulation. Preserve all existing precision, streaming, and memory policies; no sampler/UI yet.
+
+### 2026-12-13 — Real T2V transformer input-preparation diagnostic added
+- Added `debugging/test_transformer_input_preparation.py`. This is a transformer-stage-only test: it does not load Gemma/llama.cpp, either VAE, or transformer blocks.
+- Uses checkpoint metadata to derive the 73-frame / 24-FPS / 512x288 latent geometry, allocates real-shaped unit Gaussian FP16 video/audio noise, and executes the real GGUF input projections.
+- Builds production video self-attention 3-axis RoPE, audio self-attention 1-axis RoPE, and separate video/audio AV temporal RoPE bounds at the production token counts (1,440 video; 76 audio).
+- Executes all eight real GGUF timestep/AdaLN MLP paths with deliberately distinct test sigmas (video 0.35, audio 0.65), using the actual checkpoint timestep multipliers. These are test inputs only, not a fixed sampler schedule.
+- Validates full-denoise-mask timestep routing, modality-specific prompt sigma routing, AV receiving-modality scale/shift routing, opposite-modality AV gate routing, and combination with block-0 learned modulation tables.
+- No sampler or block execution is introduced. This isolates production input preparation before wiring the outputs into the paired-stream block loop.
+- **Next local gate:** run `python debugging\\test_transformer_input_preparation.py` after pulling the latest `main`; return the single compact JSON result. Review any failure before extending the paired-stream diagnostic.
