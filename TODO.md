@@ -318,3 +318,11 @@
 - Video/audio activations, text contexts, timestep modulation, and AV modulation persist across block boundaries. Both AV directions use the same pre-cross snapshots. Timestep/context/AV conditioning and initial activations remain synthetic.
 - The diagnostic checks every block's intermediate outputs for finiteness, verifies allocated CUDA memory returns to the persistent-activation baseline at each block boundary, applies a 512 MiB free-VRAM safety margin before each block, and performs Windows working-set trimming every 7 blocks and at the final boundary. It also checks final cleanup against the warmed cold baseline.
 - First run a short pilot: `python debugging\\test_gguf_sequential_paired_stream.py --blocks 0,1,2`. If it passes, run the default all-48-block test. This is still diagnostic geometry (8 video tokens, 8 audio tokens, 1024 context tokens), not production conditioning or generation. No sampler/UI or VAE work yet.
+
+
+### 2026-12-13 — Sequential paired-stream full run PASS; conditioning stage opened
+- User ran the sequential paired-stream diagnostic across all 48 real GGUF blocks on the GTX 1650 4GB. PASS: finite video/audio outputs, per-block GPU weight release and final cleanup. Peak allocated/reserved CUDA: 158,184,960 / 234,881,024 bytes; minimum free VRAM: 3,203,137,536 bytes; max process RSS: 2,631,192,576 bytes; minimum system available RAM: 2,100,330,496 bytes; elapsed 186.543 s.
+- Step 1 (sequential block streaming foundation) is complete. Inputs, text contexts and timestep/AV conditioning in that diagnostic remain synthetic.
+- Step 2 begins with the existing LTX-2.3 conditioning implementation relocated unchanged into `conditioning/conditioning_v23.py` and `conditioning/embeddings_connector.py`.
+- Added diagnostics: `test_conditioning_imports.py`, `test_gemma_feature_capture.py`, `test_av_connector.py`, and `test_conditioning_v23.py`. These cover package imports, real Gemma layer capture, each real GGUF AV connector independently, and complete real text-conditioning output. Local hardware runs are pending.
+- Next: run package import smoke, then Gemma feature capture, then video and audio connectors individually, then full conditioning. Do not start sampler/UI/VAE work until real text conditioning and transformer integration are validated.
