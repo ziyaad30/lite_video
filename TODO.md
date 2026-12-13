@@ -386,7 +386,7 @@
 - [ ] No sampler, generation pipeline, or UI until the real conditioning-to-transformer integration is validated. Preserve all established streaming, memory-trim, and dtype policies.
 
 ### Real text-conditioning → paired-stream integration
-- [x] Add an opt-in real-conditioning mode to `debugging/test_gguf_sequential_paired_stream.py`; the existing synthetic diagnostic remains the default and retains its full 48-block run.
+- [x] Add `debugging/test_conditioned_paired_stream.py` as a PyCharm Run-button entry point; it defaults to real conditioning and representative blocks 0, 1, 24, and 47. The original synthetic diagnostic remains unchanged by default and retains its full 48-block run.
 - [x] Reuse the already-open transformer GGUF reader for Gemma conditioning and stream the real 8-block video/audio connectors without opening a second GGUF reader.
 - [x] Split the returned `[1,1024,6144]` AV context on the feature axis into video `[1,1024,4096]` and audio `[1,1024,2048]`, then cast to the existing FP16 transformer activation dtype.
 - [x] Validate the boolean text attention mask and require every position to be valid before passing contexts to the existing unmasked text cross-attention calls.
