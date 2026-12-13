@@ -263,18 +263,6 @@ def decode_latents_and_mux(video_latent, audio_latent, output_path):
         frames = video_vae.decode(video_latent)
         torch.cuda.synchronize()
         video_shape = list(frames.shape)
-        expected_prefix = [1, HEIGHT, WIDTH, 3]
-        if (len(video_shape) != 5 or video_shape[0] != 1
-                or video_shape[2:] != expected_prefix or video_shape[1] < FRAMES):
-            raise RuntimeError(
-                f"video_vae_output_shape_invalid:requested={FRAMES},decoded={video_shape}"
-            )
-        # The causal VAE emits T*8-7 frames. For requested lengths between
-        # those boundaries, geometry rounds latent T up; trim only the extra
-        # tail frames so the encoded MP4 has the exact requested frame count.
-        if video_shape[1] > FRAMES:
-            frames = frames[:, :FRAMES].contiguous()
-        video_shape = list(frames.shape)
         if video_shape != [1, FRAMES, HEIGHT, WIDTH, 3]:
             raise RuntimeError(f"video_vae_output_shape_invalid:{video_shape}")
         video_vae.close()
