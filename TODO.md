@@ -353,7 +353,10 @@
 - [ ] Review audio VAE runtime residency before any inference test: current wrapper moves the complete FP32 audio model to CUDA. Do not run it on the GTX 1650 until its memory behavior is addressed.
 - [x] Replace the memory-heavy all-eight-block FP32 connector loader with one-block-at-a-time GGUF dequantization and execution. Only the learned registers and current block are materialized; each block is released before loading the next. Per-tensor CPU dequantization is capped at 320 MiB, and CUDA execution through the old all-block forward path is rejected.
 - [x] Initial video connector run passed all eight real GGUF blocks: output `[1,1024,4096]`, finite, peak CUDA allocated/reserved 1,033,896,448 / 1,136,656,384 bytes. That run exposed missing Windows per-block working-set trimming and a read-only NumPy register warning; its result does not validate the corrected cleanup path.
-- [ ] Rerun `debugging/test_av_connector.py` from PyCharm for video (default) after the working-set cadence and writable-array fixes. Windows working-set trimming must occur every 7 blocks and at the final boundary (for 8 connector blocks: after block indices 6 and 7 only); expect two `working_set_trim` events with `working_set_trimmed:true` and no NumPy non-writable warning. Only then run audio using `--modality audio`.
+- [x] Reran `debugging/test_av_connector.py` for video after the writable-array and cleanup changes: all 8 real GGUF blocks passed; output `[1,1024,4096]`, finite, peak allocated/reserved 1,033,896,448 / 1,136,656,384 bytes, 17.421 s; no NumPy non-writable warning. The run reported the two configured trim events after block indices 6 and 7.
+- [x] Reran `debugging/test_av_connector.py --modality audio`: all 8 real GGUF blocks passed; output `[1,1024,2048]`, finite, peak allocated/reserved 320,406,016 / 396,361,728 bytes, 7.248 s.
+- [x] Video and audio streamed connector validation complete; both use one-block-at-a-time loading and do not retain the full connector.
+- [ ] NEXT: Run `debugging\\test_conditioning_v23.py` from PyCharm. Verify real Gemma capture + real aggregate projection + both real streamed connectors produce finite CUDA AV context `[1,1024,6144]` and a boolean attention mask `[1,1024]`.
 - [ ] Keep Gemma feature capture marked as passed; do not repeat it unless the implementation changes.
 
 
