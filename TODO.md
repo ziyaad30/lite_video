@@ -357,6 +357,7 @@
 
 ### T2V latent geometry — diagnostic added (2026-12-13)
 - [x] Add `debugging/inspect_t2v_latent_geometry.py`: reads only VAE safetensors metadata; does not instantiate either VAE, load tensor payloads, import PyTorch, or allocate CUDA memory.
-- [ ] Run with the intended T2V dimensions and frame rate, e.g. `python debugging\\inspect_t2v_latent_geometry.py --frames FRAMES --fps FPS --width WIDTH --height HEIGHT`.
-- [ ] Verify the reported video/audio latent shapes and token counts. This is geometry only; initial noise dtype and timestep/modulation preparation remain separate gates.
-- [ ] Next after geometry validation: derive initial noise tensor allocation/dtype requirements from the transformer input projections and conditioning contracts. Keep VAE implementations and their precision policies unchanged.
+- [x] User ran the 73-frame, 24-FPS, 512x288 geometry diagnostic; video `[1,128,10,9,16]` / 1,440 tokens and audio `[1,8,76,16]` / 76 tokens.
+- [x] Audit the exact causal RoPE bounds and VAE decode lengths: video decodes to 73 frames with `[0,3.041667]` second support; audio decodes to 301 mel frames / 3.01 seconds with `[0,3.01]` second support. The last video frame timestamp is 3.0 seconds. Different token counts are expected; the source-derived end-support delta is -31.667 ms for audio relative to video frame-count duration.
+- [x] Geometry diagnostic now reports per-modality temporal bounds and decoded lengths, with defaults for PyCharm Run (73 frames, 24 FPS, 512x288); optional CLI overrides remain.
+- [ ] Derive initial noise tensor allocation/dtype requirements from transformer input projections and conditioning contracts. Keep VAE implementations and their precision policies unchanged.
