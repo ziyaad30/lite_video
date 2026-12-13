@@ -53,4 +53,7 @@
 
 - [x] Single Q4_K matrix CUDA materialization/release passed on GTX 1650: 256 MiB GPU tensor; peak allocated/reserved 256 MiB; both returned to 0 after release.
 - [x] Stage all 86 tensors of main block 1 sequentially on CUDA: 1,546,781,440 dequantized GPU bytes; peak allocated 1,546,783,744 bytes; 86/86 staged. Initial release check exposed a 32 MiB Python loop-variable reference; corrected test now deletes it and handles read-only mmap arrays safely.
-- [ ] Re-run corrected whole-block staging test; confirm no NumPy writability warning and CUDA allocated/reserved memory return to baseline.
+- [x] Re-run corrected whole-block staging test: 86/86 tensors, 1,546,781,440 GPU bytes; allocation and reserved memory both returned to 0; no NumPy warning.
+- [ ] Cycle representative blocks 0, 1, and 47 sequentially: stage one block, release it fully, then stage the next; verify no cumulative GPU residency.
+
+- [ ] After sequential residency cycle passes, design a single-block forward-operation test with activation/residual buffers accounted for; do not begin full generation pipeline or UI.
