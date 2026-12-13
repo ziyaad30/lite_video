@@ -75,6 +75,9 @@ def main() -> None:
             if not np.isfinite(array).all():
                 raise RuntimeError("non_finite_tensor:" + name)
 
+            # GGUF mmap-backed F32 views are read-only; Torch requires writable NumPy storage.
+            if not array.flags.writeable:
+                array = np.array(array, copy=True)
             cpu_tensor = torch.from_numpy(array)
             needed = int(cpu_tensor.numel() * cpu_tensor.element_size())
             free_now, _ = torch.cuda.mem_get_info()
@@ -95,7 +98,8 @@ def main() -> None:
         checksum = 0.0
         for value in staged:
             checksum += float(value.reshape(-1)[0].item())
-
+        # The loop variable otherwise keeps the final GPU tensor alive.
+        del value
         del staged
         torch.cuda.synchronize()
         torch.cuda.empty_cache()
