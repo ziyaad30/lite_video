@@ -616,3 +616,32 @@ Test fix pushed: debugging/test_gguf_sequential_block_cuda_cycle.py now calls Wi
 - Important correction to the earlier generic source-default description: AV cross gate timestep scaling must use the actual configured ratio `av_ca_timestep_scale_multiplier / timestep_scale_multiplier`; for this checkpoint the ratio is 1.0. The previous note's default multiplier value of 1 is not applicable to this local GGUF.
 - With `cross_attention_adaln=true`, each main block has 9 AdaLN rows, not 6: base self-attention/FFN/output parameters plus 3 text-cross-attention parameters. AV cross-modal AdaLN uses separate checkpoint tensors and separate receiving-modality scale/shift versus opposite-modality gate embeddings. Do not conflate text cross-attention AdaLN with AV cross-attention AdaLN.
 - Added `debugging/inspect_gguf_adaln_map.py`, a metadata-only PyCharm diagnostic to list exact GGUF timestep/AdaLN tensor names, shapes, quantization types and stored sizes. It reads no tensor payloads and allocates no CUDA memory. This exact tensor map is required before implementing a real-weight timestep/AV-AdaLN test; do not guess GGUF names or projection dimensions.
+
+
+### 2026-12-13 — Real GGUF AdaLN tensor map and timestep math
+- User ran `debugging/inspect_gguf_adaln_map.py`: PASS. Inventory found 338 matching tensors: 48 blocks × 6 static modulation tables = 288 block tensors, plus 8 standalone AdaLN MLPs × 6 tensors = 48 MLP tensors, plus the two top-level output scale/shift tables.
+- Standalone AdaLN MLP prefixes and output coefficients:
+  - `adaln_single`: video width 4096, coefficient 9 (36,864 output).
+  - `audio_adaln_single`: audio width 2048, coefficient 9 (18,432 output).
+  - `prompt_adaln_single`: video width 4096, coefficient 2 (8,192 output).
+  - `audio_prompt_adaln_single`: audio width 2048, coefficient 2 (4,096 output).
+  - `av_ca_video_scale_shift_adaln_single`: video width 4096, coefficient 4 (16,384 output).
+  - `av_ca_audio_scale_shift_adaln_single`: audio width 2048, coefficient 4 (8,192 output).
+  - `av_ca_a2v_gate_adaln_single`: video width 4096, coefficient 1 (4,096 output).
+  - `av_ca_v2a_gate_adaln_single`: audio width 2048, coefficient 1 (2,048 output).
+- Every standalone AdaLN has six F32 tensors: timestep embedder linear_1 weight/bias, linear_2 weight/bias, and final AdaLN linear weight/bias. Run these modules one at a time; never instantiate all as resident FP32 parameters. Largest final projection is video main AdaLN `[36864,4096]` = 603,979,776 stored bytes. The new test stages one matrix at a time in FP16 on CUDA and releases it immediately.
+- Exact upstream timestep equations (architecture reference only):
+  - Input scalar is multiplied by the relevant configured scale before embedding.
+  - 256 sinusoidal channels: half dimension 128, max period 10000, frequency exponent denominator 128 (`downscale_freq_shift=0`), cosine half followed by sine half (`flip_sin_to_cos=true`).
+  - Cast sinusoidal embedding to hidden dtype; timestep MLP is linear_1 → SiLU → linear_2; AdaLayerNormSingle then applies another SiLU → final linear.
+  - Main video/audio AdaLN uses modality timestep × `timestep_scale_multiplier`.
+  - Prompt AdaLN uses modality sigma × `timestep_scale_multiplier`, not the timestep values.
+  - AV scale/shift AdaLN uses the receiving modality's timestep × `timestep_scale_multiplier`.
+  - AV gate AdaLN uses the *other* modality's sigma × `timestep_scale_multiplier` × (`av_ca_timestep_scale_multiplier / timestep_scale_multiplier`).
+- Local checkpoint reports `timestep_scale_multiplier=1000`, `av_ca_timestep_scale_multiplier=1000.0`; hence AV gate factor is 1.0 and both AV scale/shift and gate input values are scaled by 1000, but their source values are still different inputs (receiving timestep vs opposite-modality sigma).
+- The config omits `use_prompt_adaln_single`; the pinned model constructor default is True. The actual video/audio prompt AdaLN tensors and per-block prompt tables are present, corroborating that the prompt MLP paths are enabled. Updated metadata inspector to report the resolved default rather than treating missing config as disabled/unknown.
+- Per-block table semantics with `cross_attention_adaln=true`:
+  - `scale_shift_table` / `audio_scale_shift_table` each have 9 rows: self-attention rows 0:3, FFN rows 3:6, text cross-attention rows 6:9 (query shift/scale/gate).
+  - Prompt tables have 2 rows (KV shift/scale), added to the prompt AdaLN output.
+  - Each AV table has 5 rows: four scale/shift rows (A2V slice 0:2, V2A slice 2:4) plus one gate row. Video/audio AV scale-shift MLPs use the receiving modality timestep; A2V gate MLP uses audio sigma; V2A gate MLP uses video sigma.
+- Added `debugging/test_gguf_adaln_timestep.py`: real-weight execution for all eight MLPs, with one-module/one-matrix-at-a-time GPU staging, actual block-1 tables, finite/shape checks, and compact JSON. It uses distinct but internally consistent per-modality test pairs (video timestep=sigma 0.35; audio timestep=sigma 0.65) so the opposite-modality gate routing is observable. PyCharm validation is pending.
