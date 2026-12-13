@@ -24,7 +24,8 @@
 
 ### Validation gates
 - [ ] Prove GGUFReader exposes one selected block as mmap-backed payload views without copying other transformer blocks (new test: `debugging/test_gguf_block_mmap.py`).
-- [ ] Prove one representative block can be dequantized/materialized on GPU without loading other transformer blocks.
+- [ ] Prove one selected quantized matrix can be dequantized on CPU without copying/dequantizing the rest of its block (new test: `debugging/test_gguf_single_tensor_dequant.py`).
+- [ ] Prove one representative block can be materialized on GPU without loading other transformer blocks.
 - [ ] Prove that the block executes correctly with required activations/residual state preserved.
 - [ ] Prove that its GPU weights are released before the next block is loaded.
 - [ ] Prove sequential traversal works across the real checkpoint, including blocks 0 and 47.
@@ -37,3 +38,8 @@
 ### Next focused test
 - [ ] Run the single-block mmap payload probe locally: `python debugging\\test_gguf_block_mmap.py`.
 - Expected block-1 structure: 86 tensors / 249,664,256 stored bytes; all 86 payload arrays should be mmap-backed, with zero payload-copy bytes. This test intentionally performs no dequantization or CUDA work.
+
+
+### Latest test result — 2026-12-13
+- [x] Single-block mmap payload probe passed on block 1: 86/86 tensors mmap-backed; 249,664,256/249,664,256 bytes touched; zero payload-copy bytes; no dequantization or GPU use; 0.566 seconds.
+- [ ] Run the isolated single-tensor CPU dequantization probe: `python debugging\\test_gguf_single_tensor_dequant.py`.
