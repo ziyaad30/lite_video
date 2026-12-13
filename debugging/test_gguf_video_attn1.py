@@ -106,6 +106,7 @@ def run(args) -> dict:
     torch.cuda.empty_cache()
     gc.collect()
     baseline=snapshot()
+    torch.cuda.reset_peak_memory_stats()
     progress("opening_gguf",block=args.block,tokens=args.tokens)
     reader=GGUFReader(str(path),"r")
     tensors=index_block(reader,args.block)
@@ -154,6 +155,8 @@ def run(args) -> dict:
     gc.collect()
     torch.cuda.empty_cache()
     after=snapshot()
+    peak_allocated=int(torch.cuda.max_memory_allocated())
+    peak_reserved=int(torch.cuda.max_memory_reserved())
     released=after["allocated_bytes"]<=baseline["allocated_bytes"]+2*1024*1024
     return {"status":"ok" if released else "error",
             "test":"gguf_video_attn1_projection_sdpa",
@@ -162,7 +165,7 @@ def run(args) -> dict:
             "block":args.block,"module":MODULE,"tokens":args.tokens,
             "dtype":str(dtype),"output_shape":output_shape,
             "cuda_device":torch.cuda.get_device_name(device),
-            "baseline":baseline,"peak_sampled":peaks,"stages":stages,
+            "baseline":baseline,"peak_sampled":peaks,"peak_allocated_bytes":peak_allocated,\n            "peak_reserved_bytes":peak_reserved,"stages":stages,
             "after_cleanup":after,"allocations_released":released,
             "output_finite":True,"checksum":round(checksum,6),
             "elapsed_seconds":round(time.perf_counter()-args.started,3)}
