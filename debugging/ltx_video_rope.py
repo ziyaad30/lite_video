@@ -26,6 +26,41 @@ def make_video_position_grid(tokens: int, device: torch.device, *,
     return grid
 
 
+def make_video_patch_position_grid(frames: int, latent_height: int, latent_width: int, *,
+                                    fps: float, device: torch.device,
+                                    scale_factors: tuple[int, int, int] = (8, 32, 32),
+                                    causal_fix: bool = True) -> torch.Tensor:
+    """Build LTX video RoPE bounds from latent geometry in patchify token order.
+
+    This models the standard patch_size=1 video patchifier: tokens are ordered
+    frame-major, then latent row, then latent column. Bounds are mapped to
+    pixel-space coordinates, causal time is corrected, and time is expressed
+    in seconds before RoPE midpoint evaluation.
+    """
+    if min(frames, latent_height, latent_width) <= 0 or fps <= 0:
+        raise ValueError("positive_video_geometry_and_fps_required")
+    if len(scale_factors) != 3 or any(int(v) <= 0 for v in scale_factors):
+        raise ValueError("scale_factors_must_be_three_positive_integers")
+    time_scale, height_scale, width_scale = (int(v) for v in scale_factors)
+    t, y, x = torch.meshgrid(
+        torch.arange(0, frames, device=device, dtype=torch.float32),
+        torch.arange(0, latent_height, device=device, dtype=torch.float32),
+        torch.arange(0, latent_width, device=device, dtype=torch.float32),
+        indexing="ij",
+    )
+    starts = torch.stack((t, y, x), dim=0)
+    ends = starts + 1.0
+    bounds = torch.stack((starts, ends), dim=-1)
+    bounds = bounds.reshape(3, frames * latent_height * latent_width, 2)
+    scales = torch.tensor((time_scale, height_scale, width_scale),
+                          device=device, dtype=torch.float32).view(3, 1, 1)
+    pixel_bounds = bounds * scales
+    if causal_fix:
+        pixel_bounds[0] = (pixel_bounds[0] + 1.0 - time_scale).clamp(min=0.0)
+    pixel_bounds[0] /= float(fps)
+    return pixel_bounds.unsqueeze(0)
+
+
 def video_split_rope_frequencies(position_grid: torch.Tensor, *,
                                  inner_dim: int = 4096,
                                  heads: int = 32,
