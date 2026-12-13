@@ -142,7 +142,7 @@ def warm_first_block(reader, video, audio, device):
 def execute_block(reader, block, video, audio, v_context, a_context,
                   v_t, a_t, v_av_scale_t, a_av_scale_t,
                   v_av_gate_t, a_av_gate_t, v_grid, a_rope, v_av_rope,
-                  device, dtype, safety_bytes):
+                  device, dtype, safety_bytes, v_prompt_t=None, a_prompt_t=None):
     modules, tables, max_matrix_bytes = block_tensors(reader, block)
     free_now, _ = torch.cuda.mem_get_info()
     if max_matrix_bytes + safety_bytes > free_now:
@@ -179,6 +179,8 @@ def execute_block(reader, block, video, audio, v_context, a_context,
     qin = F.rms_norm(video, (VIDEO_WIDTH,), eps=EPS) * (1 + scale) + shift
     del mod, shift, scale
     prompt = v_prompt.to(device=device, dtype=dtype)[None, None]
+    if v_prompt_t is not None:
+        prompt = prompt + v_prompt_t
     pshift, pscale = prompt.unbind(dim=2)
     context = v_context * (1 + pscale) + pshift
     del prompt, pshift, pscale
@@ -211,6 +213,8 @@ def execute_block(reader, block, video, audio, v_context, a_context,
     qin = F.rms_norm(audio, (AUDIO_WIDTH,), eps=EPS) * (1 + scale) + shift
     del mod, shift, scale
     prompt = a_prompt.to(device=device, dtype=dtype)[None, None]
+    if a_prompt_t is not None:
+        prompt = prompt + a_prompt_t
     pshift, pscale = prompt.unbind(dim=2)
     context = a_context * (1 + pscale) + pshift
     del prompt, pshift, pscale
