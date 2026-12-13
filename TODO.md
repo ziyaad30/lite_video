@@ -165,3 +165,10 @@
 - [ ] Previous snapshot had no allocation frames because allocator history was not enabled before the allocations.
 - [x] Enable bounded CUDA allocator history before baseline and execution (`max_entries=20000`, stack/context recording) so the next snapshot can attribute the two active blocks.
 - [ ] Rerun and inspect allocation frames; do not assume these blocks are tensors or harmless library workspaces until attribution is available.
+
+
+### Attention cleanup — distinguish cold CUDA initialization
+- [x] Allocator history points both retained blocks (8,519,680 and 1,048,576 bytes) to the first real GGUF Q projection call, not to the final cleanup lines.
+- [x] Warm up and release one real to_q GEMM before taking the measured baseline; retain the strict warmed-baseline release assertion and reset peak counters after warmup.
+- [ ] Re-run the attention diagnostic. Confirm whether the measured attention operation returns to the warmed baseline and whether active allocation bytes remain stable.
+- [x] Record target hardware/dtype constraint: GTX 1650 4 GB; validate precision per component. VAE may need FP32 where FP16 is unsupported or unsuitable.
