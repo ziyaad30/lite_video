@@ -268,7 +268,8 @@
 - [x] Verified actual projection/table shapes, finite video/audio outputs, warmed-baseline cleanup, and peak CUDA memory on GTX 1650. Cross-timestep modulation and temporal positions remain synthetic; production preprocessing is not yet validated.
 - [x] Add video and audio FFN real-weight diagnostic (`debugging/test_gguf_video_audio_ffn.py`).
 - [x] User ran `debugging\\test_gguf_video_audio_ffn.py` successfully on GTX 1650; both real-weight modality FFNs produced finite outputs and passed warmed-baseline cleanup.
-- [ ] Integrate all stages into one paired-stream block test with persistent video/audio activations and simultaneous pre-cross snapshots. VAE remains deferred.
+- [x] Add `debugging/test_gguf_integrated_paired_stream_block.py` to execute the full reviewed paired-stream block order using actual block GGUF weights and synthetic conditioning.
+- [ ] User-run integrated block diagnostic on GTX 1650; investigate any errors before claiming full-block validation. VAE remains deferred.
 
 ### 2026-12-13 — Bidirectional AV cross-attention diagnostic PASS
 - User ran `debugging/test_gguf_bidirectional_av_cross_attention.py` successfully on NVIDIA GTX 1650 4GB. Both A2V and V2A used actual block-1 GGUF attention projections, Q/K norms, optional gates, output projections, and AV scale/shift tables. Both directions consumed the same pre-cross snapshots.
@@ -284,3 +285,11 @@
 - Peak CUDA allocated/reserved: 144,777,216 / 159,383,552 bytes. Post-cleanup allocated/reserved: 9,601,024 / 25,165,824 bytes; warmed-baseline cleanup passed. Runtime 3.392 seconds.
 - All five major operation groups now have individual real-weight diagnostics: video self/text attention, audio self/text attention, bidirectional AV cross-attention, and both FFNs. These remain separate tests; a combined full paired-stream block forward has not yet passed.
 - Next: build one integrated block diagnostic that preserves video/audio activations through the complete reviewed order and uses simultaneous pre-cross snapshots. Keep synthetic timestep/context inputs explicitly identified. Validate per-stage output finiteness, peak VRAM, and warmed-baseline cleanup. No sampler/UI or VAE work until this integrated block foundation is proven.
+
+
+### 2026-12-13 — Integrated paired-stream block diagnostic added
+- Added `debugging/test_gguf_integrated_paired_stream_block.py`. It composes the individually validated real-weight operations into one block-1 forward: video self-attention, video text cross-attention, audio self-attention, audio text cross-attention, simultaneous A2V/V2A cross-attention from pre-cross snapshots, video FFN, and audio FFN.
+- The diagnostic keeps both modality residual streams alive through the complete block, validates every stage for finite values, records per-stage CUDA allocated/reserved/free memory, reports peak allocator stats, and checks warmed-baseline cleanup.
+- Uses actual GGUF attention/FFN projections and block modulation tables. Text contexts, token activations, timestep modulation, and cross-timestep inputs are synthetic. Video self-attention uses the configurable latent patch grid; AV video temporal intervals repeat each frame interval across its spatial patches.
+- Default geometry remains diagnostic only: 2 frames × 2 latent rows × 2 latent columns (8 video tokens), 8 audio tokens, and 1024 text-context tokens. This is not a production geometry or a complete generation pipeline.
+- User-run GTX 1650 validation is pending. Command: `python debugging\\test_gguf_integrated_paired_stream_block.py`. Do not start sampler/UI or VAE work until this integrated block passes and sequential block execution is established.
