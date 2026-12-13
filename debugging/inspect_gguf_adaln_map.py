@@ -61,6 +61,9 @@ def main() -> int:
                     "use_prompt_adaln_single",
                 )
             },
+            "resolved_use_prompt_adaln_single": config.get("use_prompt_adaln_single", True),
+            "use_prompt_adaln_single_source": "checkpoint" if "use_prompt_adaln_single" in config else "model_default_true"
+            },
             "matched_tensor_count": len(rows),
             "tensors": rows,
         }, separators=(",", ":")))
