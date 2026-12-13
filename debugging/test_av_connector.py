@@ -71,6 +71,15 @@ def main() -> int:
                 reader, tensor_map, embeddings_connector, cfg, block_index
             )
 
+        def after_block(block_index):
+            trimmed = conditioning_v23._trim_connector_block(block_index)
+            print(json.dumps({
+                "event": "block_trim",
+                "modality": args.modality,
+                "block": block_index,
+                "working_set_trimmed": trimmed,
+            }, separators=(",", ":")), file=sys.stderr, flush=True)
+
         with torch.inference_mode():
             output, mask = connector.forward_streaming(
                 sample,
@@ -78,6 +87,7 @@ def main() -> int:
                 None,
                 execution_device=torch.device("cuda"),
                 num_layers=8,
+                after_block=after_block,
             )
         torch.cuda.synchronize()
         expected_tokens = ((max(1024, args.tokens) + 127) // 128) * 128
