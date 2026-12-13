@@ -708,3 +708,10 @@ Test fix pushed: debugging/test_gguf_sequential_block_cuda_cycle.py now calls Wi
 - Existing block execution order, matrix staging/release, VRAM safety guard, and established seven-block/final-boundary working-set trim cadence are unchanged.
 - **Pending local gate:** run `debugging/test_conditioned_paired_stream.py` with the PyCharm Run button and no arguments. It executes real conditioning and transformer blocks 0, 1, 24, and 47. If it passes, the next run is the same diagnostic with `--blocks 0,1,...,47` for the full conditioned traversal. Do not repeat the separate Gemma/connector/conditioning component tests.
 - No sampler, generation pipeline, VAE, or UI changes are included.
+
+### 2026-12-13 — Real-conditioned representative transformer blocks PASS
+- User ran `debugging/test_conditioned_paired_stream.py` on the GTX 1650. PASS: blocks 0, 1, 24, and 47 executed with real Gemma capture, real aggregate projection, and real streamed video/audio connector weights.
+- Output streams were finite with shapes video `[1,8,4096]` and audio `[1,8,2048]`; transformer dtype FP16. Peak CUDA allocated/reserved: 158,184,960 / 226,492,416 bytes; minimum free VRAM 3,211,526,144 bytes; maximum process RSS 1,180,773,376 bytes; minimum available system RAM 6,280,151,040 bytes; elapsed 63.922 seconds. All block GPU weights released at boundaries and final cleanup passed.
+- The initial video/audio latent activations and timestep/AdaLN modulation inputs remain synthetic, exactly as this integration gate specifies. Real text contexts are confirmed in the paired transformer execution.
+- Representative-block gate is complete. The next gate is the **full 48-block traversal using the same real conditioning path**. Updated the PyCharm runner so its no-argument default now selects blocks 0 through 47; no command-line configuration is needed. Existing synthetic diagnostic defaults remain unchanged.
+- Full traversal result is pending. Do not start sampler, generation, or UI work until it passes.
