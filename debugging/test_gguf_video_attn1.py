@@ -1,10 +1,10 @@
 #!/usr/bin/env python
-"""Run a real GGUF-backed video self-attention core on small synthetic activations.
+"""Run a real GGUF-backed video self-attention core on small synthetic activations and an explicit latent patch grid.
 
 Loads only attn1 parameters from one GGUF block. Quantized matrices are
 dequantized on CPU, converted to FP16, staged one at a time on CUDA for their
 linear operation, then released. This validates real checkpoint projections
-and SDPA with split RoPE using synthetic patch coordinates; the surrounding transformer block is incomplete.
+and SDPA with split RoPE using patch coordinates derived from latent geometry; the surrounding transformer block is incomplete.
 JSON progress is written to stderr; one aggregate result goes to stdout.
 """
 from __future__ import annotations
@@ -100,6 +100,10 @@ def run(args) -> dict:
         raise RuntimeError("cuda_unavailable")
     if args.tokens<=0:
         raise ValueError("tokens_must_be_positive")
+    if min(args.frames,args.latent_height,args.latent_width,args.temporal_scale,args.spatial_scale)<=0 or args.fps<=0:
+        raise ValueError("positive_patch_geometry_scales_and_fps_required")
+    if args.frames * args.latent_height * args.latent_width != args.tokens:
+        raise ValueError("tokens_must_match_video_patch_geometry")
     path=Path(args.gguf)
     if not path.is_file():
         raise FileNotFoundError(str(path))
@@ -155,8 +159,6 @@ def run(args) -> dict:
     q=q.view(1,args.tokens,HEADS,HEAD_DIM).transpose(1,2)
     k=k.view(1,args.tokens,HEADS,HEAD_DIM).transpose(1,2)
     v=v.view(1,args.tokens,HEADS,HEAD_DIM).transpose(1,2)
-    if args.frames * args.latent_height * args.latent_width != args.tokens:
-        raise ValueError("tokens_must_match_video_patch_geometry")
     position_grid=make_video_patch_position_grid(
         args.frames,args.latent_height,args.latent_width,fps=args.fps,device=device,
         scale_factors=(args.temporal_scale,args.spatial_scale,args.spatial_scale),
