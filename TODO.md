@@ -260,13 +260,14 @@
 - [ ] Implement and test bidirectional AV cross-attention from pre-cross snapshots; then both FFNs. Current video and audio prefixes are separate diagnostics, not yet one paired-stream block.
 
 
-### Bidirectional AV cross-attention diagnostic — implemented, local CUDA run pending (2026-12-13)
+### Bidirectional AV cross-attention diagnostic — PASS (2026-12-13)
 - [x] Add `debugging/test_gguf_bidirectional_av_cross_attention.py` using actual GGUF `audio_to_video_attn`, `video_to_audio_attn`, and both 5-row AV scale/shift/gate tables.
 - [x] Implement A2V and V2A projections, Q/K RMSNorm, separate temporal RoPE for query and key positions, optional head gates, output projections, per-modality AdaLN and gated residuals.
 - [x] Preserve simultaneous bidirectional semantics: both directions use the same pre-cross video/audio activation snapshots; V2A must not consume the A2V-updated video state.
-- [ ] Run locally: `python debugging\\test_gguf_bidirectional_av_cross_attention.py`.
-- [ ] Verify actual projection/table shapes, finite video/audio outputs, warmed-baseline cleanup, and peak CUDA memory on GTX 1650. This test uses synthetic cross-timestep modulation and synthetic temporal positions; it does not validate their production preprocessing yet.
-- [ ] After AV test passes, add video and audio FFN real-weight diagnostics and integrate all stages into one paired-stream block test. VAE remains deferred.
+- [x] User ran `python debugging\\test_gguf_bidirectional_av_cross_attention.py` successfully on GTX 1650.
+- [x] Verified actual projection/table shapes, finite video/audio outputs, warmed-baseline cleanup, and peak CUDA memory on GTX 1650. Cross-timestep modulation and temporal positions remain synthetic; production preprocessing is not yet validated.
+- [x] Add video and audio FFN real-weight diagnostic (`debugging/test_gguf_video_audio_ffn.py`).
+- [ ] Run the FFN diagnostic, then integrate all stages into one paired-stream block test. VAE remains deferred.
 
 ### 2026-12-13 — Bidirectional AV cross-attention diagnostic PASS
 - User ran `debugging/test_gguf_bidirectional_av_cross_attention.py` successfully on NVIDIA GTX 1650 4GB. Both A2V and V2A used actual block-1 GGUF attention projections, Q/K norms, optional gates, output projections, and AV scale/shift tables. Both directions consumed the same pre-cross snapshots.
