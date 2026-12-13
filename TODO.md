@@ -158,3 +158,10 @@
 - [ ] Third attention diagnostic run: Python GC found no CUDA tensors despite 9,568,256 allocated bytes; its `isinstance` scan also emitted a PyTorch deprecation warning.
 - [x] Replace GC scanning with `torch.cuda.memory._snapshot()`; report active allocated blocks, total active bytes, and up to 12 largest blocks with their last four recorded frames. Snapshot failures are reported compactly without hiding the original release failure.
 - [ ] Use allocator snapshot output to locate the surviving allocation before changing attention execution or cleanup.
+
+
+### Allocator snapshot result — active blocks identified, stacks not recorded
+- [x] Snapshot confirms exactly two active CUDA allocator blocks remain: 8,519,680 bytes and 1,048,576 bytes (total 9,568,256).
+- [ ] Previous snapshot had no allocation frames because allocator history was not enabled before the allocations.
+- [x] Enable bounded CUDA allocator history before baseline and execution (`max_entries=20000`, stack/context recording) so the next snapshot can attribute the two active blocks.
+- [ ] Rerun and inspect allocation frames; do not assume these blocks are tensors or harmless library workspaces until attribution is available.
