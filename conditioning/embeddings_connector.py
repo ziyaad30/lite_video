@@ -249,8 +249,13 @@ class StandaloneEmbeddings1DConnector(nn.Module):
         attention_mask: torch.Tensor | None = None,
         execution_device: torch.device | None = None,
         num_layers: int = 8,
+        after_block=None,
     ) -> tuple[torch.Tensor, torch.Tensor | None]:
-        """Execute blocks supplied one at a time by block_loader."""
+        """Execute blocks supplied one at a time by block_loader.
+
+        after_block runs after the block module is deleted, allowing the
+        caller to collect CPU allocations and trim memory at every boundary.
+        """
         if execution_device is None:
             execution_device = hidden_states.device
         execution_device = torch.device(execution_device)
@@ -272,7 +277,9 @@ class StandaloneEmbeddings1DConnector(nn.Module):
             if hidden_states.device != execution_device:
                 raise RuntimeError("Connector block executed on an unexpected device")
             del block
-            if execution_device.type == "cuda":
+            if after_block is not None:
+                after_block(block_index)
+            elif execution_device.type == "cuda":
                 torch.cuda.empty_cache()
         hidden_states = F.rms_norm(
             hidden_states, (hidden_states.shape[-1],), eps=1e-6
