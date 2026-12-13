@@ -92,3 +92,12 @@
 - Initial architectural implication: the main transformer has a regular 48 × 86 tensor layout, which is a useful starting point for a block-indexed streamer. This alone does not establish tensor byte sizes, per-block memory requirements, tensor operation mapping, or whether all 86 tensors can be loaded together efficiently.
 - Important: do not assume the 316 outside-stack tensors are negligible or all safe to keep on GPU. They include connector and conditioning-related tensors in the sample. Inventory and classify them before choosing residency/loading policy.
 - Next inspection should focus on a compact classification of all non-main-block tensor name prefixes and shapes, plus per-block tensor shape/type summaries and estimated stored/dequantized sizes. Keep stdout JSON-only and bounded.
+
+
+### Autonomous test-and-push workflow
+- The user does **not** need to confirm each individual test or the next logical development step.
+- Once a test result is reviewed and supports moving forward, proceed directly to the next focused test or implementation step without asking for permission.
+- When a change is ready for the user to test, commit and push it to the GitHub repository so the user can pull it and run it locally.
+- Do not pause for confirmation between routine, low-risk development steps, test scripts, documentation updates, or GitHub pushes that are within the agreed project scope.
+- Ask only when a genuinely important decision is ambiguous, a destructive/consequential action is involved, credentials or permissions are needed, or the next step would materially change the agreed architecture or project scope.
+- Keep each push focused and explain briefly what changed and the exact command or action the user should run next.
