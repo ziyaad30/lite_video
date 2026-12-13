@@ -250,7 +250,7 @@
 - [x] Execute audio self-attention AdaLN + RoPE + gated residual, then audio text cross-attention query/KV AdaLN + gated residual. Activations/context/timestep modulation are synthetic; all attention and modulation weights are real GGUF tensors.
 - [x] User ran `python debugging\\test_gguf_audio_block_prefix.py` successfully on NVIDIA GTX 1650 4GB.
 - [x] Confirmed finite output `[1,8,2048]`, causal audio position/RoPE path, warmed-baseline cleanup, and peak CUDA allocated/reserved on GTX 1650: peak allocated/reserved 35,262,976 / 44,040,192 bytes; runtime 0.965 seconds; checksum 167.591629.
-- [ ] Implement both directions of AV cross-attention using pre-cross snapshots and per-modality AdaLN; then implement video/audio FFNs. The VAE remains deferred until transformer forward is complete.
+- [x] Implement the bidirectional AV cross-attention diagnostic using pre-cross snapshots and per-modality AdaLN; local CUDA validation is pending. Next: run it, then implement video/audio FFNs.
 
 
 ### Audio block-prefix diagnostic — PASS (2026-12-13)
