@@ -1,5 +1,19 @@
 # Development Notes — Lite Video
 
+## NON-NEGOTIABLE WORKFLOW RULE — AUTONOMOUS EXECUTION
+
+**Never wait for the user to say “okay”, “next”, or “continue” between routine steps.** The user has explicitly authorized autonomous progression within the agreed project scope.
+
+When evidence supports a clear next step, immediately:
+1. Continue the investigation or implement the next focused change.
+2. Run all tests that can be run in the available environment.
+3. Update this file and `TODO.md` with findings and remaining work.
+4. Commit and push the focused change to GitHub.
+5. Give the user the exact local command and request only the compact JSON result needed to continue.
+
+Do not end a response by merely proposing the next step, asking whether to proceed, or waiting for routine approval. Continue until the next real user-side test, a consequential architectural decision, a destructive action, a missing permission, or a genuine blocker. Ask only for that blocker; otherwise keep moving. A local test requiring the user's Windows checkpoint is a handoff point, not a reason to stop all independent work.
+
+
 ## Project direction
 - `TODO.md` is the project roadmap. **Priority 1 is sequential block streaming**, the foundation for everything that follows. Complete its inspection, implementation, and validation gates before sampler, end-to-end generation, or UI work.
 - Keep `TODO.md` and this file aligned: the TODO tracks outstanding work; this file records architecture constraints, test procedures, and measured findings.
@@ -193,3 +207,26 @@
   - `packages/ltx-core/src/ltx_core/text_encoders/gemma/embeddings_connector.py`: `_BasicTransformerBlock1D` and `Embeddings1DConnector.forward`.
   - Official source commit: `c3a7efb18256cba2d76cc32f5b47811d7c9ad642`.
 - Next focused step: inspect the official `LTXModel` initialization/preprocessor/AdaLN modules and Gemma encoder call sites to map every outside-stack tensor to its owner, invocation point, and lifetime. Then design a minimal single-block streaming proof without implementing a sampler.
+
+
+### 2026-12-13 — Outside-stack execution and lifetime map (official source)
+- Reviewed the pinned official source at `c3a7efb18256cba2d76cc32f5b47811d7c9ad642`; this is architecture research, not reused implementation code.
+- **Pre-block preparation happens once per model forward (normally once per denoising model evaluation), before the 48-block loop.** `LTXModel.forward` calls the video and audio argument preprocessors first, then enters `_process_transformer_blocks`. The prepared `TransformerArgs` carry token activations, context, timestep embeddings, RoPE, and cross-modal timestep data through all 48 paired block calls.
+- **Input projections:** `patchify_proj` and `audio_patchify_proj` are called by each modality's `TransformerArgsPreprocessor.prepare` to project incoming latent tokens before the block loop. Their weights are needed only during preparation; the projected activations remain live for the transformer. Candidate policy: CPU-resident source weights, temporary device materialization for the projection, then release/offload.
+- **Primary timestep AdaLN:** `adaln_single` and `audio_adaln_single` are called once per enabled modality by `_prepare_timestep` during preprocessor preparation. Their produced timestep modulation and embedding tensors are stored in `TransformerArgs` and reused by the block stack. The GGUF linear dimensions (video 4096×36864; audio equivalent by its model width) are consistent with 9 modulation values when cross-attention AdaLN is enabled. The AdaLN weights do not need to remain resident for all 48 blocks after preparation.
+- **Prompt AdaLN:** `prompt_adaln_single` and `audio_prompt_adaln_single` are optional; when configured, each is evaluated once in preprocessor preparation from modality sigma. The resulting prompt timestep is carried in `TransformerArgs`; weights can be released after preparation. The observed 4096×8192 video linear weight corresponds to 2 output values per feature.
+- **Cross-modal AdaLN:** the video preprocessor uses `av_ca_video_scale_shift_adaln_single` and `av_ca_a2v_gate_adaln_single`; the audio preprocessor uses `av_ca_audio_scale_shift_adaln_single` and `av_ca_v2a_gate_adaln_single`. Each is evaluated during preprocessor preparation, not re-run independently in every transformer block. Their scale/shift and gate timestep outputs are stored in the prepared args and consumed across the paired block loop. Therefore these large F32 weights can be staged for preparation and released before main block streaming; the resulting conditioning tensors must remain available.
+- **Output heads:** after all 48 paired blocks complete, `_process_output` uses the modality's `scale_shift_table`, non-affine output norm, and `proj_out` (or audio equivalents) once to produce the final velocity/output tokens. These weights are needed after the block loop, not during it. Candidate policy: keep the tiny scale/shift table available or stage it with the head; stage output projection only for final projection and then release. The output activations remain required by the caller.
+- **Audio/video connector stacks:** the Gemma prompt path calls `EmbeddingsProcessor.process_hidden_states` after Gemma has encoded the prompt. `create_embeddings` runs the video connector first, then the audio connector. Each connector replaces padded positions with repeated learnable registers, builds RoPE once, loops over its `transformer_1d_blocks`, and applies final RMSNorm. Each inner block performs RMSNorm → self-attention → residual → RMSNorm → FFN → residual. In this checkpoint there are 8 inner blocks in each connector (the official configurator reads the layer count from checkpoint metadata; the source class's constructor default is not a reason to assume two). Connector weights are needed for prompt encoding, not for each diffusion transformer evaluation. Candidate policy: keep connector source weights on CPU and stream its 8 inner blocks one at a time; preserve connector hidden states between blocks; materialize learnable registers for the initial pad replacement; release connector weights after prompt encoding. The final video/audio encodings and mask are conditioning data that must persist for generation.
+- **Gemma LLM is separate:** it is loaded from the external Gemma checkpoint, produces raw hidden states, and is then released before the embeddings processor is built in the official prompt-encoder flow. It is not one of the 4,444 tensors in the LTX GGUF. Its own loading/streaming policy is a separate supporting-component task.
+- **Important lifetime conclusion:** the large outside-main-stack AdaLN/input tensors are not inherently shared weights that must stay on GPU throughout the 48-block loop. Source call sites show a stage-based lifecycle: prompt encoder → connector stages; per-forward input/timestep preparation → 48 paired blocks; output heads. The data products cross stage boundaries, but most corresponding weights do not. This is the key opportunity to keep GPU residency bounded.
+- **Policy status:** the stage boundaries and candidate CPU/temporary-device policy are now mapped. Actual device transfers, peak memory, and release behavior are not yet measured; do not mark the streaming validation gates complete based on source inspection alone.
+- Source paths reviewed: `model/transformer/model.py`, `model/transformer/transformer_args.py`, `model/transformer/adaln.py`, `text_encoders/gemma/embeddings_connector.py`, `text_encoders/gemma/embeddings_processor.py`, `text_encoders/gemma/encoders/encoder_configurator.py`, and `ltx-pipelines/utils/blocks/prompt_encoder.py`.
+
+### 2026-12-13 — First GGUF mmap payload test pushed
+- Added `debugging/test_gguf_block_mmap.py` to validate the next prerequisite: reading one selected block's stored payload through GGUFReader's file-backed memory map.
+- The test defaults to main block 1 (the representative middle-block layout; expected 86 tensors). It validates tensor count, payload byte lengths, file bounds, and that every selected tensor array shares memory with the reader's mmap. It touches each stored byte to ensure the selected payload is actually read, while reporting a checksum and elapsed time.
+- This is deliberately **not** a dequantization or GPU test: it imports no PyTorch, allocates no tensor copy, copies 0 payload bytes, and does not touch CUDA. It establishes whether the GGUF reader exposes the exact file-backed slices needed before designing a conversion/staging path.
+- Local command: `python debugging\\test_gguf_block_mmap.py`.
+- Expected structural result for block 1: `status=ok`, `tensor_count=86`, `payload_bytes=249664256`, `payload_bytes_touched=249664256`, `mmap_backed_tensors=86`, `copied_payload_bytes=0`, `dequantized=false`, `gpu_used=false`. Runtime and checksum are machine/file dependent.
+- Next independent work after the user-side result: verify the GGUF quantized tensor conversion APIs and construct a one-tensor CPU dequantization probe, then progress to one-block GPU materialization. Do not claim that mmap access proves block dequantization, GPU execution, or release.
