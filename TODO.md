@@ -139,3 +139,10 @@
 - [x] Report progress, stage memory snapshots, CUDA peak allocated/reserved, finite output, checksum, and cleanup.
 - [ ] Run locally: `python debugging\\test_gguf_video_attn1.py`.
 - [ ] Confirm shape/layout handling for quantized matrices, CUDA peak, finite output, and zero-baseline cleanup. If successful, extend the same independently implemented GGUF operation path to RoPE and text attention before AV/FFN integration.
+
+
+### Attention diagnostic cleanup correction — 2026-12-13
+- [x] User's first real GGUF attention-core run produced finite output and completed Q/K/V, SDPA, and gate stages, but final cleanup failed: 9,568,256 CUDA bytes remained allocated against a zero-byte baseline.
+- [x] Add `torch.inference_mode()` to the operation runner so this inference-only diagnostic cannot retain autograd state.
+- [x] Make cleanup explicit, run garbage collection, synchronize before and after `torch.cuda.empty_cache()`, and measure memory only after synchronization.
+- [ ] Re-run `python debugging\\test_gguf_video_attn1.py`; confirm output remains finite and allocated bytes return within the 2 MiB baseline tolerance.
