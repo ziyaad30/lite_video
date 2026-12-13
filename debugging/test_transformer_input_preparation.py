@@ -81,6 +81,12 @@ def main() -> int:
         torch.cuda.reset_peak_memory_stats(device)
         reader = GGUFReader(str(LTX_GGUF), "r")
         config = read_config(reader)
+        if not bool(config.get("cross_attention_adaln", False)):
+            raise RuntimeError("checkpoint_cross_attention_adaln_disabled")
+        if not bool(config.get("use_prompt_adaln_single", True)):
+            raise RuntimeError("checkpoint_prompt_adaln_disabled")
+        if str(config.get("rope_type", "split")) != "split":
+            raise RuntimeError("unsupported_checkpoint_rope_type")
         tensors = index_tensors(reader)
 
         # Initial fully-denoised T2V state: unit Gaussian noise in the
@@ -107,7 +113,8 @@ def main() -> int:
 
         # Production self-attention and cross-modal temporal RoPE coordinates.
         video_grid = make_video_patch_position_grid(
-            10, 9, 16, fps=FPS, device=device, scale_factors=(8, 32, 32),
+            video_shape[2], video_shape[3], video_shape[4],
+            fps=FPS, device=device, scale_factors=(8, 32, 32),
             causal_fix=True,
         )
         video_self_rope = video_split_rope_frequencies(
@@ -117,7 +124,9 @@ def main() -> int:
         )
         audio_bounds = audio_position_bounds(audio_tokens, device)
         audio_rope = audio_split_rope(audio_bounds, dtype)
-        video_cross_bounds = temporal_bounds(10, device, FPS).repeat_interleave(9 * 16, dim=2)
+        video_cross_bounds = temporal_bounds(video_shape[2], device, FPS).repeat_interleave(
+            video_shape[3] * video_shape[4], dim=2
+        )
         video_cross_rope = audio_split_rope(video_cross_bounds, dtype)
         require_finite(
             "rope", video_grid, video_self_rope[0], video_self_rope[1],
