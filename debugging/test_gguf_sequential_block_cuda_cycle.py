@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import argparse
+import ctypes
+import gc
 import json
+import os
 import re
 import time
 from pathlib import Path
@@ -19,6 +22,20 @@ except Exception as exc:
 
 BLOCK_RE = re.compile(r"(?:^|\.)transformer_blocks\.(\d+)(?:\.|$)")
 DEFAULT_GGUF = r"C:\Users\User\PycharmProjects\pythonProject\models\diffusion_models\LTX-2.3-22B-distilled-1.1-Q4_K_M.gguf"
+
+
+def trim_process_working_set():
+    if os.name != 'nt':
+        return False
+    from ctypes import wintypes
+    kernel32 = ctypes.WinDLL('kernel32', use_last_error=True)
+    psapi = ctypes.WinDLL('psapi', use_last_error=True)
+    kernel32.GetCurrentProcess.restype = wintypes.HANDLE
+    psapi.EmptyWorkingSet.argtypes = [wintypes.HANDLE]
+    psapi.EmptyWorkingSet.restype = wintypes.BOOL
+    if not psapi.EmptyWorkingSet(kernel32.GetCurrentProcess()):
+        raise ctypes.WinError(ctypes.get_last_error())
+    return True
 
 
 def stage_block(reader, block_id: int, safety_bytes: int) -> dict:
@@ -76,6 +93,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("gguf", nargs="?", default=DEFAULT_GGUF)
     parser.add_argument("--blocks", default=",".join(str(i) for i in range(48)), help="Comma-separated block IDs; defaults to all 48 main transformer blocks")
+    parser.add_argument("--trim-block", type=int, default=7)
     parser.add_argument("--safety-free-mib", type=int, default=512)
     args = parser.parse_args()
     started = time.perf_counter()
@@ -88,6 +106,8 @@ def main() -> None:
         block_ids = [int(part.strip()) for part in args.blocks.split(",") if part.strip()]
         if not block_ids or len(set(block_ids)) != len(block_ids):
             raise RuntimeError("invalid_block_list")
+        if args.trim_block <= 0:
+            raise RuntimeError("trim_block_must_be_positive")
 
         reader = GGUFReader(str(path), "r")
         torch.cuda.synchronize()
@@ -100,7 +120,9 @@ def main() -> None:
         max_peak_reserved = 0
         max_gpu_weight_bytes = 0
         min_free_while_staged = total_vram
-        for block_id in block_ids:
+        trim_events = 0
+        trim_supported = os.name == 'nt'
+        for position, block_id in enumerate(block_ids, 1):
             torch.cuda.reset_peak_memory_stats()
             record = stage_block(reader, block_id, safety_bytes)
             weights = record.pop("_weights")
@@ -128,6 +150,11 @@ def main() -> None:
             if not record["allocation_released"]:
                 raise RuntimeError(f"block_release_failed:{block_id}")
 
+            if position % args.trim_block == 0 or position == len(block_ids):
+                gc.collect()
+                if trim_process_working_set():
+                    trim_events += 1
+
         print(json.dumps({
             "status":"ok",
             "test":"gguf_sequential_block_cuda_cycle",
@@ -142,6 +169,9 @@ def main() -> None:
             "baseline_reserved_bytes":baseline_reserved,
             "all_blocks_released":all(item["allocation_released"] for item in results),
             "block_ids":block_ids,
+            "working_set_trim_interval":args.trim_block,
+            "working_set_trim_events":trim_events,
+            "working_set_trim_supported":trim_supported,
             "elapsed_seconds":round(time.perf_counter()-started,3)
         },separators=(",",":")))
     except Exception as exc:
