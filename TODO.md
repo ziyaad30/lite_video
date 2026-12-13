@@ -69,3 +69,12 @@
 - [x] Reviewed Krea 2 LowVRAM LOWVRAM_OPTIMIZATION.md: Windows process working-set trim via psapi.EmptyWorkingSet every 7 completed blocks (tested default), plus final-block trim; distinct from CUDA cache clearing.
 - [x] Update the sequential CUDA cycle test to collect Python garbage and trim the Windows working set every 7 completed blocks and at the final boundary; report trim count/support in JSON.
 - [ ] Rerun the full 48-block cycle only after this correction. Watch system RAM and stop if it approaches the 15.9 GB limit. The previous 15.1 GB run was stopped and is not a pass.
+
+
+### Full-stack sequential weight lifecycle — PASS (2026-12-13)
+- [x] Corrected full 48-block cycle completed: 48/48 blocks staged and released; no cumulative CUDA weight residency.
+- [x] Peak allocated/reserved: 1,546,783,744 / 1,547,698,176 bytes; max block GPU weights: 1,546,781,440 bytes.
+- [x] Minimum free VRAM while staged: 1,909,194,752 bytes; CUDA baseline allocated/reserved: 0/0.
+- [x] Seven Windows working-set trims completed at the configured 7-block interval; runtime 178.074 seconds.
+- [x] Add compact JSON progress events to stderr for the next local diagnostic run; keep final aggregate JSON on stdout.
+- [ ] Map and test one block's actual forward-operation memory: video/audio activations, residuals, attention/FFN intermediates, and pre-cross-attention snapshots. No sampler or UI until this gate is understood and measured.
