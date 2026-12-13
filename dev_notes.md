@@ -543,3 +543,11 @@ Test fix pushed: debugging/test_gguf_sequential_block_cuda_cycle.py now calls Wi
 - Step 2 package layout: `conditioning/conditioning_v23.py` and `conditioning/embeddings_connector.py`. The source implementations were relocated without internal logic changes; the dynamic sibling-file connector import continues to resolve from the new directory.
 - Added `debugging/test_conditioning_imports.py`, `debugging/test_gemma_feature_capture.py`, `debugging/test_av_connector.py`, and `debugging/test_conditioning_v23.py`. Hardware validation remains pending. Run the import smoke first, then Gemma capture, video connector, audio connector, and finally end-to-end conditioning.
 - Do not proceed to sampler/UI/VAE. The next acceptance target is real Gemma -> aggregate projection -> both real AV connectors -> finite CUDA AV context with width 6144, followed by integration with the 48-block stream.
+
+
+### 2026-12-13 — Local model paths centralized for conditioning tests
+- Added `management/settings.py` with the user's exact local Gemma Q3_K_S and distilled connector safetensors paths, plus the existing LTX-2.3 Q4_K_M transformer GGUF path.
+- Q3_K_S is explicitly temporary; switching to Q3_K_M later requires changing one setting. All three relevant diagnostics also retain CLI path overrides.
+- `test_gemma_feature_capture.py` now defaults to the configured Gemma path; `test_av_connector.py` defaults to the configured transformer GGUF; `test_conditioning_v23.py` defaults to all three assets and checks file existence before loading.
+- The paths are local to the user's Windows machine and have not been verified by this remote repository operation. No model files are added to Git.
+- VAE paths are still pending. Both VAE checkpoints are needed to construct correctly shaped/typed initial empty video and audio latents for T2V. Decoding remains out of scope until the latent-generation path works.
