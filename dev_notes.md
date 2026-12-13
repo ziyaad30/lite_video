@@ -658,3 +658,11 @@ Test fix pushed: debugging/test_gguf_sequential_block_cuda_cycle.py now calls Wi
 - Confirmed activation order: timestep embedder `linear_1 -> SiLU -> linear_2`, then AdaLayerNormSingle `SiLU -> final linear`.
 - Inputs exercised distinct video/audio timestep and sigma routes: video 350, audio 650 after scaling; A2V gate receives audio sigma 650 and V2A gate receives video sigma 350. Local config values are both 1000, AV factor 1.0, prompt AdaLN enabled by model default.
 - Peak CUDA allocated: 311,713,792 bytes. This test loads no VAE and no transformer block. Marked the corrected AdaLN diagnostic complete in `TODO.md`.
+
+
+### 2026-12-13 — Connector CPU-memory redesign
+- The original connector loader was unsafe for the 16-GB system RAM budget: it constructed and retained all eight connector blocks as FP32 CPU parameters before execution. The video connector's full FP32 parameter set is about 3.2 GB before temporary decode/copy overhead. Do not run the previous loader.
+- Replaced it with a streamed path. The connector shell contains only the 128 learned registers; each GGUF block is dequantized into one temporary CPU block, transferred to CUDA for its forward, and discarded before the next block is loaded. No all-eight-block FP32 parameter set is retained.
+- The streamed block loader validates each tensor shape and finiteness, expects 16 parameters per block, and caps an individual decoded tensor at 320 MiB. The existing CUDA forward path now rejects non-streamed execution to prevent accidental reintroduction of all-block residency.
+- Updated \`encode_prompt_v23\` and rewrote \`debugging/test_av_connector.py\` to exercise the same streamed implementation. The test is PyCharm Run friendly (video default, 1024 input tokens), prints compact per-block progress to stderr, and reports peak CUDA allocated/reserved memory. Audio can be selected with the run configuration argument \`--modality audio\`.
+- The connector streaming code has been committed but not yet run on the user's local GGUF/GPU. Do not mark connector validation passed until the video and audio runs succeed. End-to-end conditioning remains blocked on those two runs.
