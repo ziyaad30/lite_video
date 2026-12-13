@@ -22,7 +22,7 @@ import torch
 import torch.nn.functional as F
 from gguf import GGUFReader
 from gguf.quants import dequantize
-from ltx_video_rope import make_video_position_grid, video_split_rope_frequencies, apply_video_split_rope
+from ltx_video_rope import make_video_patch_position_grid, video_split_rope_frequencies, apply_video_split_rope
 
 BLOCK_RE = re.compile(r"(?:^|\.)transformer_blocks\.(\d+)\.(.+)$")
 DEFAULT_GGUF = r"C:\Users\User\PycharmProjects\pythonProject\models\diffusion_models\LTX-2.3-22B-distilled-1.1-Q4_K_M.gguf"
@@ -155,7 +155,12 @@ def run(args) -> dict:
     q=q.view(1,args.tokens,HEADS,HEAD_DIM).transpose(1,2)
     k=k.view(1,args.tokens,HEADS,HEAD_DIM).transpose(1,2)
     v=v.view(1,args.tokens,HEADS,HEAD_DIM).transpose(1,2)
-    position_grid=make_video_position_grid(args.tokens,device)
+    if args.frames * args.latent_height * args.latent_width != args.tokens:
+        raise ValueError("tokens_must_match_video_patch_geometry")
+    position_grid=make_video_patch_position_grid(
+        args.frames,args.latent_height,args.latent_width,fps=args.fps,device=device,
+        scale_factors=(args.temporal_scale,args.spatial_scale,args.spatial_scale),
+        causal_fix=True)
     rope_frequencies=video_split_rope_frequencies(
         position_grid,inner_dim=WIDTH,heads=HEADS,
         theta=10000.0,max_positions=(20.0,2048.0,2048.0),
@@ -214,7 +219,9 @@ def run(args) -> dict:
     return {"status":"ok" if released else "error",
             "test":"gguf_video_attn1_rope_projection_sdpa",
             "real_gguf_weights":True,"real_transformer_block_forward":False,
-            "rope_applied":True,"rope_position_source":"synthetic_grid",
+            "rope_applied":True,"rope_position_source":"latent_patch_grid",
+            "position_geometry":[args.frames,args.latent_height,args.latent_width],"fps":args.fps,
+            "scale_factors":[args.temporal_scale,args.spatial_scale,args.spatial_scale],
             "omitted":["text_attention","AV_cross_attention","FFN","block_modulation"],
             "block":args.block,"module":MODULE,"tokens":args.tokens,
             "dtype":str(dtype),"output_shape":output_shape,
@@ -231,6 +238,12 @@ def main():
     p.add_argument("gguf",nargs="?",default=DEFAULT_GGUF)
     p.add_argument("--block",type=int,default=1)
     p.add_argument("--tokens",type=int,default=8)
+    p.add_argument("--frames",type=int,default=2)
+    p.add_argument("--latent-height",type=int,default=2)
+    p.add_argument("--latent-width",type=int,default=2)
+    p.add_argument("--fps",type=float,default=24.0)
+    p.add_argument("--temporal-scale",type=int,default=8)
+    p.add_argument("--spatial-scale",type=int,default=32)
     a=p.parse_args()
     a.started=time.perf_counter()
     try:
