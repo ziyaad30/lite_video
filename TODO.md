@@ -426,8 +426,9 @@
 - [x] Record Video VAE process RSS after decode 4,278,304,768 bytes and system available RAM 2,280,505,344 bytes; monitor RAM pressure in future integration.
 - [x] Add `debugging/test_transformer_input_preparation.py`: real-shaped FP16 Gaussian latents, real GGUF input projections, production RoPE positions, all eight real timestep/AdaLN paths, and learned block-table combination. No Gemma, VAE, or transformer block is loaded.
 - [x] Run `python debugging\\test_transformer_input_preparation.py`: real Gaussian latent inputs, GGUF projections, production RoPE and all eight real AdaLN paths passed on GTX 1650; exact metrics are recorded in `dev_notes.md`. Test sigmas were routing probes only, not a sampler schedule.
-- [ ] NEXT: wire real prepared video/audio tokens, production RoPE and timestep/AdaLN outputs into the conditioned paired-stream diagnostic. Keep Gemma/llama.cpp fully closed before transformer block execution; do not overlap stages. Clearly label any remaining synthetic conditioning inputs.
-- [ ] Validate the integrated production-input block path at representative block indices before extending to all 48 blocks. No sampler/UI yet.
+- [x] Add `debugging/test_real_input_conditioned_paired_blocks.py`: integrates real Gaussian latent preparation, real GGUF input projections, production RoPE, all eight real AdaLN paths, real Gemma/projection/connector context, real prompt AdaLN, and real paired-block execution. Conditioning runs in a spawned child process that exits before the transformer GGUF reader opens, so `llama_cpp_python` is not resident during transformer execution.
+- [ ] NEXT: run `python debugging\\test_real_input_conditioned_paired_blocks.py` from PyCharm. Default pilot executes representative full-geometry blocks 0, 24 and 47; review VRAM/RAM, finite outputs, block release, and cleanup.
+- [ ] If representative blocks pass, extend the real-input/real-conditioned traversal to all 48 blocks with compact progress reporting. No sampler/UI yet.
 
 
 ## Reusable video_pipeline — progress and lifecycle
