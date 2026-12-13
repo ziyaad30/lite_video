@@ -75,7 +75,7 @@ def stage_block(reader, block_id: int, safety_bytes: int) -> dict:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("gguf", nargs="?", default=DEFAULT_GGUF)
-    parser.add_argument("--blocks", default="0,1,47", help="Comma-separated block IDs; defaults exercise edge and interior formats")
+    parser.add_argument("--blocks", default=",".join(str(i) for i in range(48)), help="Comma-separated block IDs; defaults to all 48 main transformer blocks")
     parser.add_argument("--safety-free-mib", type=int, default=512)
     args = parser.parse_args()
     started = time.perf_counter()
@@ -96,6 +96,10 @@ def main() -> None:
         total_vram = int(torch.cuda.mem_get_info()[1])
         safety_bytes = args.safety_free_mib * 1024 * 1024
         results = []
+        max_peak_alloc = 0
+        max_peak_reserved = 0
+        max_gpu_weight_bytes = 0
+        min_free_while_staged = total_vram
         for block_id in block_ids:
             torch.cuda.reset_peak_memory_stats()
             record = stage_block(reader, block_id, safety_bytes)
@@ -113,18 +117,31 @@ def main() -> None:
             record["after_release_allocated_bytes"] = after_alloc
             record["after_release_reserved_bytes"] = after_reserved
             record["allocation_released"] = after_alloc <= baseline_alloc + 1024*1024
-            results.append(record)
+            max_peak_alloc = max(max_peak_alloc, record["peak_allocated_bytes"])
+            max_peak_reserved = max(max_peak_reserved, record["peak_reserved_bytes"])
+            max_gpu_weight_bytes = max(max_gpu_weight_bytes, record["gpu_weight_bytes"])
+            min_free_while_staged = min(min_free_while_staged, record["free_while_staged_bytes"])
+            results.append({"block":block_id,"tensor_count":record["tensor_count"],
+                            "source_payload_bytes":record["source_payload_bytes"],
+                            "gpu_weight_bytes":record["gpu_weight_bytes"],
+                            "allocation_released":record["allocation_released"]})
             if not record["allocation_released"]:
                 raise RuntimeError(f"block_release_failed:{block_id}")
 
         print(json.dumps({
             "status":"ok",
             "test":"gguf_sequential_block_cuda_cycle",
-            "blocks":results,
+            "block_count":len(results),
+            "blocks_released":sum(1 for item in results if item["allocation_released"]),
+            "max_peak_allocated_bytes":max_peak_alloc,
+            "max_peak_reserved_bytes":max_peak_reserved,
+            "max_gpu_weight_bytes":max_gpu_weight_bytes,
+            "min_free_while_staged_bytes":min_free_while_staged,
             "cuda_total_bytes":total_vram,
             "baseline_allocated_bytes":baseline_alloc,
             "baseline_reserved_bytes":baseline_reserved,
             "all_blocks_released":all(item["allocation_released"] for item in results),
+            "block_ids":block_ids,
             "elapsed_seconds":round(time.perf_counter()-started,3)
         },separators=(",",":")))
     except Exception as exc:
