@@ -263,3 +263,10 @@ Do not end a response by merely proposing the next step, asking whether to proce
 - User ran `debugging/test_gguf_single_tensor_dequant.py` successfully: block 1, `transformer_blocks.1.attn1.to_gate_logits.weight`, Q4_K, shape [32,4096], 73,728 stored bytes → 131,072 FP32 elements / 524,288 bytes; all finite; checksum 0.932571; CPU-only; 0.234 seconds.
 - Conclusion: the installed GGUF quantization API can dequantize one selected Q4_K matrix independently from the rest of the block. This test does not yet establish bounded peak memory for a large matrix, GPU transfer, or block execution.
 - Next test gate: transfer a single representative dequantized matrix to CUDA, record its exact shape/dtype/bytes and CUDA allocated/reserved memory, then release it and verify allocated memory returns near baseline. Keep the test isolated from full block loading.
+
+
+### 2026-12-13 — Single-matrix CUDA materialization/release PASS
+- User test passed on GTX 1650 4GB: block 1 `transformer_blocks.1.ff.net.0.proj.weight`, Q4_K, [16384,4096]. CPU FP32 and GPU tensor were each 268,435,456 bytes.
+- Peak CUDA allocated/reserved: 268,435,456 bytes. After deleting the tensor and emptying cache: allocated=0 and reserved=0, with allocation_released=true. This confirms a single 256 MiB matrix can be materialized on CUDA and released cleanly in isolation.
+- Free VRAM changed from 3,456,892,928 to 3,450,601,472 bytes despite allocated/reserved returning to zero. Record this separately; free-driver memory is not identical to PyTorch allocated/reserved accounting.
+- Next gate: stage all 86 tensors of one main transformer block sequentially—dequantize one tensor on CPU, transfer it to CUDA, retain its GPU tensor, then proceed to the next. This measures realistic whole-block weight residency without executing a forward pass. A 512 MiB free-VRAM safety reserve aborts before a transfer that would breach the reserve.
