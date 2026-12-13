@@ -198,3 +198,12 @@
 - [ ] Rerun python debugging\test_ltx_video_rope.py and confirm frequency_reference_max_error is below 0.001.
 - [ ] Rerun python debugging\test_gguf_video_attn1.py and confirm rope_applied=true, finite output, warmed-baseline cleanup, and peak VRAM.
 - [ ] Independently derive actual video patch interval construction from latent geometry/patchification; synthetic position coordinates are not production parity.
+
+ 
+### Video RoPE — latent patch coordinate generation added
+- [x] Derive frame/height/width patch token ordering and [start,end) bounds from the standard patchifier contract.
+- [x] Implement scale mapping, causal first-frame temporal correction, and FPS-to-seconds conversion.
+- [x] Test coordinate bounds and frame-major / row-major / column-major token order on a small 2×2×2 latent grid.
+- [x] Switch GGUF-backed attention diagnostic from the synthetic one-axis grid to latent-geometry patch coordinates.
+- [ ] Rerun standalone RoPE and GGUF attention diagnostics after frequency-order and coordinate-generation changes.
+- [ ] Verify the actual GGUF model config's VAE scale factors / any patchifier overrides before production integration.
