@@ -353,3 +353,10 @@
 - [ ] Review audio VAE runtime residency before any inference test: current wrapper moves the complete FP32 audio model to CUDA. Do not run it on the GTX 1650 until its memory behavior is addressed.
 - [ ] Defer `debugging/test_av_connector.py`: its current loader materializes all eight connector blocks as FP32 CPU parameters at once (video connector payload alone is roughly 3.2 GB before Python/temporary overhead). Redesign connector validation around one-block-at-a-time GGUF dequantization/staging and compact measurements before asking the user to run it.
 - [ ] Keep Gemma feature capture marked as passed; do not repeat it unless the implementation changes.
+
+
+### T2V latent geometry — diagnostic added (2026-12-13)
+- [x] Add `debugging/inspect_t2v_latent_geometry.py`: reads only VAE safetensors metadata; does not instantiate either VAE, load tensor payloads, import PyTorch, or allocate CUDA memory.
+- [ ] Run with the intended T2V dimensions and frame rate, e.g. `python debugging\\inspect_t2v_latent_geometry.py --frames FRAMES --fps FPS --width WIDTH --height HEIGHT`.
+- [ ] Verify the reported video/audio latent shapes and token counts. This is geometry only; initial noise dtype and timestep/modulation preparation remain separate gates.
+- [ ] Next after geometry validation: derive initial noise tensor allocation/dtype requirements from the transformer input projections and conditioning contracts. Keep VAE implementations and their precision policies unchanged.
