@@ -16,14 +16,15 @@
 
 ### Work required before implementation
 - [x] Inventory the 48 main transformer blocks, including the distinct quantization layouts of blocks 0 and 47.
-- [ ] Map every tensor to its owning block and identify tensors shared across blocks.
+- [x] Map the outside-stack tensor groups to their owning modules, source call sites, invocation frequency, and stage lifetime; identify which output activations/conditioning must persist across stages.
 - [x] Inventory the audio and video embedding connectors and their eight inner blocks each, including exact representative tensor names, shapes, and types.
 - [x] Map connector tensor names to their operations and determine the execution order of their inner blocks from the official connector implementation.
-- [ ] Classify the remaining timestep/adaptive-normalization, patchify, output-projection, scale/shift, and audio/video conditioning tensors by execution role.
-- [ ] Decide residency and streaming policy for each non-main-block component from its actual execution role and memory cost. Do not assume the connectors fit on GPU.
+- [x] Classify the remaining timestep/adaptive-normalization, patchify, output-projection, scale/shift, and audio/video conditioning tensors by execution role.
+- [x] Map stage-based candidate residency policy for non-main-block components from official call sites: CPU source weights, temporary device staging for preparation/output, and sequential connector-block execution. Actual transfer/release measurements remain validation work.
 
 ### Validation gates
-- [ ] Prove that one representative block can be read from the GGUF and materialized on GPU without loading other transformer blocks.
+- [ ] Prove GGUFReader exposes one selected block as mmap-backed payload views without copying other transformer blocks (new test: `debugging/test_gguf_block_mmap.py`).
+- [ ] Prove one representative block can be dequantized/materialized on GPU without loading other transformer blocks.
 - [ ] Prove that the block executes correctly with required activations/residual state preserved.
 - [ ] Prove that its GPU weights are released before the next block is loaded.
 - [ ] Prove sequential traversal works across the real checkpoint, including blocks 0 and 47.
@@ -31,3 +32,8 @@
 - [ ] Record concise JSON-only test results and findings in `dev_notes.md`.
 
 **Do not move on to sampler or end-to-end generation work until this foundation is understood and validated.**
+
+
+### Next focused test
+- [ ] Run the single-block mmap payload probe locally: `python debugging\\test_gguf_block_mmap.py`.
+- Expected block-1 structure: 86 tensors / 249,664,256 stored bytes; all 86 payload arrays should be mmap-backed, with zero payload-copy bytes. This test intentionally performs no dequantization or CUDA work.
