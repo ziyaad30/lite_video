@@ -46,7 +46,7 @@ def _worker(job_id: str, payload: dict) -> None:
         assert process.stderr is not None
         print(f"[lite-video] Engine started (job {job_id}).", file=sys.stderr, flush=True)
         for line in process.stderr:
-            raw_line = line.rstrip("\\r\\n")
+            raw_line = line.rstrip("\r\n")
             if raw_line:
                 stderr_lines.append(raw_line)
                 print(f"[engine] {raw_line}", file=sys.stderr, flush=True)
