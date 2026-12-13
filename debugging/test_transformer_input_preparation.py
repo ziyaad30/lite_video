@@ -86,6 +86,9 @@ def main() -> int:
         # transformer latent dtype, matching each modality's exact geometry.
         video_latent = torch.randn(video_shape, device=device, dtype=dtype)
         audio_latent = torch.randn(audio_shape, device=device, dtype=dtype)
+        require_finite("initial_noise", video_latent, audio_latent)
+        video_noise_std = float(video_latent.float().std().item())
+        audio_noise_std = float(audio_latent.float().std().item())
         video_tokens_in = video_latent.permute(0, 2, 3, 4, 1).reshape(1, video_tokens, 128)
         audio_tokens_in = audio_latent.permute(0, 2, 1, 3).reshape(1, audio_tokens, 128)
         del video_latent, audio_latent
@@ -196,6 +199,8 @@ def main() -> int:
                 "dtype": str(dtype),
                 "video_gaussian": True,
                 "audio_gaussian": True,
+                "video_std": round(video_noise_std, 5),
+                "audio_std": round(audio_noise_std, 5),
                 "finite": True,
             },
             "positions": {
