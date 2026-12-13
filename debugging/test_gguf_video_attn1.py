@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import argparse
 import gc
-import collections
 import json
 import re
 import sys
@@ -167,6 +166,10 @@ def run(args) -> dict:
                 live_cuda[key]=live_cuda.get(key,0)+int(obj.numel()*obj.element_size())
         except Exception:
             pass
+    try:
+        del obj
+    except UnboundLocalError:
+        pass
     live_cuda_summary=[{"tensor":k,"bytes":v} for k,v in sorted(live_cuda.items(),key=lambda item:item[1],reverse=True)[:12]]
     peak_allocated=int(torch.cuda.max_memory_allocated())
     peak_reserved=int(torch.cuda.max_memory_reserved())
