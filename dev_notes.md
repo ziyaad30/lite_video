@@ -1,5 +1,15 @@
 # Development Notes — Lite Video
 
+## IMPORTANT — PRIMARY MEMORY-OPTIMIZATION REFERENCE
+
+**Main reference for memory-optimization strategy:** [Krea 2 LowVRAM Studio](https://github.com/ziyaad30/Krea-2-LowVRAM).
+
+Use this repository as the primary *engineering/reference point* when reasoning about low-VRAM architecture, model loading order, worker/process isolation, GGUF execution, memory residency, keeping intermediates in RAM, and practical operation on constrained hardware. Review its documented behavior and design lessons when planning the corresponding `lite_video` stages.
+
+**This does not override the absolute code-provenance rule above.** Do not copy, port, adapt, import, or reuse its source code (or code from any other previous user repository). Implement every `lite_video` component independently. The Krea repository is a design and memory-optimization reference, not a source-code dependency. Keep source-derived facts, engineering inferences, and independently authored implementation clearly distinguished.
+
+Initial README facts verified on 2026-12-13: Qwen3-VL prompt encoding runs in an isolated worker that exits before the parent imports Torch/CUDA; the DiT uses a standalone GGUF path; final decode uses a standalone FP32 VAE; intermediate latents remain in memory. These are documented reference behaviors, not yet a claim that the same design is correct for LTX-2.3. Detailed memory-optimization review remains an explicit task.
+
 ## ABSOLUTE CODE PROVENANCE RULE — NO OLD REPOSITORY CODE
 
 **Do not access, fetch, inspect, copy, port, adapt, import, or reuse code from the user's previous/old repositories.** This prohibition applies even if a repository is public or was previously connected. The old repository is not a code source or implementation reference. Its being made private is not a request to regain access; do not attempt access.
@@ -247,3 +257,9 @@ Do not end a response by merely proposing the next step, asking whether to proce
 - Conclusion: GGUFReader exposes the selected block's payload as mmap-backed views and the test can touch the full stored payload without copying it. This validates the storage-access prerequisite only; it does not establish quantized conversion correctness, GPU transfer, or execution.
 - Added next isolated test `debugging/test_gguf_single_tensor_dequant.py`: it selects one 2D Q4_K/Q5_K/Q6_K matrix from block 1 and uses the installed `gguf.quants.dequantize` API to create one CPU FP32 tensor. It verifies element count and finite values; it does not import PyTorch or use CUDA. The dequantization API is an external format-library interface, not reused code from any user repository.
 - Next local command: `python debugging\\test_gguf_single_tensor_dequant.py`.
+
+
+### 2026-12-13 — Single-tensor CPU dequantization test result
+- User ran `debugging/test_gguf_single_tensor_dequant.py` successfully: block 1, `transformer_blocks.1.attn1.to_gate_logits.weight`, Q4_K, shape [32,4096], 73,728 stored bytes → 131,072 FP32 elements / 524,288 bytes; all finite; checksum 0.932571; CPU-only; 0.234 seconds.
+- Conclusion: the installed GGUF quantization API can dequantize one selected Q4_K matrix independently from the rest of the block. This test does not yet establish bounded peak memory for a large matrix, GPU transfer, or block execution.
+- Next test gate: transfer a single representative dequantized matrix to CUDA, record its exact shape/dtype/bytes and CUDA allocated/reserved memory, then release it and verify allocated memory returns near baseline. Keep the test isolated from full block loading.
