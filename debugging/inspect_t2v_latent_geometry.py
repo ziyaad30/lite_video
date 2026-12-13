@@ -93,6 +93,21 @@ def build_geometry(frames: int, fps: float, width: int, height: int,
             "decoded_mel_frames": audio_output_mel_frames,
             "decoded_duration_seconds": audio_output_duration,
         },
+        "av_cross_attention": {
+            "video_to_audio": {
+                "query_tokens": audio_t,
+                "key_value_tokens": video_t * video_h * video_w,
+            },
+            "audio_to_video": {
+                "query_tokens": video_t * video_h * video_w,
+                "key_value_tokens": audio_t,
+            },
+            "logical_query_key_pairs_per_direction_per_head": (video_t * video_h * video_w) * audio_t,
+            "temporal_attention_mask": false,
+            "position_encoding": "separate 1D temporal RoPE for each modality; query and key use their own time bounds",
+            "cross_rope_max_position_seconds": 20,
+            "note": "Full cross-modal token attention; RoPE supplies relative temporal phase, not a hard time-window mask. Per-query perturbation masks are a separate mechanism.",
+        },
         "temporal_alignment": {
             "last_video_frame_timestamp_span_seconds": frame_timestamp_span,
             "video_frame_count_duration_seconds": duration,
