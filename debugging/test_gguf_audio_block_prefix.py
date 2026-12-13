@@ -54,13 +54,14 @@ def audio_position_bounds(tokens: int, device: torch.device) -> torch.Tensor:
 def audio_split_rope(bounds: torch.Tensor, dtype: torch.dtype) -> tuple[torch.Tensor, torch.Tensor]:
     """Independent 1D specialization of the model's split-RoPE equations."""
     midpoint = (bounds[..., 0] + bounds[..., 1]) * 0.5
-    fractional = midpoint / ROPE_MAX_POS
+    fractional = midpoint.squeeze(1) / ROPE_MAX_POS
     frequency_count = WIDTH // (2 * 1)
     exponent = torch.linspace(0.0, 1.0, frequency_count,
                               device=bounds.device, dtype=torch.float32)
     indices = (ROPE_THETA ** exponent) * (torch.pi / 2.0)
-    freqs = (indices * (fractional.unsqueeze(-1) * 2.0 - 1.0))
-    freqs = freqs.flatten(2)
+    # [B,T,F], equivalent to the model's [B,T,F,1] transpose+flatten
+    # specialization for a single temporal position axis.
+    freqs = indices * (fractional.unsqueeze(-1) * 2.0 - 1.0)
     expected = WIDTH // 2
     if freqs.shape[-1] > expected:
         raise RuntimeError("audio_rope_frequency_overflow")
