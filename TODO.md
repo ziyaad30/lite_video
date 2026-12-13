@@ -391,5 +391,14 @@
 - [x] Split the returned `[1,1024,6144]` AV context on the feature axis into video `[1,1024,4096]` and audio `[1,1024,2048]`, then cast to the existing FP16 transformer activation dtype.
 - [x] Validate the boolean text attention mask and require every position to be valid before passing contexts to the existing unmasked text cross-attention calls.
 - [x] User-run representative real-conditioned paired blocks (0, 1, 24, 47) via PyCharm: PASS; finite outputs, 158,184,960-byte peak CUDA allocation, 63.922 seconds.
-- [ ] NEXT: Run `debugging/test_conditioned_paired_stream.py` from PyCharm with no arguments. Its default now executes all 48 blocks with real conditioning; record VRAM/RAM/runtime.
+- [x] Full real-conditioned 48-block traversal passed on GTX 1650; result and resource metrics are recorded in `dev_notes.md`.
 - No sampler, VAE, generation, or UI work until the conditioned transformer gate passes.
+
+
+### 2026-12-13 — Real-conditioned 48-block traversal PASS
+- [x] Run `debugging/test_conditioned_paired_stream.py` from PyCharm with no arguments. All 48 real GGUF paired blocks completed with real Gemma capture, aggregate projection, and streamed connector weights.
+- [x] Verify finite video/audio outputs `[1,8,4096]` and `[1,8,2048]`; all 48 blocks completed; per-boundary GPU weight release and final cleanup passed.
+- [x] Record resource measurements: peak allocated/reserved 158,184,960 / 226,492,416 bytes; minimum free VRAM 3,211,526,144 bytes; max process RSS 1,929,314,304 bytes; minimum available RAM 6,457,421,824 bytes; 7 working-set trims; 226.337 seconds.
+- [ ] NEXT: Run `python debugging\\inspect_vae_metadata.py` from PyCharm. Confirm both configured VAE checkpoint inventories, tensor dtypes/shapes, and latent geometry. This must remain metadata-only: no VAE instantiation, tensor payload loading, or CUDA allocation.
+- [ ] After metadata validation, audit the existing standalone VAE wrappers for exact latent initialization/decode contracts. Preserve Video VAE FP32 compute on SM75. Redesign Audio VAE residency before any inference test; do not move the complete FP32 audio model to CUDA on the GTX 1650.
+- [ ] Do not start sampler, generation, or UI until the actual initial latent, position, and timestep/AdaLN input contracts are integrated and validated.
