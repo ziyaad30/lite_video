@@ -314,10 +314,51 @@ def run(args):
     torch.cuda.synchronize()
     cold_baseline = snapshot()
 
+    conditioning_info = None
+    if args.real_conditioning:
+        from management.settings import GEMMA_GGUF, CONNECTOR_PROJECTION
+        from conditioning.conditioning_v23 import encode_prompt_v23
+
+        encoded = encode_prompt_v23(
+            args.prompt, str(args.gemma or GEMMA_GGUF),
+            str(args.projection or CONNECTOR_PROJECTION), str(path),
+            gpu_layers=args.gpu_layers, gguf_reader=reader,
+        )
+        if not isinstance(encoded, list) or len(encoded) != 1 or len(encoded[0]) != 2:
+            raise RuntimeError("real_conditioning_container_invalid")
+        combined, metadata = encoded[0]
+        mask = metadata.get("attention_mask")
+        if (combined.ndim != 3 or combined.shape[0] != 1
+                or combined.shape[-1] != VIDEO_WIDTH + AUDIO_WIDTH
+                or combined.device.type != "cuda"
+                or mask is None or tuple(mask.shape) != tuple(combined.shape[:2])
+                or mask.dtype != torch.bool or not bool(mask.all().item())
+                or not bool(torch.isfinite(combined).all().item())):
+            raise RuntimeError("real_conditioning_context_or_mask_invalid")
+        args.context_tokens = int(combined.shape[1])
+        # Split the concatenated feature dimension, preserving the shared
+        # 1,024-token sequence; cast each stream to transformer activation dtype.
+        v_context = combined[..., :VIDEO_WIDTH].to(dtype=dtype)
+        a_context = combined[..., VIDEO_WIDTH:].to(dtype=dtype)
+        conditioning_info = {
+            "real_gemma_capture": True,
+            "real_aggregate_projection": True,
+            "real_connector_weights": True,
+            "context_tokens": args.context_tokens,
+            "video_context_shape": list(v_context.shape),
+            "audio_context_shape": list(a_context.shape),
+            "attention_mask_all_valid": True,
+        }
+        del encoded, combined, metadata, mask
+        gc.collect()
+        torch.cuda.empty_cache()
+        torch.cuda.synchronize()
+    else:
+        v_context = torch.randn((1, args.context_tokens, VIDEO_WIDTH), device=device, dtype=dtype)
+        a_context = torch.randn((1, args.context_tokens, AUDIO_WIDTH), device=device, dtype=dtype)
+
     video = torch.randn((1, args.video_tokens, VIDEO_WIDTH), device=device, dtype=dtype)
     audio = torch.randn((1, args.audio_tokens, AUDIO_WIDTH), device=device, dtype=dtype)
-    v_context = torch.randn((1, args.context_tokens, VIDEO_WIDTH), device=device, dtype=dtype)
-    a_context = torch.randn((1, args.context_tokens, AUDIO_WIDTH), device=device, dtype=dtype)
     v_t = torch.randn((1, args.video_tokens, 9, VIDEO_WIDTH), device=device, dtype=dtype) * 0.01
     a_t = torch.randn((1, args.audio_tokens, 9, AUDIO_WIDTH), device=device, dtype=dtype) * 0.01
     v_av_scale_t = torch.zeros((1, 1, 4 * VIDEO_WIDTH), device=device, dtype=dtype)
@@ -421,10 +462,11 @@ def run(args):
         "test": "gguf_sequential_paired_stream",
         "real_gguf_weights": True,
         "real_full_transformer_blocks": len(completed),
-        "production_conditioning": False,
+        "production_conditioning": bool(args.real_conditioning),
+        "conditioning": conditioning_info,
         "synthetic_inputs": [
             "initial_video_tokens", "initial_audio_tokens",
-            "video_text_context", "audio_text_context",
+            *( [] if args.real_conditioning else ["video_text_context", "audio_text_context"] ),
             "video_timestep_modulation", "audio_timestep_modulation",
             "av_timestep_modulation",
         ],
@@ -456,7 +498,13 @@ def run(args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("gguf", nargs="?", default=DEFAULT_GGUF)
-    parser.add_argument("--blocks", default=",".join(str(i) for i in ALL_BLOCKS))
+    parser.add_argument("--blocks", default=None)
+    parser.add_argument("--real-conditioning", action="store_true",
+                        help="Use real Gemma/projection/connector text contexts.")
+    parser.add_argument("--prompt", default="A small red fox walks through a snowy forest at sunrise.")
+    parser.add_argument("--gemma", default=None)
+    parser.add_argument("--projection", default=None)
+    parser.add_argument("--gpu-layers", type=int, default=15)
     parser.add_argument("--video-tokens", type=int, default=8)
     parser.add_argument("--audio-tokens", type=int, default=8)
     parser.add_argument("--context-tokens", type=int, default=1024)
@@ -470,6 +518,8 @@ def main():
     parser.add_argument("--safety-free-mib", type=int, default=512)
     parser.add_argument("--trim-block", type=int, default=7)
     args = parser.parse_args()
+    if args.blocks is None:
+        args.blocks = "0,1,24,47" if args.real_conditioning else ",".join(str(i) for i in ALL_BLOCKS)
     args.started = time.perf_counter()
     try:
         result = run(args)
