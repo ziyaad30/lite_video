@@ -528,3 +528,11 @@ Test fix pushed: debugging/test_gguf_sequential_block_cuda_cycle.py now calls Wi
 - Runtime: block 0 = 7.461 s; block 24 = 5.771 s; block 47 = 6.853 s. Post-cleanup allocated memory was 9,609,216 bytes for all runs.
 - This validates first, middle and last block parameter layouts and operation compatibility at diagnostic geometry. Inputs and conditioning remain synthetic; no production conditioning or full 48-block execution has been validated yet.
 - Next implementation gate: sequential real-weight paired-stream execution across all 48 blocks. Keep GGUF weights CPU-resident, stage one block at a time, preserve both activation streams, and prove each block's GPU weights are released before the next block is staged. No sampler/UI or VAE until that passes.
+
+
+### 2026-12-13 — Sequential paired-stream diagnostic added; local run pending
+- Added `debugging/test_gguf_sequential_paired_stream.py` to carry persistent video/audio activations through an ordered list of actual GGUF transformer blocks. Default block list is all 48 blocks; `--blocks` supports short pilot subsets.
+- GGUF tensors remain CPU/mmap-backed. The existing projection helper dequantizes and stages one matrix at a time in FP16 for each linear operation; no full block or full transformer is materialized on CUDA. Each block's CPU tensor-index maps and modulation tables are released when its execution function returns.
+- Video/audio activations, text contexts, timestep modulation, and AV modulation persist across block boundaries. Both AV directions use the same pre-cross snapshots. Timestep/context/AV conditioning and initial activations remain synthetic.
+- The diagnostic checks every block's intermediate outputs for finiteness, verifies allocated CUDA memory returns to the persistent-activation baseline at each block boundary, applies a 512 MiB free-VRAM safety margin before each block, and performs Windows working-set trimming every 7 blocks and at the final boundary. It also checks final cleanup against the warmed cold baseline.
+- First run a short pilot: `python debugging\\test_gguf_sequential_paired_stream.py --blocks 0,1,2`. If it passes, run the default all-48-block test. This is still diagnostic geometry (8 video tokens, 8 audio tokens, 1024 context tokens), not production conditioning or generation. No sampler/UI or VAE work yet.
