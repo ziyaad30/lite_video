@@ -9,11 +9,13 @@ boundary. No VAE, sampler, intermediate file, or UI is used.
 from __future__ import annotations
 
 import gc
+import io
 import json
 import multiprocessing as mp
 import sys
 import time
 import traceback
+from contextlib import redirect_stdout, redirect_stderr
 from pathlib import Path
 
 import numpy as np
@@ -52,10 +54,11 @@ def _conditioning_worker(send_conn, prompt, gemma_path, projection_path,
     try:
         from conditioning.conditioning_v23 import encode_prompt_v23
 
-        encoded = encode_prompt_v23(
-            prompt, gemma_path, projection_path, gguf_path,
-            gpu_layers=gpu_layers, gguf_reader=None,
-        )
+        with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+            encoded = encode_prompt_v23(
+                prompt, gemma_path, projection_path, gguf_path,
+                gpu_layers=gpu_layers, gguf_reader=None,
+            )
         if not isinstance(encoded, list) or len(encoded) != 1 or len(encoded[0]) != 2:
             raise RuntimeError("conditioning_result_container_invalid")
         combined, metadata = encoded[0]
@@ -217,6 +220,10 @@ def main():
             video_shape[3] * video_shape[4], dim=2
         )
         video_cross_rope = audio_split_rope(video_cross_bounds, dtype)
+        if not finite(video_grid, video_rope[0], video_rope[1], audio_bounds,
+                      audio_rope[0], audio_rope[1], video_cross_bounds,
+                      video_cross_rope[0], video_cross_rope[1]):
+            raise RuntimeError("production_rope_non_finite")
 
         tscale = float(config.get("timestep_scale_multiplier", 1000.0))
         avscale = float(config.get("av_ca_timestep_scale_multiplier", 1.0))
@@ -262,6 +269,7 @@ def main():
         max_peak_allocated = 0
         max_peak_reserved = 0
         max_matrix_bytes = 0
+        torch.cuda.reset_peak_memory_stats(device)
         min_free_bytes = int(torch.cuda.mem_get_info()[0])
         completed = []
         for block in blocks:
@@ -291,6 +299,7 @@ def main():
             torch.cuda.reset_peak_memory_stats(device)
 
         output_shapes = [list(video.shape), list(audio.shape)]
+        output_finite = finite(video, audio)
         checksum = float(video.float().sum().item() + audio.float().sum().item())
         del video, audio, v_context, a_context, v_t, a_t
         del v_av_scale_t, a_av_scale_t, v_av_gate_t, a_av_gate_t, outputs, specs
@@ -303,7 +312,7 @@ def main():
         cleanup = snapshot()
         return_code = 0
         result = {
-            "status": "ok" if finite(torch.tensor([checksum])) and cleanup["allocated_bytes"] <= 16 * 1024 * 1024 else "error",
+            "status": "ok" if output_finite and np.isfinite(checksum) and cleanup["allocated_bytes"] <= 16 * 1024 * 1024 else "error",
             "test": "real_input_conditioned_paired_blocks",
             "conditioning": {
                 **conditioning_info,
@@ -326,7 +335,7 @@ def main():
             "sigma_test_inputs": {"video": VIDEO_SIGMA, "audio": AUDIO_SIGMA},
             "blocks_completed": completed,
             "output_shapes": output_shapes,
-            "output_finite": True,
+            "output_finite": output_finite,
             "block_weights_released_each_boundary": True,
             "cuda": {
                 "device": torch.cuda.get_device_name(device),
