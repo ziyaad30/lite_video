@@ -446,3 +446,11 @@ Test fix pushed: debugging/test_gguf_sequential_block_cuda_cycle.py now calls Wi
 - Updated the standalone RoPE diagnostic to test a 2-frame × 2-row × 2-column latent grid at 24 FPS, including explicit expected-coordinate checks for token ordering, spatial stride, temporal stride, and causal first-frame handling.
 - Updated the GGUF attention diagnostic to use this patch-coordinate builder. Defaults are a small 2×2×2 latent geometry, 24 FPS, and [8,32,32] scale factors; CLI overrides are available for geometry/FPS/scales. These are diagnostic geometry values, not a production resolution claim. Confirm the checkpoint's actual VAE scale factors before production use.
 - Remaining positional caveat: the current diagnostic uses the standard patch_size=1 pipeline and default VAE scales; actual model config values should be checked from the local checkpoint metadata before production integration.
+
+ 
+### 2026-12-13 — GGUF attention diagnostic extended to video text cross-attention
+- Extended debugging/test_gguf_video_attn1.py with a module selector: default attn1 retains video self-attention plus RoPE; --module attn2 executes the video text-cross-attention projection/normalization/SDPA/output path.
+- For attn2, Q is projected from the video query activation, K/V from a separate context activation (default 1024 context tokens × 4096 features), and Q/K RMSNorm plus optional learned per-head gate and output projection use the selected block's actual GGUF tensors. Text cross-attention does not apply RoPE in this path.
+- Gate parameters are detected from the selected GGUF module; incomplete gate weight/bias pairs fail explicitly, while modules without gating remain supported.
+- This diagnostic tests the Attention module operation only. It does not yet include the block-level RMSNorm/AdaLN around attn2, attention masks, or the residual addition; it is not a complete transformer block.
+- Local command for the new stage: python debugging\\test_gguf_video_attn1.py --module attn2. Default query tokens=8, context tokens=1024. The existing default invocation remains attn1.
