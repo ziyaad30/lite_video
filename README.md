@@ -8,6 +8,7 @@ Install the optional UI dependency and start the local interface:
 
 ```powershell
 python -m pip install -r requirements-ui.txt
+python debugging\\test_flask_ui.py
 python app.py
 ```
 
