@@ -421,6 +421,9 @@
 - [x] Redesign Audio VAE runtime so checkpoint tensors load directly into CPU model parameters and only the active autoencoder OR vocoder is staged on CUDA. Preserve FP32 compute, latent normalization, causal decode, and waveform crop semantics.
 - [x] Add and run `debugging/test_audio_vae_decode.py` against the real checkpoint: latent `[1,8,76,16]`, finite waveform `[1,2,144480]` at 48 kHz, all 1,329 tensors CPU-loaded, both components offloaded after decode.
 - [x] Audio decode peak CUDA allocated/reserved: 1,157,130,240 / 1,222,639,616 bytes; post-decode: 9,830,400 / 52,428,800 bytes.
-- [x] Add `debugging/test_video_vae_decode.py` for the real 73-frame, 24-FPS, 512x288 geometry; it verifies output shape/finiteness, CPU weight residency, decoder offload, FP32 compute, RAM and VRAM peaks, and final cleanup.
-- [ ] NEXT: Run `python debugging\\test_video_vae_decode.py` from PyCharm. Preserve Video VAE FP32 compute on SM75; tiled fallback remains enabled.
-- [ ] Only after Video VAE decode passes, proceed to initial T2V latent/noise creation and complete real transformer position/timestep/AdaLN input integration. No sampler or UI before those contracts are implemented and validated.
+- [x] Add and run `debugging/test_video_vae_decode.py` against the real checkpoint: latent `[1,128,10,9,16]`, exact finite output `[1,73,288,512,3]`, 170 tensors CPU-resident, decoder offloaded, FP32 compute preserved.
+- [x] Video decode peak CUDA allocated/reserved: 3,199,395,328 / 3,755,999,232 bytes; CUDA allocated/reserved after close: 0 / 0; runtime 16.206 seconds.
+- [x] Record Video VAE process RSS after decode 4,278,304,768 bytes and system available RAM 2,280,505,344 bytes; monitor RAM pressure in future integration.
+- [ ] NEXT: integrate real initial video/audio noise latents, patchification/projections, production RoPE position grids, and real timestep/AdaLN modulation into the paired-stream transformer diagnostic. The existing conditioned 48-block pass still uses synthetic latent activations and timestep modulation.
+- [ ] Keep strict sequential residency: conditioning must finish and llama.cpp/Gemma must be unloaded before transformer GGUF/model loading. Do not reuse the current combined diagnostic's overlapping Gemma/transformer loading pattern in the next integration test.
+- [ ] Only after real inputs/modulation and stage-boundary cleanup are validated, proceed to sampler design. No UI.
