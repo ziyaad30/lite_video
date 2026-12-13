@@ -207,3 +207,13 @@
 - [x] Switch GGUF-backed attention diagnostic from the synthetic one-axis grid to latent-geometry patch coordinates.
 - [ ] Rerun standalone RoPE and GGUF attention diagnostics after frequency-order and coordinate-generation changes.
 - [ ] Verify the actual GGUF model config's VAE scale factors / any patchifier overrides before production integration.
+
+ 
+### Video text cross-attention module — implementation added; local test pending
+- [x] Generalize GGUF attention diagnostic to select attn1 or attn2.
+- [x] Implement Q from video tokens and K/V from a separate text-context activation for attn2.
+- [x] Preserve Q/K RMSNorm, optional gated attention, output projection, warmed CUDA baseline, and release checks.
+- [x] Keep RoPE on attn1 only; attn2 text cross-attention does not use RoPE.
+- [ ] Run corrected attn1 with RoPE and latent patch positions after the frequency-order fix.
+- [ ] Run attn2 with 1024 context tokens and confirm finite output / warmed-baseline cleanup on GTX 1650.
+- [ ] Add the block-level norm/AdaLN and residual path after the attention module passes.
