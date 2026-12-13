@@ -370,3 +370,13 @@ Test fix pushed: debugging/test_gguf_sequential_block_cuda_cycle.py now calls Wi
 - **Important limitation:** this is a synthetic activation-lifetime/memory diagnostic, not a real numerical transformer forward. Attention projections and FFN operations are represented by correctly shaped temporary allocations; it does not load GGUF tensors or validate numerical outputs. The A2V/V2A intermediate widths follow the confirmed asymmetric parameter map.
 - Local command: `python debugging\\test_block_activation_lifetime.py`.
 - Awaiting user-side CUDA execution on the GTX 1650 4GB. Once measured, use the result to refine activation-lifetime estimates before implementing real GGUF-backed projection/attention operations.
+
+
+### 2026-12-13 — First real GGUF-backed attention-core diagnostic authored
+- Added `debugging/test_gguf_video_attn1.py`, an independently authored focused operation test using the actual selected block's `attn1` checkpoint tensors.
+- It loads the GGUF block index but only dequantizes the 12 tensors belonging to video self-attention. Quantized Q/K/V, gate, and output matrices are dequantized on CPU, converted to FP16, staged to CUDA for one linear operation, and released before the next matrix is staged. Biases and Q/K RMSNorm weights are loaded as required.
+- Executes actual checkpoint-backed Q/K/V linear projections, Q/K RMSNorm, CUDA scaled-dot-product attention, learned gated-attention projection and sigmoid gate, and output projection. The input activation is synthetic FP16 with configurable token count (default 8); the model weights are real GGUF weights.
+- Includes compact stderr JSON progress and stdout aggregate JSON with stage snapshots, actual CUDA peak allocated/reserved counters, finite output check, checksum, and cleanup verification.
+- Scope is deliberately limited: RoPE, text attention, AV cross-attention, FFN, and block modulation are not yet executed. Therefore this is a real GGUF-backed attention-core operation test, not a complete attention-module parity test or transformer-block forward.
+- Local command: `python debugging\\test_gguf_video_attn1.py`.
+- Static design review only so far; the script has not been run against the user's local GGUF/CUDA environment. User-side test is required before claiming operation success. The synthetic activation-lifetime diagnostic remains a separate memory-only result.
