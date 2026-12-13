@@ -1,0 +1,75 @@
+# Development Notes — Lite Video
+
+## Project rules (must follow)
+
+### Output and test logging
+- Keep every test/debug output short. The user cannot conveniently paste large logs or upload large output files into chat.
+- **All output printed by test/debug code must be valid JSON** (prefer one compact JSON object per run).
+- Do not print banners, progress prose, tables, tracebacks, or unstructured diagnostic text to stdout.
+- On errors, return compact JSON with a short error type/message. Keep traceback output disabled unless specifically requested.
+- Do not dump full tensor maps or metadata by default. Add an explicit opt-in flag for verbose/detail output, and warn before using it if it may be large.
+- When asking the user to paste results, request only the compact JSON output.
+
+### Architecture and implementation
+- This is a brand-new standalone LTX-2.3 implementation. Do not reuse or migrate code from previous LTX-2.3 projects, beta engines, Studio, samplers, caches, or pipelines.
+- Use the Krea 2 LowVRAM project as an engineering reference for the **sequential block-streaming approach**, not as a codebase to copy wholesale.
+- GGUF transformer weights should remain resident in CPU RAM. Load/dequantize only the active transformer block to GPU, execute it, then release that block's GPU weights before loading the next block.
+- Keep activations/residual state alive across block transitions.
+- Do not add a full-transformer GPU-loading fallback.
+- Inspect the actual LTX-2.3 GGUF tensor layout and architecture before implementing the streaming runtime. Do not assume tensor names, block count, tensor shapes, or quantization details.
+- Build incrementally: understand one component, implement it, run a focused test, record the result, then proceed. Avoid broad test suites and premature UI/pipeline work.
+- Do not write intermediate latent/debug tensors to disk. Keep intermediate tensors in memory.
+- Keep the application standalone; do not import ComfyUI modules.
+- Prefer Triton where appropriate. TorchCompile is optional, not a requirement.
+- Do not hard-code or cap the sampler step count. Reject zero/non-positive values only.
+- Preserve visible progress and cancellation for long-running operations when those workflows are implemented.
+
+## Environment reference
+- OS: Windows
+- GPU: NVIDIA GeForce GTX 1650, 4 GB VRAM (compute capability 7.5)
+- System RAM: 16 GB (approximately 15.9 GB usable)
+- Python environment used for model work: Python 3.12
+- PyTorch environment reference: PyTorch 2.9.0 + CUDA 12.6
+- Triton reference: 3.2.0
+- Environment details may change; verify the active environment before relying on them.
+
+## Model checkpoint
+- User-provided local checkpoint:
+  `C:\Users\User\PycharmProjects\pythonProject\models\diffusion_models\LTX-2.3-22B-distilled-1.1-Q4_K_M.gguf`
+- This local Windows path is not accessible from the remote development environment. Ask the user to run local inspection scripts and share the compact JSON result; never claim to have inspected the file without evidence.
+
+## Debugging tools
+
+### `debugging/inspect_gguf.py`
+- Read-only GGUF structure inspector.
+- Uses the Python `gguf` package and `GGUFReader`.
+- Does not load tensor payloads, dequantize weights, import PyTorch, allocate CUDA memory, or write files.
+- Default checkpoint path is the user-provided LTX-2.3 Q4_K_M path above.
+- Basic run:
+  ```powershell
+  python debugging\inspect_gguf.py
+  ```
+- Inspect a different checkpoint:
+  ```powershell
+  python debugging\inspect_gguf.py "D:\path\to\model.gguf"
+  ```
+- Optional full tensor listing (potentially large; do not request by default):
+  ```powershell
+  python debugging\inspect_gguf.py --detail
+  ```
+- Output is one compact JSON object. Default output includes tensor count/types, metadata key names, detected block indices/counts, a few tensor-name samples per block, and a bounded sample of tensors outside detected blocks.
+- If the script reports `gguf_import_failed`, check whether the active Python environment has the `gguf` package installed. Do not install or change packages without checking first.
+
+## Findings log
+
+### 2026-12-13 — Repository baseline
+- Repository: `ziyaad30/lite_video`
+- Initial repository inspection found a minimal `README.md` containing only “Welcome”; no existing implementation or project notes were found at that point.
+- Created the `debugging/` directory through the first file at `debugging/inspect_gguf.py`.
+- No model architecture conclusions have been made yet. The GGUF inspection result is the first required evidence before designing the block streamer.
+
+### Pending
+- [ ] Run `python debugging\inspect_gguf.py` locally and capture its JSON output.
+- [ ] Confirm actual block naming/count, tensor distribution, tensor shapes, and quantization types from the checkpoint.
+- [ ] Identify shared input/output tensors and all tensors outside transformer blocks.
+- [ ] Use those findings to design the sequential block-streaming loader.
