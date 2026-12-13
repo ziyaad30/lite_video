@@ -463,3 +463,11 @@
 - [ ] Run `python debugging\\test_real_gguf_output_heads_euler.py` to validate both real output heads and Euler arithmetic with synthetic hidden states.
 - [ ] Integrate validated output heads into the real 48-block traversal; preserve initial video/audio samples, use sigma 1.0 -> 0.99375, produce real velocity predictions, x0 and next latents, and verify both modalities change and remain finite. This is the first actual denoising-step gate.
 - [ ] After the first real joint step passes, implement and test the full canonical eight-step distilled schedule. CFG remains disabled.
+
+
+### 2026-12-13 — First real denoising-step gate
+- [x] Add real output-head and timestep-embedding execution after the 48-block traversal.
+- [x] Retain original video/audio samples and verify correct velocity unpatchification to the production latent shapes.
+- [x] Add the first canonical joint Euler update (sigma 1.0 → 0.99375), checking both modalities change and remain finite; CFG off.
+- [ ] Run `python debugging\\test_real_input_conditioned_paired_blocks.py` and inspect final JSON plus cleanup memory.
+- [ ] If the first real step passes, implement the full canonical eight-step distilled schedule and validate arbitrary positive step counts without an artificial upper cap.
