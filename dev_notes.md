@@ -351,3 +351,10 @@ Test fix pushed: debugging/test_gguf_sequential_block_cuda_cycle.py now calls Wi
 
 - Added root-level `conditioning_v23.py`, containing the user-provided Gemma layer capture, V2 feature normalization/layout, chunked BF16 aggregate projection on CUDA, GGUF connector parameter loading, video/audio connector execution, and final 6144-wide AV context packaging. It resolves `embeddings_connector.py` from the same directory, matching the root-level file placement.
 - The conditioning code expects model files to be supplied by path; no large model/checkpoint binaries were committed.
+
+
+### 2026-12-13 — Conditioning dependency confirmed; activation diagnostic remains next
+- User confirmed the custom locally built llama.cpp wheel is already installed and exposes Gemma layer capture. Local verification result: `{"version":"0.3.17","package":"C:\\Users\\User\\anaconda3\\envs\\wan_312_triton32\\Lib\\site-packages\\llama_cpp\\__init__.py","layer_capture":true}`.
+- Do not request the custom binding source/patch again. The separate `ziyaad30/custom_llama_cpp_python` repository is not to be modified.
+- The user supplied `conditioning_v23.py` and `embeddings_connector.py` as current-project conditioning material so it would be retained in `lite_video`. Keep this conditioning path recorded; it is separate from the main transformer block streaming milestone. Model binaries remain local.
+- Immediate engineering priority is unchanged: build the one-block activation-lifetime diagnostic using the confirmed 86-tensor parameter map and reviewed forward order. Measure video/audio states, attention intermediates, pre-cross snapshots, directional AV intermediates, FFN expansions, peak CUDA allocated/reserved memory, and cleanup. Clearly label synthetic activation measurements as such; they are not a true model forward pass. Do not divert into further conditioning dependency intake before this gate.
