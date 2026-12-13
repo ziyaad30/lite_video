@@ -277,3 +277,9 @@ Do not end a response by merely proposing the next step, asking whether to proce
 - The test reported 32 MiB still allocated after release. Root cause identified: Python's checksum loop variable `value` retained a reference to the final GPU tensor (32 MiB) after `del staged`. The test now explicitly deletes that reference.
 - The warning came from passing read-only mmap-backed NumPy arrays to `torch.from_numpy`. The test now copies only arrays whose `flags.writeable` is false before creating the CPU tensor. Quantized payload remains mmap-backed; only the current F32 array is copied into writable CPU storage as needed.
 - Re-run the corrected test to verify no warning and allocation returns to baseline. This was a successful 86/86 staging pass; release accounting was a test-harness lifetime bug, not a block-fit failure.
+
+
+### 2026-12-13 — Corrected complete-block staging PASS
+- User reran the corrected block 1 test: all 86 tensors staged; 1,546,781,440 GPU weight bytes; peak allocated 1,546,783,744; after release allocated=0 and reserved=0; allocation_released=true; no NumPy writability warning. Free VRAM after release returned to 3,456,892,928 bytes, matching the initial free reading from the single-matrix test.
+- This confirms complete single-block weight residency and clean release, but still does not test block forward execution or activations.
+- Added a lifecycle test for blocks 0, 1, and 47 (edge and interior formats): stage one block, release it, verify memory returns to baseline, then proceed to the next. This remains a weight-lifecycle test, not transformer execution.
