@@ -427,8 +427,10 @@
 - [x] Add `debugging/test_transformer_input_preparation.py`: real-shaped FP16 Gaussian latents, real GGUF input projections, production RoPE positions, all eight real timestep/AdaLN paths, and learned block-table combination. No Gemma, VAE, or transformer block is loaded.
 - [x] Run `python debugging\\test_transformer_input_preparation.py`: real Gaussian latent inputs, GGUF projections, production RoPE and all eight real AdaLN paths passed on GTX 1650; exact metrics are recorded in `dev_notes.md`. Test sigmas were routing probes only, not a sampler schedule.
 - [x] Add `debugging/test_real_input_conditioned_paired_blocks.py`: integrates real Gaussian latent preparation, real GGUF input projections, production RoPE, all eight real AdaLN paths, real Gemma/projection/connector context, real prompt AdaLN, and real paired-block execution. Conditioning runs in a spawned child process that exits before the transformer GGUF reader opens, so `llama_cpp_python` is not resident during transformer execution.
-- [ ] NEXT: run `python debugging\\test_real_input_conditioned_paired_blocks.py` from PyCharm. Default pilot executes representative full-geometry blocks 0, 24 and 47; review VRAM/RAM, finite outputs, block release, and cleanup.
-- [ ] If representative blocks pass, extend the real-input/real-conditioned traversal to all 48 blocks with compact progress reporting. No sampler/UI yet.
+- [x] Representative full-geometry blocks 0, 24 and 47 passed with real Gaussian latents, real input projections, production RoPE, all eight real AdaLN paths, real Gemma/projection/connector conditioning, real prompt AdaLN, and real GGUF block weights.
+- [x] Conditioning child exited before transformer reader open; `llama_cpp` absent from transformer process. All three outputs finite; block weights released at every boundary; CUDA cleanup passed.
+- [ ] NEXT: run the updated all-48-block diagnostic: `python debugging\\test_real_input_conditioned_paired_blocks.py`. It emits compact JSON progress to stderr every six blocks and one final JSON result to stdout.
+- [ ] Only after all 48 real-input/real-conditioned blocks pass, derive and validate the actual denoising/scheduler contract. No sampler, generation pipeline, or UI before that.
 
 
 ## Reusable video_pipeline — progress and lifecycle
@@ -438,7 +440,7 @@
 - [ ] Keep the pipeline independent of the UI so it can be called from scripts, tests, and a future application. Make inputs, output destinations, generation settings, and runtime dependencies explicit; do not rely on hidden global state.
 - [ ] Provide a `progress_callback` invoked after every transformer block execution for every sampler step — one progress event per **(step, block)** pair. Do not report only once per step or once per full 48-block pass.
 - [ ] Define a stable structured progress payload with at least: stage name, event type, current step / total steps, current block / total blocks, completed block-step pairs / total block-step pairs, fractional progress, elapsed time, and a concise status. Include stage-level events for loading, execution, unloading, and completion.
-- [ ] Ensure progress is monotonic and correctly counts all configured sampler steps × all transformer blocks; never hard-code or cap the step count. Reject non-positive step counts only.
+- [ ] Ensure progress is monotonic and correctly counts all configured sampler steps × all transformer blocks; never hard-code or cap the step count. Reject non-positive step counts only. Required validation sweep: every integer step count from 1 through 20 inclusive; 20 is not a sampler maximum, and arbitrary positive counts above 20 must remain accepted.
 - [ ] Keep callback overhead low; callbacks must not retain tensors, model objects, or block weights. A callback exception or cancellation request must trigger deterministic cleanup of the active stage before propagating/returning.
 - [ ] Add focused tests for callback event ordering/count, progress arithmetic, multiple step counts, callback exceptions/cancellation, and verified unload between every pipeline stage.
 - [ ] Add a small fake-component orchestration test to validate the pipeline lifecycle without loading model checkpoints, then a real-checkpoint integration test after the transformer input and sampling gates are complete.
