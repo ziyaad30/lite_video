@@ -604,3 +604,15 @@ Test fix pushed: debugging/test_gguf_sequential_block_cuda_cycle.py now calls Wi
   - Prompt-side AdaLN, when enabled by the checkpoint config, is separately conditioned from each modality's sigma.
 - The exact checkpoint config can override the source defaults. Added `debugging/test_gguf_transformer_input_projection.py` to read the local GGUF config and real projection/AdaLN tensor metadata, then execute the two real input projections with FP16 synthetic latents at the audited production geometry. It does not instantiate either VAE, load transformer blocks, or write intermediate tensors. Local PyCharm validation is pending.
 - Next gate after input projection passes: independently validate the real video/audio AdaLN timestep MLPs and AV scale/shift/gate preparation from actual GGUF weights using a compact synthetic sigma input. Do not begin the sampler or generation pipeline yet.
+
+
+### 2026-12-13 — Local GGUF input projection validation and checkpoint-specific AdaLN config
+- User ran `debugging/test_gguf_transformer_input_projection.py`: PASS.
+- Real local GGUF projection weights executed with FP16 synthetic latent tensors at 73 frames / 24 FPS / 512x288:
+  - Video `[1,128,10,9,16] -> [1,1440,128] -> [1,1440,4096]`.
+  - Audio `[1,8,76,16] -> [1,76,128] -> [1,76,2048]`.
+  - All outputs finite; peak CUDA allocation 53,016,576 bytes.
+- Confirmed actual local checkpoint config overrides the source defaults: `timestep_scale_multiplier=1000`, `av_ca_timestep_scale_multiplier=1000.0`, `cross_attention_adaln=true`, `use_prompt_adaln_single=true`, `rope_type=split`.
+- Important correction to the earlier generic source-default description: AV cross gate timestep scaling must use the actual configured ratio `av_ca_timestep_scale_multiplier / timestep_scale_multiplier`; for this checkpoint the ratio is 1.0. The previous note's default multiplier value of 1 is not applicable to this local GGUF.
+- With `cross_attention_adaln=true`, each main block has 9 AdaLN rows, not 6: base self-attention/FFN/output parameters plus 3 text-cross-attention parameters. AV cross-modal AdaLN uses separate checkpoint tensors and separate receiving-modality scale/shift versus opposite-modality gate embeddings. Do not conflate text cross-attention AdaLN with AV cross-attention AdaLN.
+- Added `debugging/inspect_gguf_adaln_map.py`, a metadata-only PyCharm diagnostic to list exact GGUF timestep/AdaLN tensor names, shapes, quantization types and stored sizes. It reads no tensor payloads and allocates no CUDA memory. This exact tensor map is required before implementing a real-weight timestep/AV-AdaLN test; do not guess GGUF names or projection dimensions.
