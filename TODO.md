@@ -527,3 +527,8 @@
 - [x] Add Flask job management, structured stage/block progress, cancellation, MP4 playback and download routes.
 - [x] Replace the disabled UI shell with the clean Krea-inspired video Studio: prompt, width and height only; square-corner controls; no logs or diagnostic console.
 - [ ] Pull and run the Studio locally with the configured model assets; verify a UI-triggered generation produces a playable MP4 with both streams.
+
+
+## Runtime filename cleanup
+
+- [ ] Remove the `test__gguf_` prefix from filenames under `engine/runtime/` and update every import and file reference to match. Keep this as a filename-only cleanup; do not change runtime behavior.
