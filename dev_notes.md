@@ -520,3 +520,11 @@ Test fix pushed: debugging/test_gguf_sequential_block_cuda_cycle.py now calls Wi
 - CUDA peak allocated: 157,529,600 bytes. Peak reserved: 234,881,024 bytes. Warmed baseline allocated: 23,262,720 bytes. After cleanup allocated: 9,609,216 bytes; the release assertion passed. Runtime: 5.548 seconds.
 - Scope: real block-1 attention/FFN projection weights and modulation tables; synthetic token activations, prompt contexts and timestep modulation. This does not validate production conditioning or all 48 blocks.
 - Next validation: run the same diagnostic for block indices 0, 24 and 47. These cover the first/last blocks (which have distinct Q5_K layouts) and a middle block. After those pass, build sequential real-weight execution over all 48 paired blocks, retaining modality activations while releasing each block's GPU weights before staging the next. No sampler/UI or VAE yet.
+
+
+### 2026-12-13 — Representative integrated block layouts PASS
+- User ran the complete real-weight paired-stream block diagnostic at block indices 0, 24 and 47 on NVIDIA GTX 1650 4GB. All three passed all seven stages with finite video/audio outputs and warmed-baseline allocation cleanup.
+- Each returned video `[1,8,4096]` and audio `[1,8,2048]`; peak allocated/reserved memory was identical across runs: 157,529,600 / 234,881,024 bytes.
+- Runtime: block 0 = 7.461 s; block 24 = 5.771 s; block 47 = 6.853 s. Post-cleanup allocated memory was 9,609,216 bytes for all runs.
+- This validates first, middle and last block parameter layouts and operation compatibility at diagnostic geometry. Inputs and conditioning remain synthetic; no production conditioning or full 48-block execution has been validated yet.
+- Next implementation gate: sequential real-weight paired-stream execution across all 48 blocks. Keep GGUF weights CPU-resident, stage one block at a time, preserve both activation streams, and prove each block's GPU weights are released before the next block is staged. No sampler/UI or VAE until that passes.
