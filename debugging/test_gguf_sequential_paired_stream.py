@@ -293,6 +293,15 @@ def run(args):
     torch.cuda.empty_cache()
     reader = GGUFReader(str(path), "r")
 
+    warm_video = torch.zeros((1, args.video_tokens, VIDEO_WIDTH), device=device, dtype=dtype)
+    warm_audio = torch.zeros((1, args.audio_tokens, AUDIO_WIDTH), device=device, dtype=dtype)
+    warm_first_block(reader, warm_video, warm_audio, device)
+    del warm_video, warm_audio
+    gc.collect()
+    torch.cuda.empty_cache()
+    torch.cuda.synchronize()
+    cold_baseline = snapshot()
+
     video = torch.randn((1, args.video_tokens, VIDEO_WIDTH), device=device, dtype=dtype)
     audio = torch.randn((1, args.audio_tokens, AUDIO_WIDTH), device=device, dtype=dtype)
     v_context = torch.randn((1, args.context_tokens, VIDEO_WIDTH), device=device, dtype=dtype)
@@ -314,8 +323,6 @@ def run(args):
         args.latent_height * args.latent_width, dim=2)
     v_av_rope = audio_split_rope(v_bounds, dtype)
 
-    # Warm backend kernels using real block-0 projection weights before baseline.
-    warm_first_block(reader, video, audio, device)
     torch.cuda.synchronize()
     baseline = snapshot()
     torch.cuda.reset_peak_memory_stats()
@@ -376,6 +383,7 @@ def run(args):
         )
         torch.cuda.reset_peak_memory_stats()
 
+    output_finite = finite(video, audio)
     checksum = float(video.float().sum().item() + audio.float().sum().item())
     output_shapes = [list(video.shape), list(audio.shape)]
     del video, audio, v_context, a_context, v_t, a_t
@@ -385,8 +393,9 @@ def run(args):
     torch.cuda.empty_cache()
     torch.cuda.synchronize()
     after_cleanup = snapshot()
+    cleanup_released = after_cleanup["allocated_bytes"] <= cold_baseline["allocated_bytes"] + 2 * 1024 * 1024
     return {
-        "status": "ok",
+        "status": "ok" if output_finite and cleanup_released else "error",
         "test": "gguf_sequential_paired_stream",
         "real_gguf_weights": True,
         "real_full_transformer_blocks": len(completed),
@@ -401,6 +410,7 @@ def run(args):
         "output_shapes": output_shapes,
         "dtype": str(dtype),
         "cuda_device": torch.cuda.get_device_name(device),
+        "cold_baseline_allocated_bytes": cold_baseline["allocated_bytes"],
         "baseline_allocated_bytes": baseline["allocated_bytes"],
         "baseline_reserved_bytes": baseline["reserved_bytes"],
         "peak_allocated_bytes": max_peak_allocated,
@@ -409,11 +419,11 @@ def run(args):
         "min_free_bytes": min_free_bytes,
         "after_final_cleanup": after_cleanup,
         "block_gpu_weights_released_each_boundary": True,
+        "final_cleanup_released": cleanup_released,
         "working_set_trim_interval": args.trim_block,
         "working_set_trim_events": trim_events,
         "working_set_trim_supported": os.name == "nt",
-        "output_finite": finite(video if False else torch.zeros(1, device=device),
-                                torch.zeros(1, device=device)),
+        "output_finite": output_finite,
         "checksum": round(checksum, 6),
         "elapsed_seconds": round(time.perf_counter() - started, 3),
     }
