@@ -336,7 +336,7 @@ def run(args):
     max_matrix_bytes = 0
     completed = []
     trim_events = 0
-    started = time.perf_counter()
+    started = args.started
 
     for position, block in enumerate(blocks, 1):
         video, audio, matrix_bytes = execute_block(
@@ -446,7 +446,7 @@ def main():
     parser.add_argument("--safety-free-mib", type=int, default=512)
     parser.add_argument("--trim-block", type=int, default=7)
     args = parser.parse_args()
-    started = time.perf_counter()
+    args.started = time.perf_counter()
     try:
         result = run(args)
         print(json.dumps(result, separators=(",", ":")))
