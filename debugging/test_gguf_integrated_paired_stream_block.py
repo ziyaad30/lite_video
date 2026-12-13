@@ -23,8 +23,8 @@ from gguf import GGUFReader
 from test_gguf_video_attn1 import DEFAULT_GGUF, cpu_values, index_block, linear_from_gguf, progress, snapshot
 from test_gguf_video_block_prefix import attention as video_attention, find_block_parameter
 from test_gguf_audio_block_prefix import (
-    WIDTH as AUDIO_WIDTH, HEADS as AUDIO_HEADS, HEAD_DIM as AUDIO_HEAD_DIM,
-    attention as audio_attention, audio_position_bounds, audio_split_rope,
+    WIDTH as AUDIO_WIDTH, attention as audio_attention,
+    audio_position_bounds, audio_split_rope,
 )
 from test_gguf_bidirectional_av_cross_attention import (
     cross_attention, temporal_bounds, av_modulation,
@@ -32,8 +32,6 @@ from test_gguf_bidirectional_av_cross_attention import (
 from test_gguf_video_audio_ffn import index_ffn, run_ffn
 
 VIDEO_WIDTH = 4096
-VIDEO_HEADS = 32
-VIDEO_HEAD_DIM = 128
 EPS = 1e-6
 
 
@@ -100,19 +98,15 @@ def run(args):
     a_av_gate_t = torch.zeros((1, 1, AUDIO_WIDTH), device=device, dtype=dtype)
 
     # Real positional equations, small configurable diagnostic geometry.
-    from ltx_video_rope import make_video_patch_position_grid, video_split_rope_frequencies
-    from ltx_video_rope import apply_video_split_rope
+    from ltx_video_rope import make_video_patch_position_grid
     v_grid = make_video_patch_position_grid(
         args.frames, args.latent_height, args.latent_width, fps=args.fps,
         device=device, scale_factors=(args.temporal_scale, args.spatial_scale,
                                       args.spatial_scale), causal_fix=True)
-    v_rope = video_split_rope_frequencies(
-        v_grid, inner_dim=VIDEO_WIDTH, heads=VIDEO_HEADS, theta=10000.0,
-        max_positions=(20.0, 2048.0, 2048.0),
-        use_interval_midpoints=True, dtype=dtype)
     a_bounds = audio_position_bounds(args.audio_tokens, device)
     a_rope = audio_split_rope(a_bounds, dtype)
-    v_bounds = temporal_bounds(args.frames, device, args.fps).repeat_interleave(\n        args.latent_height * args.latent_width, dim=2)
+    v_bounds = temporal_bounds(args.frames, device, args.fps).repeat_interleave(
+        args.latent_height * args.latent_width, dim=2)
     v_av_rope = audio_split_rope(v_bounds, dtype)
 
     # Warm representative real projections and FFN GEMMs before baseline.
@@ -253,7 +247,7 @@ def run(args):
     finite = _finite(video_next, audio_next)
     checksum = float(video_next.float().sum().item() + audio_next.float().sum().item())
     shapes = [list(video_next.shape), list(audio_next.shape)]
-    del video_next, audio_next, v_grid, v_rope, a_bounds, a_rope, v_bounds, v_av_rope
+    del video_next, audio_next, v_grid, a_bounds, a_rope, v_bounds, v_av_rope
     del v_av_scale_t, a_av_scale_t, v_av_gate_t, a_av_gate_t
     del v_av_table, a_av_table
     gc.collect()
