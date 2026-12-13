@@ -666,3 +666,11 @@ Test fix pushed: debugging/test_gguf_sequential_block_cuda_cycle.py now calls Wi
 - The streamed block loader validates each tensor shape and finiteness, expects 16 parameters per block, and caps an individual decoded tensor at 320 MiB. The existing CUDA forward path now rejects non-streamed execution to prevent accidental reintroduction of all-block residency.
 - Updated \`encode_prompt_v23\` and rewrote \`debugging/test_av_connector.py\` to exercise the same streamed implementation. The test is PyCharm Run friendly (video default, 13 input tokens matching the real Gemma capture test); it exercises learned-register padding to 1,024 tokens, prints compact per-block progress to stderr, and reports peak CUDA allocated/reserved memory. Audio can be selected with the run configuration argument \`--modality audio\`.
 - The connector streaming code has been committed but not yet run on the user's local GGUF/GPU. Do not mark connector validation passed until the video and audio runs succeed. End-to-end conditioning remains blocked on those two runs.
+
+
+### 2026-12-13 — Connector per-block working-set trim and writable GGUF arrays
+- Initial video streamed-connector run passed all eight real GGUF blocks and produced finite output [1,1024,4096]. Peak CUDA allocated/reserved: 1,033,896,448 / 1,136,656,384 bytes; elapsed 21.303 s.
+- That run revealed two cleanup omissions: the streamed connector released blocks and emptied the CUDA cache but did not invoke Windows psapi.EmptyWorkingSet at each block boundary; learned-register loading also passed a read-only mmap-backed NumPy view to torch.from_numpy.
+- Added an after_block callback to connector streaming. Both the standalone connector diagnostic and production conditioning now run gc.collect(), synchronize CUDA, call torch.cuda.empty_cache(), and invoke Windows EmptyWorkingSet(GetCurrentProcess()) after every block. The diagnostic emits one block_trim JSON event per block and reports whether Windows trimming succeeded.
+- Changed connector tensor/register decode arrays to explicit writable NumPy copies before torch.from_numpy, eliminating undefined behavior from read-only mmap-backed arrays.
+- The first video pass predates these fixes. Rerun video connector diagnostic and verify eight working_set_trimmed:true events and no NumPy writability warning before proceeding to audio.
