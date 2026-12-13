@@ -33,7 +33,7 @@ def shape_type_groups(entries):
         for (shape, qtype), count in sorted(layout.items(), key=lambda x: (x[0][1], x[0][0]))
     ]
 
-def inspect(path: Path, detail: bool):
+def inspect(path: Path, detail: bool, components: bool):
     if not path.is_file():
         return {"status": "error", "error": "file_not_found", "path": str(path)}
     reader = GGUFReader(str(path), "r")
@@ -166,6 +166,24 @@ def inspect(path: Path, detail: bool):
     }
     if detail:
         result["all_tensors"] = all_tensors
+    if components:
+        result["component_inventory"] = {
+            "connector_block_layouts": {
+                root: [
+                    {"name": x["name"], "shape": x["shape"], "type": x["type"],
+                     "stored_bytes": x["stored_bytes"]}
+                    for x in sorted(blocks[min(blocks)], key=lambda item: item["name"])
+                ]
+                for root, blocks in sorted(inner_blocks.items()) if blocks
+            },
+            "outside_inner_block_tensors": [
+                {"name": x["name"], "shape": x["shape"], "type": x["type"],
+                 "stored_bytes": x["stored_bytes"]}
+                for root, entries in sorted(outside_groups.items())
+                for x in sorted(entries, key=lambda item: item["name"])
+                if INNER_BLOCK_RE.search(x["name"]) is None
+            ],
+        }
     return result
 
 def main():
@@ -176,9 +194,11 @@ def main():
         default=r"C:\Users\User\PycharmProjects\pythonProject\models\diffusion_models\LTX-2.3-22B-distilled-1.1-Q4_K_M.gguf",
     )
     parser.add_argument("--detail", action="store_true", help="include every tensor; output can be very large")
+    parser.add_argument("--components", action="store_true",
+                        help="include connector block-0 tensor layouts and all non-inner-block tensors")
     args = parser.parse_args()
     try:
-        result = inspect(Path(args.gguf), args.detail)
+        result = inspect(Path(args.gguf), args.detail, args.components)
         print(json.dumps(result, separators=(",", ":"), ensure_ascii=False))
         if result.get("status") != "ok":
             raise SystemExit(1)
