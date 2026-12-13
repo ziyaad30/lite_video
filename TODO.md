@@ -146,3 +146,9 @@
 - [x] Add `torch.inference_mode()` to the operation runner so this inference-only diagnostic cannot retain autograd state.
 - [x] Make cleanup explicit, run garbage collection, synchronize before and after `torch.cuda.empty_cache()`, and measure memory only after synchronization.
 - [ ] Re-run `python debugging\\test_gguf_video_attn1.py`; confirm output remains finite and allocated bytes return within the 2 MiB baseline tolerance.
+
+
+### Second attention cleanup run — still unresolved; ownership diagnostic added
+- [ ] Second run reproduced the same 9,568,256 allocated CUDA bytes after cleanup; output remained finite. `torch.inference_mode()`, explicit local-reference deletion, GC, synchronization and `empty_cache()` did not resolve it.
+- [x] Add a bounded post-cleanup inventory of live CUDA tensors using Python GC, reporting only the 12 largest shape/dtype groups and total bytes per group.
+- [ ] Re-run `python debugging\\test_gguf_video_attn1.py` and use `live_cuda_tensors` to identify the retained allocations before changing cleanup behavior again.
