@@ -143,16 +143,7 @@ def main() -> int:
             "a2v_gate": ("av_ca_a2v_gate_adaln_single", VIDEO_WIDTH, 1, AUDIO_SIGMA * tscale * av_factor),
             "v2a_gate": ("av_ca_v2a_gate_adaln_single", AUDIO_WIDTH, 1, VIDEO_SIGMA * tscale * av_factor),
         }
-        # Note: A2V gate is conditioned by audio sigma; V2A by video sigma.
-        specs["a2v_gate"] = (
-            "av_ca_a2v_gate_adaln_single", VIDEO_WIDTH, 1,
-            AUDIO_SIGMA * tscale * av_factor
-        )
-        specs["v2a_gate"] = (
-            "av_ca_v2a_gate_adaln_single", AUDIO_WIDTH, 1,
-            VIDEO_SIGMA * tscale * av_factor
-        )
-        outputs = {}
+        # A2V gate uses audio sigma; V2A gate uses video sigma.\n        outputs = {}
         for label, (prefix, width, coefficient, timestep) in specs.items():
             outputs[label] = run_adaln(tensors, prefix, width, coefficient, timestep)
             require_finite(label, outputs[label])
