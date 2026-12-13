@@ -801,3 +801,13 @@ The future reusable `video_pipeline` must preserve the strict five-stage non-ove
 - Audio VAE real-checkpoint staged decode passed: latent [1,8,76,16] → finite waveform [1,2,144480] at 48 kHz; 1,329 tensors loaded; autoencoder/vocoder offloaded; peak CUDA allocated/reserved 1,157,130,240 / 1,222,639,616 bytes; post-cleanup 9,830,400 / 52,428,800 bytes.
 - Video VAE real-checkpoint staged decode passed: latent [1,128,10,9,16] → finite video [1,73,288,512,3]; 170 tensors loaded; decoder offloaded; FP32 compute retained; peak CUDA allocated/reserved 3,199,395,328 / 3,755,999,232 bytes; cleanup 0 / 0; elapsed 16.206 seconds.
 - These are component-level decode passes only. They do not validate orchestration-level non-overlap across all five pipeline stages.
+
+
+### 2026-12-13 — Real T2V transformer input preparation PASS
+- User ran `debugging/test_transformer_input_preparation.py` on the GTX 1650 using real GGUF weights. PASS.
+- Production diagnostic geometry: video latent [1,128,10,9,16] → 1,440 tokens / hidden [1,1440,4096]; audio latent [1,8,76,16] → 76 tokens / hidden [1,76,2048]. Initial Gaussian FP16 noise was finite with standard deviations 0.99951 (video) and 0.99614 (audio).
+- Production position tensors passed: video self grid/RoPE [1,3,1440,2] / [1,32,1440,64]; audio bounds/RoPE [1,1,76,2] / [1,32,76,32]; video cross bounds/RoPE [1,1,1440,2] / [1,32,1440,32], 24 FPS.
+- All eight real timestep/AdaLN paths passed with finite outputs; tested sigma probes 0.35 (video) and 0.65 (audio), real 1000 timestep multipliers, full-denoise mask, modality-specific prompt paths, AV scale/shift and opposite-modality gates, and learned block-table combination. Sigma values are routing probes, not a production schedule.
+- Real GGUF input projections passed; output geometry and all positions/modulation finite. Peak CUDA allocated/reserved 343,000,576 / 419,430,400 bytes; cleanup 9,568,256 / 23,068,672 bytes; process RSS 1,060,843,520 bytes; available system RAM 5,799,034,880 bytes; elapsed 3.232 seconds.
+- This validates input preparation only; no transformer block forward or denoising step was executed. Gemma and both VAEs were not loaded by this transformer-stage diagnostic.
+- **Next gate:** integrate these real prepared video/audio tokens, production RoPE tensors, and timestep/AdaLN outputs into the existing conditioned paired-stream block diagnostic. Preserve the strict non-overlapping residency rule; use synthetic prompt contexts only if explicitly identified, and keep any still-unvalidated inputs clearly marked. Do not add a sampler or UI yet.
