@@ -198,21 +198,15 @@ class StandaloneEmbeddings1DConnector(nn.Module):
             )
         )
 
-    def forward(
+    def _prepare_input(
         self,
         hidden_states: torch.Tensor,
-        attention_mask: torch.Tensor | None = None,
-        execution_device: torch.device | None = None,
-    ) -> tuple[torch.Tensor, torch.Tensor | None]:
+        attention_mask: torch.Tensor | None,
+    ) -> tuple[torch.Tensor, torch.Tensor | None, torch.Tensor]:
         if hidden_states.ndim != 3 or hidden_states.shape[-1] != self.inner_dim:
             raise ValueError(
                 f"Expected connector input [B,T,{self.inner_dim}], got {tuple(hidden_states.shape)}"
             )
-        if execution_device is not None:
-            execution_device = torch.device(execution_device)
-            if execution_device.type == "cuda" and execution_device.index is None:
-                execution_device = torch.device("cuda", torch.cuda.current_device())
-
         batch, input_tokens, _ = hidden_states.shape
         if self.num_learnable_registers:
             register_copies = math.ceil(
@@ -231,13 +225,13 @@ class StandaloneEmbeddings1DConnector(nn.Module):
                 ),
                 dim=1,
             )
+            del registers, register_suffix
             if attention_mask is not None:
                 attention_mask = torch.zeros(
                     (1, 1, 1, hidden_states.shape[1]),
                     dtype=attention_mask.dtype,
                     device=attention_mask.device,
                 )
-
         matrix = _rotation_matrix(
             hidden_states.shape[1],
             self.inner_dim,
@@ -246,27 +240,60 @@ class StandaloneEmbeddings1DConnector(nn.Module):
             hidden_states.dtype,
             self.positional_embedding_max_pos[0],
         )
-        for block in self.transformer_1d_blocks:
-            if execution_device is not None:
-                if hidden_states.device != execution_device:
-                    raise RuntimeError(
-                        f"Connector input is on {hidden_states.device}; expected {execution_device}"
-                    )
-                block.to(device=execution_device, dtype=hidden_states.dtype)
-                if any(parameter.device != execution_device for parameter in block.parameters()):
-                    raise RuntimeError(
-                        "Connector block failed to move to its requested execution device"
-                    )
-            hidden_states = block(hidden_states, attention_mask, matrix)
-            if execution_device is not None:
-                if hidden_states.device != execution_device:
-                    raise RuntimeError(
-                        "Connector block executed without preserving the requested device"
-                    )
-                block.to(device="cpu")
-                if execution_device.type == "cuda":
-                    torch.cuda.empty_cache()
+        return hidden_states, attention_mask, matrix
 
+    def forward_streaming(
+        self,
+        hidden_states: torch.Tensor,
+        block_loader,
+        attention_mask: torch.Tensor | None = None,
+        execution_device: torch.device | None = None,
+        num_layers: int = 8,
+    ) -> tuple[torch.Tensor, torch.Tensor | None]:
+        """Execute blocks supplied one at a time by block_loader."""
+        if execution_device is None:
+            execution_device = hidden_states.device
+        execution_device = torch.device(execution_device)
+        if execution_device.type == "cuda" and execution_device.index is None:
+            execution_device = torch.device("cuda", torch.cuda.current_device())
+        if hidden_states.device != execution_device:
+            raise RuntimeError(
+                f"Connector input is on {hidden_states.device}; expected {execution_device}"
+            )
+        hidden_states, attention_mask, matrix = self._prepare_input(
+            hidden_states, attention_mask
+        )
+        for block_index in range(int(num_layers)):
+            block = block_loader(block_index)
+            block.to(device=execution_device, dtype=hidden_states.dtype)
+            if any(parameter.device != execution_device for parameter in block.parameters()):
+                raise RuntimeError("Connector block failed to move to its execution device")
+            hidden_states = block(hidden_states, attention_mask, matrix)
+            if hidden_states.device != execution_device:
+                raise RuntimeError("Connector block executed on an unexpected device")
+            del block
+            if execution_device.type == "cuda":
+                torch.cuda.empty_cache()
+        hidden_states = F.rms_norm(
+            hidden_states, (hidden_states.shape[-1],), eps=1e-6
+        )
+        return hidden_states, attention_mask
+
+    def forward(
+        self,
+        hidden_states: torch.Tensor,
+        attention_mask: torch.Tensor | None = None,
+        execution_device: torch.device | None = None,
+    ) -> tuple[torch.Tensor, torch.Tensor | None]:
+        if execution_device is not None and torch.device(execution_device).type == "cuda":
+            raise RuntimeError(
+                "CUDA connector execution must use forward_streaming()"
+            )
+        hidden_states, attention_mask, matrix = self._prepare_input(
+            hidden_states, attention_mask
+        )
+        for block in self.transformer_1d_blocks:
+            hidden_states = block(hidden_states, attention_mask, matrix)
         hidden_states = F.rms_norm(
             hidden_states, (hidden_states.shape[-1],), eps=1e-6
         )
