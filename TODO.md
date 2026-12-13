@@ -78,3 +78,10 @@
 - [x] Seven Windows working-set trims completed at the configured 7-block interval; runtime 178.074 seconds.
 - [x] Add compact JSON progress events to stderr for the next local diagnostic run; keep final aggregate JSON on stdout.
 - [ ] Map and test one block's actual forward-operation memory: video/audio activations, residuals, attention/FFN intermediates, and pre-cross-attention snapshots. No sampler or UI until this gate is understood and measured.
+
+
+### Next gate — exact main-block parameter map
+- [ ] Run `python debugging\\inspect_transformer_block_map.py` (defaults to block 1).
+- [ ] Verify all 86 parameter names, shapes, GGUF types, module groupings, and mmap-backed views against the known block layout.
+- [ ] Use the confirmed map and the independently reviewed forward-operation order to design a one-block audio/video operation test. Keep activation geometry configurable; do not invent target token counts or silently choose a production sequence length.
+- [ ] Measure activation/residual/snapshot/workspace memory and verify block-weight release after execution. No sampler or UI until this is proven.
