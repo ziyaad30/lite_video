@@ -17,7 +17,7 @@
 ### Work required before implementation
 - [x] Inventory the 48 main transformer blocks, including the distinct quantization layouts of blocks 0 and 47.
 - [ ] Map every tensor to its owning block and identify tensors shared across blocks.
-- [x] Inventory the audio and video embedding connectors and their eight inner blocks each.
+- [x] Inventory the audio and video embedding connectors and their eight inner blocks each, including exact representative tensor names, shapes, and types.
 - [ ] Map connector tensor names to their operations and determine the execution order of their inner blocks.
 - [ ] Classify the remaining timestep/adaptive-normalization, patchify, output-projection, scale/shift, and audio/video conditioning tensors by execution role.
 - [ ] Decide residency and streaming policy for each non-main-block component from its actual execution role and memory cost. Do not assume the connectors fit on GPU.
