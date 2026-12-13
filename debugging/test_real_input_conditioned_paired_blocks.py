@@ -11,6 +11,7 @@ from __future__ import annotations
 import gc
 import io
 import json
+import os
 import multiprocessing as mp
 import sys
 import time
@@ -186,13 +187,14 @@ def main():
     parser.add_argument("--safety-free-mib", type=int, default=512)
     parser.add_argument("--seed", type=int, default=1234)
     args = parser.parse_args()
-    if not 2 <= TEST_STEPS <= 8:
+    steps = int(os.environ.get("LITE_VIDEO_TEST_STEPS", TEST_STEPS))
+    if not 2 <= steps <= 8:
         raise ValueError("TEST_STEPS_must_be_between_2_and_8")
     started = time.perf_counter()
     reader = None
     try:
         blocks = parse_blocks(args.blocks)
-        sigmas = make_sigma_schedule(TEST_STEPS)
+        sigmas = make_sigma_schedule(steps)
         torch.manual_seed(args.seed)
         gc.collect()
 
@@ -367,7 +369,7 @@ def main():
                     raise RuntimeError("working_set_trim_failed")
                 if position % 6 == 0 or position == len(blocks):
                     print(json.dumps({
-                        "event": "block_progress", "step": step_index, "steps": TEST_STEPS,
+                        "event": "block_progress", "step": step_index, "steps": steps,
                         "completed_pairs": completed_pairs, "total_pairs": total_pairs,
                         "completed_blocks": position, "total_blocks": len(blocks),
                         "last_block": block, "allocated_bytes": after["allocated_bytes"],
@@ -450,8 +452,8 @@ def main():
                 "all_eight_real_adaln_paths", "real_gemma_projection_connector_context",
                 "real_video_audio_output_heads", "real_output_timestep_embeddings",
             ],
-            "sampler": {"steps": TEST_STEPS, "sigma_schedule": list(sigmas),
-                "canonical_eight_step_schedule": TEST_STEPS == 8,
+            "sampler": {"steps": steps, "sigma_schedule": list(sigmas),
+                "canonical_eight_step_schedule": steps == 8,
                 "schedule_method": "piecewise_linear_resample_of_canonical_distilled_schedule",
                 "cfg": False, "norm_eps": norm_eps,
                 "all_steps_finite": output_finite, "all_steps_updated_both_modalities": latents_updated,
