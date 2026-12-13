@@ -41,7 +41,7 @@ def build_geometry(frames: int, fps: float, width: int, height: int,
         raise ValueError("width and height must be divisible by 32")
 
     video_channels = int(video_config["latent_channels"])
-    video_t = max(0, math.floor((frames + 7) / 8))
+    video_t = max(0, math.ceil((frames + 7) / 8))
     video_h, video_w = height // 32, width // 32
 
     audio_cfg = audio_config["audio_vae"]["model"]["params"]
