@@ -44,9 +44,14 @@ def _worker(job_id: str, payload: dict) -> None:
             _jobs[job_id]["process"] = process
         stderr_lines = []
         assert process.stderr is not None
+        print(f"[lite-video] Engine started (job {job_id}).", file=sys.stderr, flush=True)
         for line in process.stderr:
+            raw_line = line.rstrip("\\r\\n")
+            if raw_line:
+                stderr_lines.append(raw_line)
+                print(f"[engine] {raw_line}", file=sys.stderr, flush=True)
             try:
-                event = json.loads(line)
+                event = json.loads(raw_line)
             except (ValueError, TypeError):
                 continue
             with _lock:
@@ -70,8 +75,14 @@ def _worker(job_id: str, payload: dict) -> None:
         stdout = process.stdout.read() if process.stdout else ""
         code = process.wait()
         result = json.loads(stdout.strip().splitlines()[-1]) if stdout.strip() else {}
+        if stdout.strip():
+            print(f"[engine:stdout] {stdout.strip().splitlines()[-1]}", file=sys.stderr, flush=True)
         if code != 0 or result.get("status") != "ok" or not output.is_file():
-            raise RuntimeError(result.get("error") or result.get("error_type") or "Generation failed.")
+            detail = result.get("error") or result.get("error_type") or "Generation failed."
+            if stderr_lines:
+                detail = f"{detail} | {stderr_lines[-1]}"
+            raise RuntimeError(detail)
+        print(f"[lite-video] Generation complete (job {job_id}).", file=sys.stderr, flush=True)
         with _lock:
             _jobs[job_id].update(
                 status="complete", stage="Complete", progress=1.0,
@@ -79,6 +90,7 @@ def _worker(job_id: str, payload: dict) -> None:
                 height=payload["height"], duration=payload.get("frames", 73) / payload.get("fps", 24),
             )
     except Exception as exc:
+        app.logger.exception("Generation failed for job %s", job_id)
         with _lock:
             job = _jobs.get(job_id)
             if job and job["status"] != "cancelled":
