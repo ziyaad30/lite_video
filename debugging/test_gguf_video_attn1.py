@@ -113,13 +113,24 @@ def run(args) -> dict:
         history_enabled=True
     except Exception as exc:
         history_error=type(exc).__name__+":"+str(exc)[:120]
-    baseline=snapshot()
-    torch.cuda.reset_peak_memory_stats()
+    cold_baseline=snapshot()
     progress("opening_gguf",block=args.block,tokens=args.tokens)
     reader=GGUFReader(str(path),"r")
     tensors=index_block(reader,args.block)
     progress("gguf_opened",module=MODULE,parameter_count=len(tensors))
     x=torch.randn((1,args.tokens,WIDTH),device=device,dtype=dtype)
+    # The first CUDA GEMM may initialize persistent backend workspace allocations.
+    # Warm the exact GGUF projection before taking the release baseline so those
+    # process-lifetime allocations are not misreported as leaked block weights.
+    warmup=linear_from_gguf(x,tensors,"to_q",device)
+    del warmup
+    gc.collect()
+    torch.cuda.synchronize()
+    torch.cuda.empty_cache()
+    torch.cuda.synchronize()
+    baseline=snapshot()
+    torch.cuda.reset_peak_memory_stats()
+    progress("cuda_gemm_warmup_complete",baseline_allocated_bytes=baseline["allocated_bytes"],baseline_reserved_bytes=baseline["reserved_bytes"])
     stages=[]
     peaks={"allocated_bytes":0,"reserved_bytes":0}
     def mark(stage):
@@ -197,7 +208,7 @@ def run(args) -> dict:
             "block":args.block,"module":MODULE,"tokens":args.tokens,
             "dtype":str(dtype),"output_shape":output_shape,
             "cuda_device":torch.cuda.get_device_name(device),
-            "baseline":baseline,"peak_sampled":peaks,"peak_allocated_bytes":peak_allocated,
+            "cold_baseline":cold_baseline,"baseline":baseline,"peak_sampled":peaks,"peak_allocated_bytes":peak_allocated,
             "peak_reserved_bytes":peak_reserved,"stages":stages,
             "after_cleanup":after,"allocator_diagnostic":allocator_diagnostic,"allocations_released":released,
             "output_finite":True,"checksum":round(checksum,6),
