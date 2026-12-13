@@ -8,6 +8,7 @@ import gc
 import json
 import os
 import re
+import sys
 import time
 from pathlib import Path
 
@@ -109,7 +110,9 @@ def main() -> None:
         if args.trim_block <= 0:
             raise RuntimeError("trim_block_must_be_positive")
 
+        print(json.dumps({"event":"progress","stage":"opening_gguf"},separators=(",",":")), file=sys.stderr, flush=True)
         reader = GGUFReader(str(path), "r")
+        print(json.dumps({"event":"progress","stage":"gguf_opened","tensor_count":len(reader.tensors),"block_count":len(block_ids)},separators=(",",":")), file=sys.stderr, flush=True)
         torch.cuda.synchronize()
         baseline_alloc = int(torch.cuda.memory_allocated())
         baseline_reserved = int(torch.cuda.memory_reserved())
@@ -150,10 +153,22 @@ def main() -> None:
             if not record["allocation_released"]:
                 raise RuntimeError(f"block_release_failed:{block_id}")
 
+            trimmed = False
             if position % args.trim_block == 0 or position == len(block_ids):
                 gc.collect()
-                if trim_process_working_set():
+                trimmed = trim_process_working_set()
+                if trimmed:
                     trim_events += 1
+
+            print(json.dumps({
+                "event":"progress",
+                "completed":position,
+                "total":len(block_ids),
+                "block":block_id,
+                "released":record["allocation_released"],
+                "working_set_trimmed":trimmed,
+                "elapsed_seconds":round(time.perf_counter()-started,3)
+            },separators=(",",":")), file=sys.stderr, flush=True)
 
         print(json.dumps({
             "status":"ok",
