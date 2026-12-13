@@ -380,3 +380,9 @@ Test fix pushed: debugging/test_gguf_sequential_block_cuda_cycle.py now calls Wi
 - Scope is deliberately limited: RoPE, text attention, AV cross-attention, FFN, and block modulation are not yet executed. Therefore this is a real GGUF-backed attention-core operation test, not a complete attention-module parity test or transformer-block forward.
 - Local command: `python debugging\\test_gguf_video_attn1.py`.
 - Static design review only so far; the script has not been run against the user's local GGUF/CUDA environment. User-side test is required before claiming operation success. The synthetic activation-lifetime diagnostic remains a separate memory-only result.
+
+
+### 2026-12-13 — Attention diagnostic cleanup failure and fix
+- User's first local run executed the actual Q/K/V projections, Q/K RMSNorm, SDPA and learned gate successfully; output was finite (checksum -5134.268066). It failed only the final cleanup assertion: 9,568,256 CUDA allocated bytes remained against a zero-byte baseline.
+- Corrected the inference-only runner by applying `torch.inference_mode()`, explicitly releasing live output/input/module references, collecting Python garbage, and synchronizing around CUDA cache cleanup before taking the final memory snapshot.
+- This is a corrective hypothesis for inference-time tensor lifetime/autograd retention, not yet a verified pass. The user's next rerun must establish whether the remaining allocation is eliminated. Do not mark cleanup passed until then.
