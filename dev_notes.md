@@ -687,3 +687,13 @@ Test fix pushed: debugging/test_gguf_sequential_block_cuda_cycle.py now calls Wi
 - Audio connector: all 8 real GGUF blocks passed using one-block-at-a-time loading; output `[1,1024,2048]`, finite; peak CUDA allocated/reserved 320,406,016 / 396,361,728 bytes; elapsed 7.248 s.
 - Both modalities keep the full connector off-device and release each streamed block after execution. The video diagnostic reported working-set trim events after block indices 6 and 7.
 - Next gate: run `debugging/test_conditioning_v23.py` to validate the complete real Gemma capture → aggregate projection → video/audio connector path and verify finite CUDA AV context `[1,1024,6144]` plus boolean attention mask `[1,1024]`. Do not begin sampler or generation/UI work before this passes.
+
+
+### 2026-12-13 — End-to-end real text conditioning PASS
+- User-run `debugging/test_conditioning_v23.py` completed successfully on the GTX 1650.
+- All three sources were real: Gemma-3-12B captured layer features, the aggregate embeddings projection safetensors, and the 8-block video/audio connector weights from the transformer GGUF.
+- Video connector: CUDA, one block staged at a time, FP32 output `[1,1024,4096]`.
+- Audio connector: CUDA, one block staged at a time, FP32 output `[1,1024,2048]`.
+- Final AV context: finite FP32 CUDA `[1,1024,6144]`; attention mask `[1,1024]`; elapsed 46.706 s.
+- This closes the real text-conditioning validation gate. Do not repeat its component tests unless the implementation changes.
+- Next engineering gate: feed this real AV context and mask into the sequential paired-stream transformer path in place of synthetic text contexts. First validate representative blocks with real conditioning, then assess a full 48-block conditioned traversal. Keep the current latent geometry configurable and test-only until the full input/position/timestep contract is wired. No sampler or UI yet.
