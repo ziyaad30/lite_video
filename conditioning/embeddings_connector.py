@@ -285,7 +285,12 @@ class StandaloneEmbeddings1DConnector(nn.Module):
         attention_mask: torch.Tensor | None = None,
         execution_device: torch.device | None = None,
     ) -> tuple[torch.Tensor, torch.Tensor | None]:
-        if execution_device is not None and torch.device(execution_device).type == "cuda":
+        requested_device = (
+            torch.device(execution_device)
+            if execution_device is not None
+            else hidden_states.device
+        )
+        if requested_device.type == "cuda":
             raise RuntimeError(
                 "CUDA connector execution must use forward_streaming()"
             )
