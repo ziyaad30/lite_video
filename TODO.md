@@ -363,5 +363,6 @@
 - [x] Verify AV cross-attention wiring against the pinned LTX architecture: independent 1D temporal RoPE on query/key sides, full cross-sequence attention, no pairwise temporal mask, and shared pre-cross snapshots in both directions. The per-query cross-attention perturbation gate is not a temporal mask.
 - [x] Extend the geometry diagnostic to report production query/KV lengths and logical QK pair counts for both AV directions.
 - [x] Derive the T2V initial latent shapes, patchification order, transformer activation dtype policy, and source timestep/AdaLN equations. Keep the Video VAE FP32 compute policy unchanged.
-- [ ] Run `debugging/test_gguf_transformer_input_projection.py` from PyCharm. It checks the local GGUF config and real input/AdaLN tensor metadata, then executes both real patchify projections using FP16 synthetic latents at 73 frames / 24 FPS / 512x288.
-- [ ] After projection validation, implement a focused real-weight test of video/audio AdaLN timestep MLPs and AV scale/shift/gate preparation. Keep sampler/generation work deferred.
+- [x] Run `debugging/test_gguf_transformer_input_projection.py`: both real projections passed with finite FP16 outputs at 73 frames / 24 FPS / 512x288 (53 MB peak CUDA allocation).
+- [ ] Run `debugging/inspect_gguf_adaln_map.py` from PyCharm to inventory exact local timestep/AdaLN tensor names and shapes. Checkpoint config confirms `cross_attention_adaln=true` and both timestep multipliers are 1000.
+- [ ] Implement a focused real-weight test of video/audio AdaLN timestep MLPs and AV scale/shift/gate preparation from the exact tensor map. Keep sampler/generation work deferred.
