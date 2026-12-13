@@ -697,3 +697,14 @@ Test fix pushed: debugging/test_gguf_sequential_block_cuda_cycle.py now calls Wi
 - Final AV context: finite FP32 CUDA `[1,1024,6144]`; attention mask `[1,1024]`; elapsed 46.706 s.
 - This closes the real text-conditioning validation gate. Do not repeat its component tests unless the implementation changes.
 - Next engineering gate: feed this real AV context and mask into the sequential paired-stream transformer path in place of synthetic text contexts. First validate representative blocks with real conditioning, then assess a full 48-block conditioned traversal. Keep the current latent geometry configurable and test-only until the full input/position/timestep contract is wired. No sampler or UI yet.
+
+
+### 2026-12-13 — Real conditioning wired into paired-stream diagnostic (local validation pending)
+- Updated `debugging/test_gguf_sequential_paired_stream.py` with opt-in `--real-conditioning`. Its existing default behavior remains the synthetic-input, full 48-block test.
+- Real-conditioning mode calls the validated `encode_prompt_v23` path using the diagnostic's already-open GGUF reader, avoiding a second transformer GGUF mapping. PyCharm defaults to representative transformer blocks 0, 1, 24, and 47; the prompt matches the prior conditioning diagnostic.
+- The returned real AV context is validated as finite CUDA data with shape `[1,1024,6144]`. Its feature dimension is split into video `[1,1024,4096]` and audio `[1,1024,2048]`, then cast to the existing FP16 transformer activation dtype. This preserves the 1,024-token sequence independently for both modalities.
+- The returned boolean mask is shape-checked and required to be all-valid. The current conditioning connector pads with learned registers and returns a full valid 1,024-token context; therefore the existing text cross-attention path, which has no mask argument, receives no masked/padded positions. No unsupported mask behavior was added.
+- Initial video/audio token activations and timestep/AdaLN modulation inputs remain synthetic in this integration gate. The test explicitly reports those remaining synthetic inputs; only text conditioning is real.
+- Existing block execution order, matrix staging/release, VRAM safety guard, and established seven-block/final-boundary working-set trim cadence are unchanged.
+- **Pending local gate:** run the PyCharm diagnostic with default settings. In real-conditioning mode this executes blocks 0, 1, 24, and 47. If it passes, the next run is the same diagnostic with `--blocks 0,1,...,47` for the full conditioned traversal. Do not repeat the separate Gemma/connector/conditioning component tests.
+- No sampler, generation pipeline, VAE, or UI changes are included.
