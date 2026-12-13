@@ -4,7 +4,7 @@
 Loads only attn1 parameters from one GGUF block. Quantized matrices are
 dequantized on CPU, converted to FP16, staged one at a time on CUDA for their
 linear operation, then released. This validates real checkpoint projections
-and SDPA, but intentionally omits RoPE and the surrounding transformer block.
+and SDPA with split RoPE using synthetic patch coordinates; the surrounding transformer block is incomplete.
 JSON progress is written to stderr; one aggregate result goes to stdout.
 """
 from __future__ import annotations
@@ -212,9 +212,10 @@ def run(args) -> dict:
     peak_reserved=int(torch.cuda.max_memory_reserved())
     released=after["allocated_bytes"]<=baseline["allocated_bytes"]+2*1024*1024
     return {"status":"ok" if released else "error",
-            "test":"gguf_video_attn1_projection_sdpa",
+            "test":"gguf_video_attn1_rope_projection_sdpa",
             "real_gguf_weights":True,"real_transformer_block_forward":False,
-            "omitted":["RoPE","text_attention","AV_cross_attention","FFN","block_modulation"],
+            "rope_applied":True,"rope_position_source":"synthetic_grid",
+            "omitted":["text_attention","AV_cross_attention","FFN","block_modulation"],
             "block":args.block,"module":MODULE,"tokens":args.tokens,
             "dtype":str(dtype),"output_shape":output_shape,
             "cuda_device":torch.cuda.get_device_name(device),
@@ -246,7 +247,7 @@ def main():
                 torch.cuda.empty_cache()
             except Exception:
                 pass
-        print(json.dumps({"status":"error","test":"gguf_video_attn1_projection_sdpa",
+        print(json.dumps({"status":"error","test":"gguf_video_attn1_rope_projection_sdpa",
                           "error_type":type(exc).__name__,"error":str(exc)[:220]},separators=(",",":")))
         raise SystemExit(1)
 
