@@ -49,8 +49,12 @@ def video_split_rope_frequencies(position_grid: torch.Tensor, *,
     exponent = torch.linspace(0.0, 1.0, axis_frequency_count,
                               device=position_grid.device, dtype=torch.float32)
     base = torch.pow(torch.tensor(theta, device=position_grid.device), exponent) * (math.pi / 2.0)
-    phase = ((normalized * 2.0 - 1.0).unsqueeze(-1) * base.view(1, 1, 1, -1))
-    phase = phase.permute(0, 2, 1, 3).reshape(batch, tokens, -1)
+    # LTX orders the flattened phase grid as [token, frequency, axis],
+    # not [token, axis, frequency]. This ordering determines which rotary
+    # frequency is assigned to each feature pair.
+    phase = ((normalized.permute(0, 2, 1) * 2.0 - 1.0).unsqueeze(-1)
+             * base.view(1, 1, 1, -1))
+    phase = phase.transpose(-1, -2).reshape(batch, tokens, -1)
     cos = phase.cos()
     sin = phase.sin()
     expected = inner_dim // 2
