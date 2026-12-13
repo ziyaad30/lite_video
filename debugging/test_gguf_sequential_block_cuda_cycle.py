@@ -57,9 +57,7 @@ def stage_block(reader, block_id: int, safety_bytes: int) -> dict:
         counts[kind] = counts.get(kind, 0) + 1
         del gpu_tensor, cpu_tensor, array
     torch.cuda.synchronize()
-    checksum = sum(float(value.reshape(-1)[0].item()) for value in staged)
-    # Avoid retaining the final loop value outside the staged list.
-    del value
+    checksum = sum(float(item.reshape(-1)[0].item()) for item in staged)
     return {
         "block":block_id,
         "tensor_count":len(selected),
