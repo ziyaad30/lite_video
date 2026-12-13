@@ -169,3 +169,27 @@
   - Small patchify/output projections and scale-shift tables, plus connector learnable registers.
 - All sizes above are GGUF stored sizes, not runtime GPU allocation measurements. F32 tensors are not quantized in this checkpoint; residency must still be chosen from execution lifetime and available VRAM, not from prefix names alone.
 - Inventory stage is now complete enough to stop adding broad tensor dumps. Next stage is architecture mapping against the official LTX-2.3 implementation: identify model/connector forward order, tensor-to-module mapping, shared-module call sites, and tensor lifetimes. Do not copy old project code or begin loader implementation until this map is established.
+
+
+### 2026-12-13 — Official forward-execution mapping (source review)
+- Reviewed the official Lightricks/LTX-2 implementation at commit `c3a7efb18256cba2d76cc32f5b47811d7c9ad642`. The official LTX-2.3 model card identifies this repository as the PyTorch codebase for LTX-2.3. This is reference research only; no code from prior user projects is reused.
+- Official model forward prepares video and audio `TransformerArgs` separately, then calls one shared `_process_transformer_blocks` loop over the 48 `transformer_blocks`. At each index it prepares each active modality's block inputs, invokes the same dual-stream block with both modality states, and carries the returned video/audio args to the next index. Thus the main stack is sequential across 48 paired video+audio block calls, not 48 video blocks followed by 48 audio blocks.
+- Within each `BasicAVTransformerBlock`, the official forward order is:
+  1. Video self-attention with video AdaLN modulation and residual update.
+  2. Video text cross-attention and residual update.
+  3. Audio self-attention with audio AdaLN modulation and residual update.
+  4. Audio text cross-attention and residual update.
+  5. Snapshot both stream states, then bidirectional audio-to-video and video-to-audio cross-attention using the pre-cross-attention snapshots. This avoids one direction observing the already-updated result of the other.
+  6. Video FFN with AdaLN modulation and residual update.
+  7. Audio FFN with AdaLN modulation and residual update.
+- The two streams therefore exchange information inside every paired block. Both stream activations, plus the pre-cross-attention snapshots while that phase runs, must remain valid during a block transition. The output of one block becomes the input state for the next; the block weights themselves are the candidate for release after its forward completes.
+- Official connector implementation (`Embeddings1DConnector`) first replaces padded prompt positions with repeated learnable registers, builds 1D RoPE frequencies for the sequence, then loops through its connector blocks in order. Each inner connector block performs RMSNorm → self-attention → residual, then RMSNorm → feed-forward → residual; the connector applies a final RMSNorm. The audio and video connector stacks are independent preprocessing stages, not part of the 48 paired diffusion transformer blocks.
+- Connector checkpoint tensor names map to attention projections (Q/K/V/output), Q/K norms, optional gated-attention projection, and FFN input/output projections, matching the source module's structure. The checkpoint contains 8 inner blocks per modality; the source class accepts configurable depth, so the exact checkpoint metadata/configuration should be checked when mapping its instantiated depth.
+- Main model output processing occurs after all 48 blocks: modality-specific timestep embedding is combined with its scale/shift table, then output RMS/LayerNorm, scale-shift modulation, and output projection are applied separately to video and audio.
+- This source review establishes execution ordering and activation dependencies, but does not yet fully map the outside-stack tensor groups (`adaln_single`, prompt/cross-modal AdaLN modules) to their exact preprocessing call sites or quantify runtime workspace. Do not assume every non-block tensor is globally resident on GPU.
+- Source references reviewed:
+  - `packages/ltx-core/src/ltx_core/model/transformer/model.py`: `_process_transformer_blocks`, `forward`, `_process_output`.
+  - `packages/ltx-core/src/ltx_core/model/transformer/transformer.py`: `BasicAVTransformerBlock.__init__` and `forward`.
+  - `packages/ltx-core/src/ltx_core/text_encoders/gemma/embeddings_connector.py`: `_BasicTransformerBlock1D` and `Embeddings1DConnector.forward`.
+  - Official source commit: `c3a7efb18256cba2d76cc32f5b47811d7c9ad642`.
+- Next focused step: inspect the official `LTXModel` initialization/preprocessor/AdaLN modules and Gemma encoder call sites to map every outside-stack tensor to its owner, invocation point, and lifetime. Then design a minimal single-block streaming proof without implementing a sampler.
