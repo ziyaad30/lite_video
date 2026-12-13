@@ -1,7 +1,6 @@
 #!/usr/bin/env python
 """Read-only GGUF architecture inventory. Emits one compact JSON object."""
 from __future__ import annotations
-
 import argparse
 import json
 import re
@@ -17,10 +16,8 @@ except Exception as exc:
 MAIN_BLOCK_RE = re.compile(r"(?:^|\.)transformer_blocks\.(\d+)(?:\.|$)")
 INNER_BLOCK_RE = re.compile(r"(?:^|\.)transformer_1d_blocks\.(\d+)(?:\.|$)")
 
-
 def type_name(value):
     return str(getattr(value, "name", value))
-
 
 def tensor_bytes(tensor):
     value = getattr(tensor, "n_bytes", None)
@@ -29,15 +26,21 @@ def tensor_bytes(tensor):
     except (TypeError, ValueError):
         return None
 
+def shape_type_groups(entries):
+    layout = Counter((tuple(x["shape"]), x["type"]) for x in entries)
+    return [
+        {"shape": list(shape), "type": qtype, "count": count}
+        for (shape, qtype), count in sorted(layout.items(), key=lambda x: (x[0][1], x[0][0]))
+    ]
 
 def inspect(path: Path, detail: bool):
     if not path.is_file():
         return {"status": "error", "error": "file_not_found", "path": str(path)}
-
     reader = GGUFReader(str(path), "r")
     global_types = Counter()
     main_blocks = defaultdict(list)
     outside_groups = defaultdict(list)
+    inner_blocks = defaultdict(lambda: defaultdict(list))
     all_tensors = []
 
     for tensor in reader.tensors:
@@ -53,6 +56,9 @@ def inspect(path: Path, detail: bool):
         else:
             root = name.split(".", 1)[0]
             outside_groups[root].append(item)
+            inner_match = INNER_BLOCK_RE.search(name)
+            if inner_match:
+                inner_blocks[root][int(inner_match.group(1))].append(item)
         if detail:
             all_tensors.append(item)
 
@@ -62,8 +68,8 @@ def inspect(path: Path, detail: bool):
     layouts_match = True
     for block_id in block_ids:
         entries = main_blocks[block_id]
-        layout = Counter((tuple(x["shape"]), x["type"]) for x in entries)
-        normalized = tuple(sorted((shape, qtype, count) for (shape, qtype), count in layout.items()))
+        groups = shape_type_groups(entries)
+        normalized = tuple((tuple(x["shape"]), x["type"], x["count"]) for x in groups)
         if reference_layout is None:
             reference_layout = normalized
         elif normalized != reference_layout:
@@ -77,13 +83,40 @@ def inspect(path: Path, detail: bool):
             "stored_bytes": sum(stored) if len(stored) == len(entries) else None,
         })
 
-    first_block_layout = []
-    if block_ids:
-        layout = Counter((tuple(x["shape"]), x["type"]) for x in main_blocks[block_ids[0]])
-        first_block_layout = [
-            {"shape": list(shape), "type": qtype, "count": count}
-            for (shape, qtype), count in sorted(layout.items(), key=lambda x: (x[0][1], x[0][0]))
-        ]
+    selected_main_layouts = {
+        str(block_id): shape_type_groups(main_blocks[block_id])
+        for block_id in sorted(set(block_ids) & {0, 1, 47})
+    }
+
+    inner_summaries = {}
+    for root, blocks in sorted(inner_blocks.items()):
+        ids = sorted(blocks)
+        reference = None
+        same_layout = True
+        per_block = []
+        for block_id in ids:
+            entries = blocks[block_id]
+            groups = shape_type_groups(entries)
+            signature = tuple((tuple(x["shape"]), x["type"], x["count"]) for x in groups)
+            if reference is None:
+                reference = signature
+            elif signature != reference:
+                same_layout = False
+            type_counts = Counter(x["type"] for x in entries)
+            stored = [x["stored_bytes"] for x in entries if x["stored_bytes"] is not None]
+            per_block.append({
+                "index": block_id,
+                "tensor_count": len(entries),
+                "type_counts": dict(sorted(type_counts.items())),
+                "stored_bytes": sum(stored) if len(stored) == len(entries) else None,
+            })
+        inner_summaries[root] = {
+            "block_count": len(ids),
+            "block_ids": ids,
+            "all_blocks_same_shape_type_layout": same_layout,
+            "blocks": per_block,
+            "block_0_shape_type_groups": shape_type_groups(blocks[ids[0]]) if ids else [],
+        }
 
     outside_summary = []
     for root, entries in sorted(outside_groups.items()):
@@ -123,17 +156,17 @@ def inspect(path: Path, detail: bool):
             "block_tensor_counts": sorted(set(len(v) for v in main_blocks.values())),
             "all_blocks_same_shape_type_layout": layouts_match,
             "blocks": block_summaries,
-            "block_0_shape_type_groups": first_block_layout,
+            "selected_block_shape_type_groups": selected_main_layouts,
         },
         "outside_main_transformer": {
             "tensor_count": sum(len(v) for v in outside_groups.values()),
             "prefix_groups": outside_summary,
+            "inner_transformer_blocks": inner_summaries,
         },
     }
     if detail:
         result["all_tensors"] = all_tensors
     return result
-
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -155,7 +188,6 @@ def main():
         print(json.dumps({"status": "error", "error": type(exc).__name__, "detail": str(exc)[:300]},
                          separators=(",", ":"), ensure_ascii=False))
         raise SystemExit(2)
-
 
 if __name__ == "__main__":
     main()
