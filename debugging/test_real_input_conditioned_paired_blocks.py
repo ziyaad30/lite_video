@@ -234,7 +234,7 @@ def main():
                         tensors["patchify_proj.bias"], device)
         audio = project(audio_tokens_in, tensors["audio_patchify_proj.weight"],
                         tensors["audio_patchify_proj.bias"], device)
-        del video_tokens_in, audio_tokens_in
+        del video_tokens_in, audio_tokens_in, video_latent, audio_latent
         if not finite(video, audio):
             raise RuntimeError("input_projection_non_finite")
 
