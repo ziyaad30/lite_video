@@ -37,6 +37,8 @@ def build_geometry(frames: int, fps: float, width: int, height: int,
                    video_config: dict, audio_config: dict) -> dict:
     if frames <= 0 or fps <= 0 or width <= 0 or height <= 0:
         raise ValueError("frames, fps, width and height must be positive")
+    if frames < 9 or frames > 481 or (frames - 9) % 8:
+        raise ValueError("frames_must_be_9_plus_8k_between_9_and_481")
     if width % 32 or height % 32:
         raise ValueError("width and height must be divisible by 32")
 
