@@ -1,5 +1,11 @@
 # Development Notes — Lite Video
 
+## ABSOLUTE CODE PROVENANCE RULE — NO OLD REPOSITORY CODE
+
+**Do not access, fetch, inspect, copy, port, adapt, import, or reuse code from the user's previous/old repositories.** This prohibition applies even if a repository is public or was previously connected. The old repository is not a code source or implementation reference. Its being made private is not a request to regain access; do not attempt access.
+
+The new `lite_video` repository must be implemented independently. Allowed sources are: (1) code authored specifically for this new repository, (2) the user's explicitly supplied current-project files/results, and (3) public upstream specifications/documentation used only to understand formats, math, and architecture. External reference code must not be copied or ported. If an idea comes from a public implementation, independently derive and implement it; document the source as a reference, not as reused code. Never claim an old-repository implementation was independently authored.
+
 ## NON-NEGOTIABLE WORKFLOW RULE — AUTONOMOUS EXECUTION
 
 **Never wait for the user to say “okay”, “next”, or “continue” between routine steps.** The user has explicitly authorized autonomous progression within the agreed project scope.
@@ -230,3 +236,14 @@ Do not end a response by merely proposing the next step, asking whether to proce
 - Local command: `python debugging\\test_gguf_block_mmap.py`.
 - Expected structural result for block 1: `status=ok`, `tensor_count=86`, `payload_bytes=249664256`, `payload_bytes_touched=249664256`, `mmap_backed_tensors=86`, `copied_payload_bytes=0`, `dequantized=false`, `gpu_used=false`. Runtime and checksum are machine/file dependent.
 - Next independent work after the user-side result: verify the GGUF quantized tensor conversion APIs and construct a one-tensor CPU dequantization probe, then progress to one-block GPU materialization. Do not claim that mmap access proves block dequantization, GPU execution, or release.
+
+
+### 2026-12-13 — User-confirmed absolute code provenance boundary
+- Explicit rule: no code from any previous/old user repository may be accessed, fetched, inspected, copied, ported, adapted, imported, or reused. The old repository being private does not change or relax this rule; do not attempt access.
+- `lite_video` implementation must be authored independently. Public upstream documentation/specifications may be consulted only as reference for format/architecture/math; do not copy or port implementation code. Record source references distinctly from new-project code.
+
+### 2026-12-13 — Single-block mmap test result
+- User ran `debugging/test_gguf_block_mmap.py` successfully: `status=ok`, block 1, 86 tensors, 249,664,256 bytes touched, 86 mmap-backed tensor views, bounds valid, 0 copied payload bytes, no dequantization, no GPU use, checksum 30943446941, elapsed 0.566 seconds.
+- Conclusion: GGUFReader exposes the selected block's payload as mmap-backed views and the test can touch the full stored payload without copying it. This validates the storage-access prerequisite only; it does not establish quantized conversion correctness, GPU transfer, or execution.
+- Added next isolated test `debugging/test_gguf_single_tensor_dequant.py`: it selects one 2D Q4_K/Q5_K/Q6_K matrix from block 1 and uses the installed `gguf.quants.dequantize` API to create one CPU FP32 tensor. It verifies element count and finite values; it does not import PyTorch or use CUDA. The dequantization API is an external format-library interface, not reused code from any user repository.
+- Next local command: `python debugging\\test_gguf_single_tensor_dequant.py`.
