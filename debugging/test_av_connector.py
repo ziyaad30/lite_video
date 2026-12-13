@@ -73,12 +73,13 @@ def main() -> int:
 
         def after_block(block_index):
             trimmed = conditioning_v23._trim_connector_block(block_index)
-            print(json.dumps({
-                "event": "block_trim",
-                "modality": args.modality,
-                "block": block_index,
-                "working_set_trimmed": trimmed,
-            }, separators=(",", ":")), file=sys.stderr, flush=True)
+            if trimmed:
+                print(json.dumps({
+                    "event": "working_set_trim",
+                    "modality": args.modality,
+                    "block": block_index,
+                    "working_set_trimmed": True,
+                }, separators=(",", ":")), file=sys.stderr, flush=True)
 
         with torch.inference_mode():
             output, mask = connector.forward_streaming(
