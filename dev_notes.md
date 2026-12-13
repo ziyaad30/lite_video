@@ -557,3 +557,11 @@ Test fix pushed: debugging/test_gguf_sequential_block_cuda_cycle.py now calls Wi
 - Extended `management/settings.py` with `VIDEO_VAE` = `models/vae/ltx-2.3-22b-distilled_video_vae.safetensors` and `AUDIO_VAE` = `models/vae/ltx-2.3-22b-distilled_audio_vae.safetensors` under the user's configured Windows model root.
 - These checkpoints are required to derive the initial empty video/audio latent geometry and dtype for T2V. VAE decoding remains deferred.
 - Next: inspect checkpoint metadata/tensors and independently validate dtype/shape expectations. Do not assume FP16 works for every VAE operation; the user's prior LTX-2.3 testing showed VAE precision must be validated per component.
+
+
+### 2026-12-13 — Autonomous workflow reminder and T2V latent geometry diagnostic
+- Re-read the explicit NON-NEGOTIABLE WORKFLOW RULE: never wait for the user to say “okay”, “next”, or “continue” between routine steps. Continue implementation, available tests, documentation, focused commits/pushes, then provide only the necessary local command and compact JSON handoff. A local test is a handoff point, not a reason to stop independent work.
+- Added `debugging/inspect_t2v_latent_geometry.py`. It reads only the video/audio VAE safetensors metadata and computes expected latent shapes from the supplied frame count, FPS, width and height. It does not instantiate either VAE, load checkpoint tensor payloads, import PyTorch, allocate CUDA memory, or write latent data.
+- Geometry rules are derived from the user's uploaded runtimes/config: video `[1,128,floor((F+7)/8),H/32,W/32]`; audio `[1,8,round((F/FPS)*(16000/160/4)),16]`. Audio transformer token width is 8×16=128 after the existing AudioPatchifier layout. This does not determine transformer noise dtype or timestep modulation.
+- Preserve the Video VAE FP32 compute policy exactly; no VAE implementation or precision changes were made.
+- Next local handoff: run `python debugging\\inspect_t2v_latent_geometry.py --frames FRAMES --fps FPS --width WIDTH --height HEIGHT` using the intended T2V geometry, then return its single compact JSON result. Continue independent transformer input/noise contract analysis while awaiting that result.
