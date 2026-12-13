@@ -311,3 +311,12 @@ Test fix pushed: debugging/test_gguf_sequential_block_cuda_cycle.py now calls Wi
 - Conclusion: full 48-block weight staging/release lifecycle passes on the user's GTX 1650 4GB. This does not yet prove transformer block forward execution, activation/residual retention, or temporary cross-modal attention memory.
 - Progress visibility improvement: the sequential-cycle diagnostic now emits compact JSON progress events to stderr when opening the GGUF and after each block has been released. Final aggregate JSON remains on stdout. One short line per completed block; test operations and memory policy are unchanged.
 - Next foundation gate: independently map exact single-block forward operations and tensor dependencies, then build a focused one-block operation/activation test accounting for video/audio hidden states, residuals, attention intermediates, and temporary pre-cross-attention snapshots. Do not begin sampler, end-to-end generation, or UI work.
+
+
+### 2026-12-13 — Main transformer block parameter map diagnostic
+- Added `debugging/inspect_transformer_block_map.py`, an independently authored, metadata-only diagnostic for one selected main transformer block (default block 1).
+- It reports parameter names, tensor shapes, GGUF types, stored payload bytes, module grouping, and mmap-backed payload counts. It does not dequantize, copy tensor payloads, import PyTorch, allocate CUDA memory, or write files.
+- It emits short JSON progress events to stderr while opening the GGUF and one compact JSON result to stdout.
+- Purpose: establish the exact GGUF-to-operation parameter map for self-attention, text cross-attention, bidirectional audio/video attention, FFNs, and per-block modulation tables before authoring any block execution code. Public upstream source is used for architecture understanding only; no external or old-repository implementation code is reused.
+- Local command: `python debugging\\inspect_transformer_block_map.py`.
+- Expected structure for block 1: 86 tensors; type counts 52 F32, 27 Q4_K, 7 Q6_K; all payload views should be mmap-backed. Parameter names/shapes will be confirmed from the user's checkpoint result before implementing the forward-operation diagnostic.
