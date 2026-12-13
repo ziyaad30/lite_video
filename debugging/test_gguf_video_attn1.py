@@ -29,7 +29,7 @@ DEFAULT_GGUF = r"C:\Users\User\PycharmProjects\pythonProject\models\diffusion_mo
 WIDTH = 4096
 HEADS = 32
 HEAD_DIM = 128
-MODULE = "attn1"
+MODULES = ("attn1", "attn2")
 
 
 def progress(stage: str, **values) -> None:
@@ -44,8 +44,8 @@ def snapshot() -> dict:
             "free_bytes":int(free),"total_bytes":int(total)}
 
 
-def index_block(reader, block_id: int) -> dict:
-    prefix=f"transformer_blocks.{block_id}.{MODULE}."
+def index_block(reader, block_id: int, module: str) -> dict:
+    prefix=f"transformer_blocks.{block_id}.{module}."
     found={}
     for tensor in reader.tensors:
         name=str(tensor.name)
@@ -53,11 +53,14 @@ def index_block(reader, block_id: int) -> dict:
             found[name[len(prefix):]]=tensor
     required=("to_q.weight","to_q.bias","to_k.weight","to_k.bias",
               "to_v.weight","to_v.bias","q_norm.weight","k_norm.weight",
-              "to_gate_logits.weight","to_gate_logits.bias",
               "to_out.0.weight","to_out.0.bias")
     missing=[name for name in required if name not in found]
     if missing:
         raise RuntimeError("missing_parameters:"+",".join(missing))
+    gate_present=("to_gate_logits.weight" in found and "to_gate_logits.bias" in found)
+    if ("to_gate_logits.weight" in found) != ("to_gate_logits.bias" in found):
+        raise RuntimeError("incomplete_gate_parameters")
+    found["_has_gate"]=gate_present
     return found
 
 
@@ -98,8 +101,8 @@ def linear_from_gguf(x: torch.Tensor, tensors: dict, stem: str, device) -> torch
 def run(args) -> dict:
     if not torch.cuda.is_available():
         raise RuntimeError("cuda_unavailable")
-    if args.tokens<=0:
-        raise ValueError("tokens_must_be_positive")
+    if args.tokens<=0 or args.context_tokens<=0:
+        raise ValueError("token_counts_must_be_positive")
     if min(args.frames,args.latent_height,args.latent_width,args.temporal_scale,args.spatial_scale)<=0 or args.fps<=0:
         raise ValueError("positive_patch_geometry_scales_and_fps_required")
     if args.frames * args.latent_height * args.latent_width != args.tokens:
@@ -121,9 +124,13 @@ def run(args) -> dict:
     cold_baseline=snapshot()
     progress("opening_gguf",block=args.block,tokens=args.tokens)
     reader=GGUFReader(str(path),"r")
-    tensors=index_block(reader,args.block)
-    progress("gguf_opened",module=MODULE,parameter_count=len(tensors))
+    module=args.module
+    tensors=index_block(reader,args.block,module)
+    has_gate=tensors.pop("_has_gate")
+    progress("gguf_opened",module=module,parameter_count=len(tensors),gated_attention=has_gate)
     x=torch.randn((1,args.tokens,WIDTH),device=device,dtype=dtype)
+    context=(x if module=="attn1" else
+             torch.randn((1,args.context_tokens,WIDTH),device=device,dtype=dtype))
     # The first CUDA GEMM may initialize persistent backend workspace allocations.
     # Warm the exact GGUF projection before taking the release baseline so those
     # process-lifetime allocations are not misreported as leaked block weights.
@@ -147,8 +154,8 @@ def run(args) -> dict:
     mark("input_ready")
 
     q=linear_from_gguf(x,tensors,"to_q",device)
-    k=linear_from_gguf(x,tensors,"to_k",device)
-    v=linear_from_gguf(x,tensors,"to_v",device)
+    k=linear_from_gguf(context,tensors,"to_k",device)
+    v=linear_from_gguf(context,tensors,"to_v",device)
     qn=cpu_values(tensors["q_norm.weight"]).to(device=device,dtype=dtype)
     kn=cpu_values(tensors["k_norm.weight"]).to(device=device,dtype=dtype)
     q=F.rms_norm(q,(WIDTH,),weight=qn,eps=1e-5)
@@ -157,37 +164,40 @@ def run(args) -> dict:
     mark("qkv_projected_and_normalized")
 
     q=q.view(1,args.tokens,HEADS,HEAD_DIM).transpose(1,2)
-    k=k.view(1,args.tokens,HEADS,HEAD_DIM).transpose(1,2)
-    v=v.view(1,args.tokens,HEADS,HEAD_DIM).transpose(1,2)
-    position_grid=make_video_patch_position_grid(
-        args.frames,args.latent_height,args.latent_width,fps=args.fps,device=device,
-        scale_factors=(args.temporal_scale,args.spatial_scale,args.spatial_scale),
-        causal_fix=True)
-    rope_frequencies=video_split_rope_frequencies(
-        position_grid,inner_dim=WIDTH,heads=HEADS,
-        theta=10000.0,max_positions=(20.0,2048.0,2048.0),
-        use_interval_midpoints=True,dtype=dtype)
-    q=apply_video_split_rope(q,rope_frequencies)
-    k=apply_video_split_rope(k,rope_frequencies)
-    del position_grid,rope_frequencies
-    mark("video_rope_complete")
+    kv_tokens=args.context_tokens if module=="attn2" else args.tokens
+    k=k.view(1,kv_tokens,HEADS,HEAD_DIM).transpose(1,2)
+    v=v.view(1,kv_tokens,HEADS,HEAD_DIM).transpose(1,2)
+    if module=="attn1":
+        position_grid=make_video_patch_position_grid(
+            args.frames,args.latent_height,args.latent_width,fps=args.fps,device=device,
+            scale_factors=(args.temporal_scale,args.spatial_scale,args.spatial_scale),
+            causal_fix=True)
+        rope_frequencies=video_split_rope_frequencies(
+            position_grid,inner_dim=WIDTH,heads=HEADS,
+            theta=10000.0,max_positions=(20.0,2048.0,2048.0),
+            use_interval_midpoints=True,dtype=dtype)
+        q=apply_video_split_rope(q,rope_frequencies)
+        k=apply_video_split_rope(k,rope_frequencies)
+        del position_grid,rope_frequencies
+        mark("video_rope_complete")
     attended=F.scaled_dot_product_attention(q,k,v,dropout_p=0.0)
     attended=attended.transpose(1,2).contiguous().view(1,args.tokens,WIDTH)
     del q,k,v
     mark("scaled_dot_product_attention_complete")
 
-    gate=linear_from_gguf(x,tensors,"to_gate_logits",device)
-    attended=attended.view(1,args.tokens,HEADS,HEAD_DIM)*(2.0*torch.sigmoid(gate)).unsqueeze(-1)
-    attended=attended.reshape(1,args.tokens,WIDTH)
-    del gate
-    mark("gated_attention_complete")
+    if has_gate:
+        gate=linear_from_gguf(x,tensors,"to_gate_logits",device)
+        attended=attended.view(1,args.tokens,HEADS,HEAD_DIM)*(2.0*torch.sigmoid(gate)).unsqueeze(-1)
+        attended=attended.reshape(1,args.tokens,WIDTH)
+        del gate
+    mark("attention_output_ready")
 
     output=linear_from_gguf(attended,tensors,"to_out.0",device)
     if not bool(torch.isfinite(output).all().item()):
         raise RuntimeError("non_finite_attention_output")
     checksum=float(output.float().sum().item())
     output_shape=list(output.shape)
-    del output,attended,x,tensors,reader
+    del output,attended,x,context,tensors,reader
     gc.collect()
     torch.cuda.synchronize()
     torch.cuda.empty_cache()
@@ -219,15 +229,18 @@ def run(args) -> dict:
     peak_reserved=int(torch.cuda.max_memory_reserved())
     released=after["allocated_bytes"]<=baseline["allocated_bytes"]+2*1024*1024
     return {"status":"ok" if released else "error",
-            "test":"gguf_video_attn1_rope_projection_sdpa",
+            "test":"gguf_video_"+("self_attention" if module=="attn1" else "text_cross_attention"),
             "real_gguf_weights":True,"real_transformer_block_forward":False,
-            "rope_applied":True,"rope_position_source":"latent_patch_grid",
+            "module":module,"gated_attention":has_gate,"rope_applied":module=="attn1",
+            "rope_position_source":"latent_patch_grid" if module=="attn1" else None,
             "rope_config":{"type":"split","theta":10000.0,"max_positions":[20,2048,2048],
-                           "midpoint_positions":True,"frequency_count":682,"identity_pad":2},
-            "position_geometry":[args.frames,args.latent_height,args.latent_width],"fps":args.fps,
-            "scale_factors":[args.temporal_scale,args.spatial_scale,args.spatial_scale],
-            "omitted":["text_attention","AV_cross_attention","FFN","block_modulation"],
-            "block":args.block,"module":MODULE,"tokens":args.tokens,
+                           "midpoint_positions":True,"frequency_count":682,"identity_pad":2} if module=="attn1" else None,
+            "position_geometry":[args.frames,args.latent_height,args.latent_width] if module=="attn1" else None,
+            "fps":args.fps if module=="attn1" else None,
+            "scale_factors":[args.temporal_scale,args.spatial_scale,args.spatial_scale] if module=="attn1" else None,
+            "context_tokens":args.tokens if module=="attn1" else args.context_tokens,
+            "omitted":["text_attention","AV_cross_attention","FFN","block_modulation"] if module=="attn1" else ["self_attention","RoPE","AV_cross_attention","FFN","block_modulation"],
+            "block":args.block,"tokens":args.tokens,
             "dtype":str(dtype),"output_shape":output_shape,
             "cuda_device":torch.cuda.get_device_name(device),
             "cold_baseline":cold_baseline,"baseline":baseline,"peak_sampled":peaks,"peak_allocated_bytes":peak_allocated,
@@ -241,7 +254,9 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("gguf",nargs="?",default=DEFAULT_GGUF)
     p.add_argument("--block",type=int,default=1)
+    p.add_argument("--module",choices=MODULES,default="attn1")
     p.add_argument("--tokens",type=int,default=8)
+    p.add_argument("--context-tokens",type=int,default=1024)
     p.add_argument("--frames",type=int,default=2)
     p.add_argument("--latent-height",type=int,default=2)
     p.add_argument("--latent-width",type=int,default=2)
@@ -264,7 +279,7 @@ def main():
                 torch.cuda.empty_cache()
             except Exception:
                 pass
-        print(json.dumps({"status":"error","test":"gguf_video_attn1_rope_projection_sdpa",
+        print(json.dumps({"status":"error","test":"gguf_video_attention_projection_sdpa",
                           "error_type":type(exc).__name__,"error":str(exc)[:220]},separators=(",",":")))
         raise SystemExit(1)
 
