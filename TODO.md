@@ -205,7 +205,7 @@
 - [x] Implement scale mapping, causal first-frame temporal correction, and FPS-to-seconds conversion.
 - [x] Test coordinate bounds and frame-major / row-major / column-major token order on a small 2×2×2 latent grid.
 - [x] Switch GGUF-backed attention diagnostic from the synthetic one-axis grid to latent-geometry patch coordinates.
-- [ ] Rerun standalone RoPE and GGUF attention diagnostics after frequency-order and coordinate-generation changes.
+- [x] Rerun standalone RoPE and GGUF self-attention diagnostics after frequency-order and coordinate-generation changes.
 - [ ] Verify the actual GGUF model config's VAE scale factors / any patchifier overrides before production integration.
 
  
@@ -214,6 +214,16 @@
 - [x] Implement Q from video tokens and K/V from a separate text-context activation for attn2.
 - [x] Preserve Q/K RMSNorm, optional gated attention, output projection, warmed CUDA baseline, and release checks.
 - [x] Keep RoPE on attn1 only; attn2 text cross-attention does not use RoPE.
-- [ ] Run corrected attn1 with RoPE and latent patch positions after the frequency-order fix.
-- [ ] Run attn2 with 1024 context tokens and confirm finite output / warmed-baseline cleanup on GTX 1650.
-- [ ] Add the block-level norm/AdaLN and residual path after the attention module passes.
+- [x] Run corrected attn1 with RoPE and latent patch positions after the frequency-order fix.
+- [x] Run attn2 with 1024 context tokens: finite output and warmed-baseline cleanup passed on GTX 1650.
+- [x] Add a focused video prefix diagnostic for block AdaLN, residuals, self-attention and text cross-attention; local execution remains pending.
+
+
+### 2026-12-13 — Corrected video attention diagnostics PASS
+- [x] Standalone split-RoPE passed on GTX 1650: frequency-reference error 0.0; latent-coordinate error 0.0; finite FP16 output; norm error 0.0018253; center identity error 0.0.
+- [x] Real GGUF-backed video self-attention (attn1) passed with split RoPE and latent patch-grid coordinates; output finite; warmed CUDA cleanup passed; peak allocated/reserved 43,393,024 / 56,623,104 bytes.
+- [x] Real GGUF-backed video text cross-attention (attn2) passed with 1024 context tokens; output finite; warmed CUDA cleanup passed; peak allocated/reserved 68,427,776 / 77,594,624 bytes.
+- [x] Both attention module tests release measured allocations to the warmed baseline. The persistent 9,568,256-byte CUDA allocation is the previously attributed first-GEMM backend allocation and is excluded by warming before measurement.
+- [ ] Run the new debugging/test_gguf_video_block_prefix.py. It uses real GGUF attn1/attn2 weights and the block's actual scale_shift_table and prompt_scale_shift_table; deterministic synthetic video/context/timestep activations; video self-attention AdaLN + gated residual; then text cross-attention query/KV AdaLN + gated residual.
+- [ ] Confirm output [1,8,4096], finite values, warmed-baseline cleanup, and measured peak CUDA memory on the GTX 1650.
+- [ ] This remains a video-only block prefix. Audio self/text attention, bidirectional AV cross-attention, and both FFNs are still required before a full paired-stream block forward can be claimed.
