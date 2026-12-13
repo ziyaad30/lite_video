@@ -301,3 +301,13 @@ The user stopped the 48-block diagnostic at 15.1/15.9 GB system RAM. The prior t
 
 
 Test fix pushed: debugging/test_gguf_sequential_block_cuda_cycle.py now calls Windows psapi.EmptyWorkingSet every 7 completed blocks and at the final block, with gc.collect() at those same boundaries. It validates a positive trim interval and reports working_set_trim_interval, working_set_trim_events, and working_set_trim_supported. Default interval is 7. This is an independently authored diagnostic implementation of the documented Krea strategy; no Krea source code was copied. The corrected test has been inspected after push. User-side execution is still required; no 48-block pass is claimed.
+
+
+### 2026-12-13 — Full 48-block sequential CUDA cycle PASS
+- User completed the corrected full-stack test successfully: all 48 main transformer blocks staged and released in sequence; `blocks_released=48`, `all_blocks_released=true`.
+- Peak allocated CUDA memory: 1,546,783,744 bytes; peak reserved: 1,547,698,176 bytes; maximum dequantized block weights: 1,546,781,440 bytes (~1.44 GiB).
+- Minimum free VRAM while a block was staged: 1,909,194,752 bytes (~1.78 GiB), on a 4,294,639,616-byte CUDA device.
+- Baseline allocated/reserved were both zero. Seven Windows working-set trim events completed at interval 7. Total elapsed time: 178.074 seconds.
+- Conclusion: full 48-block weight staging/release lifecycle passes on the user's GTX 1650 4GB. This does not yet prove transformer block forward execution, activation/residual retention, or temporary cross-modal attention memory.
+- Progress visibility improvement: the sequential-cycle diagnostic now emits compact JSON progress events to stderr when opening the GGUF and after each block has been released. Final aggregate JSON remains on stdout. One short line per completed block; test operations and memory policy are unchanged.
+- Next foundation gate: independently map exact single-block forward operations and tensor dependencies, then build a focused one-block operation/activation test accounting for video/audio hidden states, residuals, attention intermediates, and temporary pre-cross-attention snapshots. Do not begin sampler, end-to-end generation, or UI work.
