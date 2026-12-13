@@ -303,7 +303,7 @@ def main():
         max_matrix_bytes = 0
         min_free_bytes = int(torch.cuda.mem_get_info()[0])
         completed_pairs = 0
-        total_pairs = len(blocks) * TEST_STEPS
+        total_pairs = len(blocks) * steps
         step_summaries = []
         output_finite = True
         latents_updated = False
