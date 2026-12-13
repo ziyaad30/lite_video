@@ -120,7 +120,8 @@ def run_adaln(tensors, prefix, width, coefficient, timestep_value):
     h = F.silu(h)
     h2 = linear_from_tensors(h, tensors, prefix, "linear_2")
     del h
-    h2 = F.silu(h2)
+    # The timestep embedder applies SiLU between linear_1 and linear_2 only.
+    # Its output feeds the AdaLN projection directly; no post-activation here.
     output = linear_from_tensors(h2, tensors, prefix, "linear")
     del h2
     if output.shape != (1, coefficient * width):
