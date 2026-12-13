@@ -1,5 +1,16 @@
 # TODO — Lite Video
 
+
+## 0. Hard requirement: strictly sequential component residency
+
+- [ ] Enforce the exact stage order: (1) load Video + Audio VAE for encoding, encode, unload both; (2) load Gemma through `llama_cpp_python`, condition, unload Gemma and llama.cpp; (3) load transformer/sampling dependencies, sample, unload transformer and dependencies; (4) load Video VAE alone, decode video, unload it; (5) load Audio VAE alone, decode audio, unload it.
+- [ ] Never overlap heavyweight model weights or runtimes across stages. CPU-resident model weights still count as resident; moving a model to CPU is not unloading it.
+- [ ] Permit only the required data products (latents, conditioning tensors, masks and compact state) to survive between stages. Do not retain model objects, checkpoint state dictionaries, GGUF readers/mappings, or runtime handles.
+- [ ] Add explicit stage-boundary assertions and compact residency/RAM/VRAM reports. A stage must refuse to load if the prior stage has not fully closed.
+- [ ] Keep `llama_cpp_python` isolated to Gemma conditioning; do not import/initialize it during transformer or VAE stages.
+- [ ] Validate full-pipeline non-overlap independently; component-level decode tests do not prove orchestration-level isolation.
+
+
 ## 1. Foundation: Sequential Block Streaming
 
 **This is the foundation of the entire project.** Establish and validate sequential block streaming before building the sampler, generation pipeline, or UI around it.
