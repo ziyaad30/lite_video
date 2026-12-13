@@ -399,6 +399,16 @@
 - [x] Run `debugging/test_conditioned_paired_stream.py` from PyCharm with no arguments. All 48 real GGUF paired blocks completed with real Gemma capture, aggregate projection, and streamed connector weights.
 - [x] Verify finite video/audio outputs `[1,8,4096]` and `[1,8,2048]`; all 48 blocks completed; per-boundary GPU weight release and final cleanup passed.
 - [x] Record resource measurements: peak allocated/reserved 158,184,960 / 226,492,416 bytes; minimum free VRAM 3,211,526,144 bytes; max process RSS 1,929,314,304 bytes; minimum available RAM 6,457,421,824 bytes; 7 working-set trims; 226.337 seconds.
-- [ ] NEXT: Run `python debugging\\inspect_vae_metadata.py` from PyCharm. Confirm both configured VAE checkpoint inventories, tensor dtypes/shapes, and latent geometry. This must remain metadata-only: no VAE instantiation, tensor payload loading, or CUDA allocation.
+- [x] VAE metadata inspection passed for both configured checkpoints; inventory and architecture are recorded in `dev_notes.md`.
 - [ ] After metadata validation, audit the existing standalone VAE wrappers for exact latent initialization/decode contracts. Preserve Video VAE FP32 compute on SM75. Redesign Audio VAE residency before any inference test; do not move the complete FP32 audio model to CUDA on the GTX 1650.
 - [ ] Do not start sampler, generation, or UI until the actual initial latent, position, and timestep/AdaLN input contracts are integrated and validated.
+
+
+### 2026-12-13 — VAE metadata PASS and Audio VAE staging update
+- [x] Run metadata-only inspection for both configured VAE checkpoints. Video: 170 BF16 tensors / 1.452 GB; audio: 1,329 BF16 tensors / 365 MB. Record exact config/latent contracts in `dev_notes.md`.
+- [x] Audit Video VAE runtime: retain CPU checkpoint residency, stage encoder/decoder independently, and preserve FP32 compute on GTX 1650 SM75.
+- [x] Redesign Audio VAE runtime so checkpoint tensors load directly into CPU parameters and only the active autoencoder OR vocoder is staged on CUDA. Preserve FP32 compute, latent normalization, causal decode, and waveform crop semantics.
+- [x] Add `debugging/test_audio_vae_decode.py` for real-checkpoint 3.04-second decode using latent `[1,8,76,16]`, output finiteness/sample-rate checks, and CPU-offload verification.
+- [ ] NEXT: Run `debugging/test_audio_vae_decode.py` from PyCharm. Confirm finite waveform output, 48 kHz output rate, component offload, and peak VRAM/RAM.
+- [ ] Then add/run a real-checkpoint Video VAE decode diagnostic at 73 frames, 24 FPS, 512x288. Preserve FP32 compute on SM75; use the existing tiled fallback if required and record peak VRAM/RAM/runtime.
+- [ ] Only after both VAE decode paths pass, proceed to initial T2V latent/noise creation and complete real transformer position/timestep/AdaLN integration. No sampler or UI before those contracts are implemented and validated.
