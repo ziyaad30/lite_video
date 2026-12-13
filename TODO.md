@@ -384,3 +384,12 @@
 - [x] Text-conditioning gate is complete. Do not repeat Gemma capture, connector, or conditioning tests unless their implementation changes.
 - [ ] NEXT: integrate the real conditioning output into the existing sequential paired-stream transformer diagnostic, replacing synthetic text contexts and masks. Keep latent/token geometry explicit and configurable; verify real conditioned execution through representative paired blocks before attempting a full conditioned 48-block pass.
 - [ ] No sampler, generation pipeline, or UI until the real conditioning-to-transformer integration is validated. Preserve all established streaming, memory-trim, and dtype policies.
+
+### Real text-conditioning → paired-stream integration
+- [x] Add an opt-in real-conditioning mode to `debugging/test_gguf_sequential_paired_stream.py`; the existing synthetic diagnostic remains the default and retains its full 48-block run.
+- [x] Reuse the already-open transformer GGUF reader for Gemma conditioning and stream the real 8-block video/audio connectors without opening a second GGUF reader.
+- [x] Split the returned `[1,1024,6144]` AV context on the feature axis into video `[1,1024,4096]` and audio `[1,1024,2048]`, then cast to the existing FP16 transformer activation dtype.
+- [x] Validate the boolean text attention mask and require every position to be valid before passing contexts to the existing unmasked text cross-attention calls.
+- [ ] User-run representative real-conditioned paired blocks (0, 1, 24, 47) via PyCharm.
+- [ ] If representative blocks pass, run the full 48-block real-conditioned traversal and record VRAM/RAM/runtime.
+- No sampler, VAE, generation, or UI work until the conditioned transformer gate passes.
