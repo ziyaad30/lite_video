@@ -386,3 +386,10 @@ Test fix pushed: debugging/test_gguf_sequential_block_cuda_cycle.py now calls Wi
 - User's first local run executed the actual Q/K/V projections, Q/K RMSNorm, SDPA and learned gate successfully; output was finite (checksum -5134.268066). It failed only the final cleanup assertion: 9,568,256 CUDA allocated bytes remained against a zero-byte baseline.
 - Corrected the inference-only runner by applying `torch.inference_mode()`, explicitly releasing live output/input/module references, collecting Python garbage, and synchronizing around CUDA cache cleanup before taking the final memory snapshot.
 - This is a corrective hypothesis for inference-time tensor lifetime/autograd retention, not yet a verified pass. The user's next rerun must establish whether the remaining allocation is eliminated. Do not mark cleanup passed until then.
+
+
+### 2026-12-13 — Repeated attention cleanup failure; instrument tensor ownership
+- A second local run reproduced exactly 9,568,256 allocated CUDA bytes after cleanup, despite inference mode, explicit deletion of local activation/output references, Python GC, CUDA synchronization, and cache clearing. The operation output remained finite.
+- Do not assume this is merely allocator cache: `memory_allocated()` reports live PyTorch allocations, unlike reserved-but-unused cache. The exact owner remains unidentified.
+- Added a bounded diagnostic that inspects GC-tracked Python objects after the cleanup snapshot and reports up to 12 CUDA tensor shape/dtype groups and their aggregate bytes. It does not retain tensor objects in the output. This should distinguish Python-referenced tensors from allocations owned outside ordinary GC-tracked tensor objects; if the report is empty or totals differ, use allocator snapshot/record-function instrumentation next.
+- Next action is to inspect the returned `live_cuda_tensors` field, then fix the actual owner. Do not loosen the release tolerance or claim success to hide the leak.
