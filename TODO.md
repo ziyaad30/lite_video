@@ -85,3 +85,10 @@
 - [ ] Verify all 86 parameter names, shapes, GGUF types, module groupings, and mmap-backed views against the known block layout.
 - [ ] Use the confirmed map and the independently reviewed forward-operation order to design a one-block audio/video operation test. Keep activation geometry configurable; do not invent target token counts or silently choose a production sequence length.
 - [ ] Measure activation/residual/snapshot/workspace memory and verify block-weight release after execution. No sampler or UI until this is proven.
+
+
+### Parameter inventory gate — PASS (2026-12-13)
+- [x] Block 1: 86 tensors, 14 module groups, expected F32/Q4_K/Q6_K counts, all mmap-backed.
+- [x] Confirmed video/audio hidden widths (4096/2048), FFN expansion widths (16384/8192), and asymmetric AV projection dimensions.
+- [ ] Build an activation-lifetime diagnostic for one block, with explicit video/audio token-count inputs. Measure modality state, self/text attention intermediates, pre-AV snapshots, directional AV intermediates, FFN expansion tensors, peak allocated/reserved VRAM, and cleanup. Keep synthetic activation tests clearly distinguished from a true numerical model-forward test.
+- [ ] After activation lifetime behavior is measured, implement and validate actual per-module quantized projection/attention operations. Do not load an entire transformer block's dequantized weights to GPU at once; preserve sequential staging and the available-VRAM guard.
