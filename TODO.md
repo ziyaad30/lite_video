@@ -172,3 +172,10 @@
 - [x] Warm up and release one real to_q GEMM before taking the measured baseline; retain the strict warmed-baseline release assertion and reset peak counters after warmup.
 - [ ] Re-run the attention diagnostic. Confirm whether the measured attention operation returns to the warmed baseline and whether active allocation bytes remain stable.
 - [x] Record target hardware/dtype constraint: GTX 1650 4 GB; validate precision per component. VAE may need FP32 where FP16 is unsupported or unsuitable.
+
+
+### Real video self-attention core — PASS (2026-12-13)
+- [x] Real GGUF-backed `attn1` Q/K/V projections, Q/K RMSNorm, CUDA SDPA, learned gate, and output projection passed on NVIDIA GTX 1650 4GB using FP16 attention activations.
+- [x] Finite output `[1,8,4096]`; peak allocated/reserved 43,393,024 / 56,623,104 bytes; warmed-baseline cleanup passed (after cleanup 9,568,256 bytes vs warmed baseline 9,633,792 bytes).
+- [ ] Add and validate the model's actual video RoPE path; then extend to text cross-attention, AV cross-attention, and FFN before claiming a real paired-stream block forward.
+- **Precision constraint:** choose and validate dtype per component. FP16 attention pass on GTX 1650 does not imply FP16 VAE support; VAE may require FP32. Do not impose a global FP16 policy.
