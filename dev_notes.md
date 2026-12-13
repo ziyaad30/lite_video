@@ -738,3 +738,37 @@ Test fix pushed: debugging/test_gguf_sequential_block_cuda_cycle.py now calls Wi
 - Added `debugging/test_audio_vae_decode.py`. It uses real checkpoint weights and the 73-frame/24-FPS geometry's 76-token audio latent shape `[1,8,76,16]`, then verifies finite waveform output, 48 kHz output rate, and that both components are back on CPU after decode. Local GPU validation is pending.
 - Next: run `debugging/test_audio_vae_decode.py` from PyCharm. Do not run the complete 20-second audio decode until the 3.04-second staged-residency smoke test passes. Then validate the Video VAE decode path at the 73-frame/512x288 geometry without changing FP32 compute.
 - No sampler or generation integration yet; initial latent creation and transformer position/timestep/AdaLN inputs remain to be wired and validated.
+
+### 2026-12-13 — Audio VAE staged decode PASS
+- User ran `debugging/test_audio_vae_decode.py` against the real `ltx-2.3-22b-distilled_audio_vae.safetensors` checkpoint on the GTX 1650.
+- Real latent input: `[1,8,76,16]`; output waveform: `[1,2,144480]`, finite, 48 kHz.
+- All 1,329 checkpoint tensors were loaded to CPU; autoencoder/vocoder components were offloaded after decode.
+- Peak CUDA allocated/reserved: 1,157,130,240 / 1,222,639,616 bytes; post-decode allocated/reserved: 9,830,400 / 52,428,800 bytes.
+- Audio staged-decode validation is complete for the 3.04-second geometry. This validates the component runtime, not yet the full five-stage orchestration or non-overlap between separate model runtimes.
+- Next: validate the real Video VAE decode at 73 frames, 24 FPS, 512x288 using `debugging/test_video_vae_decode.py`. Keep FP32 compute on SM75; do not change Video VAE precision or normalization.
+
+
+## HARD RESOURCE LIFECYCLE — STRICTLY SEQUENTIAL COMPONENT RESIDENCY
+
+**Heavyweight model components must NEVER overlap in residency.** This is an architectural invariant, not a best-effort memory optimization. A stage may not begin loading until the previous stage has completed, released its model/runtime, and passed its unload checks.
+
+Required generation lifecycle, in this exact order:
+
+1. **VAE encoding:** load the required Video VAE and Audio VAE for encoding; encode inputs; fully unload both VAEs before proceeding.
+2. **Gemma conditioning:** load `llama_cpp_python` and Gemma; generate the prompt features and connector conditioning; release Gemma/model resources and fully unload `llama_cpp_python` before proceeding.
+3. **Transformer sampling:** load the transformer and only its sampling dependencies; perform sampling; offload/release the transformer and its sampling resources before proceeding.
+4. **Video decode:** load the Video VAE alone; decode video latents; fully offload/release the Video VAE.
+5. **Audio decode:** load the Audio VAE alone; decode audio latents; fully offload/release the Audio VAE.
+
+Enforcement requirements:
+- No Gemma/llama.cpp runtime may coexist with transformer loading or execution.
+- No Video VAE or Audio VAE may coexist with Gemma/llama.cpp or transformer loading/execution.
+- Video VAE and Audio VAE must not overlap during their decode stages.
+- The two VAEs may both be present only in the explicitly defined VAE-encoding stage; unload both before Gemma conditioning.
+- CPU-resident heavyweight model weights count as resident: merely moving weights to CPU is not an unload. Destroy model objects, release readers/mappings/runtime handles, collect references, and verify the stage is closed before the next model loads.
+- Small required data products may cross stage boundaries in CPU RAM: encoded/decoded latents, prompt-conditioning tensors, masks, and other compact state. These are not permission to retain heavyweight model objects, checkpoint state dictionaries, or runtime handles.
+- Each stage must expose a clear load → execute → unload boundary and report component residency, process RAM, CUDA allocated/reserved memory, and cleanup status. Fail closed if a previous stage remains resident.
+- Avoid hidden imports that initialize a later stage's heavyweight runtime early. In particular, keep `llama_cpp_python` isolated to the conditioning stage and avoid importing transformer/VAE runtime modules in a way that constructs or retains their model weights prematurely.
+- A future orchestrator must enforce the order above; independent component tests validate each component but do not, by themselves, prove whole-pipeline non-overlap.
+
+This rule takes precedence over convenience, caching, and throughput. Do not keep a model loaded "for the next stage".
