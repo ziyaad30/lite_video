@@ -336,3 +336,9 @@
 - [x] Update Gemma capture, AV connector, and end-to-end conditioning tests to use these defaults; command-line overrides remain available.
 - [ ] Obtain and configure the video and audio VAE checkpoint paths. They are required to establish the correct initial empty latent tensors for the first T2V run, even though VAE decoding is deferred.
 - [ ] Run the conditioning tests locally in order; the configured Windows paths are not accessible from the GitHub environment.
+
+
+### VAE checkpoints located — 2026-12-13
+- [x] Add `VIDEO_VAE` and `AUDIO_VAE` to `management/settings.py` using the user's exact local paths.
+- [ ] Inspect both VAE checkpoint metadata and tensor inventories; determine supported dtype, latent channels, spatial/temporal compression, audio compression and required initial latent shapes.
+- [ ] Add focused VAE metadata/shape diagnostics before implementing initial empty T2V latents. Do not assume FP16 compatibility; validate each VAE component's dtype requirements independently.
