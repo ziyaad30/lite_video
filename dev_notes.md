@@ -772,3 +772,13 @@ Enforcement requirements:
 - A future orchestrator must enforce the order above; independent component tests validate each component but do not, by themselves, prove whole-pipeline non-overlap.
 
 This rule takes precedence over convenience, caching, and throughput. Do not keep a model loaded "for the next stage".
+
+### 2026-12-13 — Video VAE staged decode PASS
+- User ran `debugging/test_video_vae_decode.py` against the real `ltx-2.3-22b-distilled_video_vae.safetensors` checkpoint on the GTX 1650.
+- Real latent input: `[1,128,10,9,16]`; decoded output exactly `[1,73,288,512,3]`; output finite.
+- All 170 checkpoint tensors were CPU-resident; Video VAE decoder was offloaded after decode; `close()` returned CUDA allocated and reserved memory to 0 bytes.
+- Compute dtype remained FP32, as required for SM75.
+- Peak CUDA allocated/reserved: 3,199,395,328 / 3,755,999,232 bytes; elapsed 16.206 seconds.
+- Process RSS after decode: 4,278,304,768 bytes; available system RAM after decode: 2,280,505,344 bytes. RAM pressure is significant and must be monitored during later stages.
+- Both real-checkpoint VAE decode paths now pass their staged-component tests. This does not yet prove full pipeline stage orchestration or strict cross-stage non-overlap.
+- Next gate: integrate real initial video/audio noise latents, patchification/projections, production RoPE position grids, and real timestep/AdaLN modulation into the paired-stream transformer diagnostic. The current conditioned 48-block test still uses synthetic latent activations and timestep modulation. Preserve all existing precision, streaming, and memory policies; no sampler/UI yet.
