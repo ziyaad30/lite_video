@@ -103,3 +103,13 @@
 - [x] Record installed custom llama.cpp layer-capture capability: package version 0.3.17; installed from the user's locally built wheel; `llama_get_gemma3_layer_outputs` is available (`layer_capture=true`). The separate `ziyaad30/custom_llama_cpp_python` repository is reference-only and must not be changed.
 - [ ] Record Gemma model filename, aggregate projection checkpoint filename/hash, and successful conditioning JSON.
 - [ ] Run reproducible syntax/import and actual local conditioning tests from this repository; only then mark the complete conditioning stage as repository-validated.
+
+
+### Activation-lifetime diagnostic — implemented, awaiting local GPU run
+- [x] Add `debugging/test_block_activation_lifetime.py`, a configurable synthetic memory-lifetime probe following the reviewed paired video/audio block order.
+- [x] Include persistent video/audio states and text-context buffers; video/audio self-attention and text-attention Q/K/V intermediates; simultaneous pre-AV snapshots; both directional AV attention intermediates; and 4x FFN expansion buffers.
+- [x] Default diagnostic geometry is explicitly test-only: video=256 tokens, audio=128 tokens, context=1024 tokens. All three counts are configurable; these defaults are not production latent geometry or a clip-duration claim.
+- [x] Default to FP16 activations and reserve 1,546,781,440 bytes for the already-measured block-1 FP32 weight footprint, so the test measures activation headroom with a representative active-block residency budget.
+- [ ] Run locally: `python debugging\\test_block_activation_lifetime.py`.
+- [ ] Review peak allocated/reserved VRAM, minimum free VRAM, per-stage snapshots, and post-cleanup allocation result. If the default geometry fails, reduce token counts or disable the reservation only for diagnosis; do not silently change the recorded defaults.
+- [ ] After this synthetic memory gate, implement focused real GGUF-backed module operations and then a genuine one-block numerical forward test. Synthetic memory measurements are not a forward-pass correctness result.
