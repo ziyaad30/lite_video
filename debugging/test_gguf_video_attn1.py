@@ -158,19 +158,27 @@ def run(args) -> dict:
     torch.cuda.empty_cache()
     torch.cuda.synchronize()
     after=snapshot()
-    live_cuda={}
-    for obj in gc.get_objects():
-        try:
-            if isinstance(obj,torch.Tensor) and obj.is_cuda and obj.numel():
-                key=f"{str(obj.dtype)}:{tuple(obj.shape)}"
-                live_cuda[key]=live_cuda.get(key,0)+int(obj.numel()*obj.element_size())
-        except Exception:
-            pass
+    allocator_diagnostic={"available":False}
     try:
-        del obj
-    except UnboundLocalError:
-        pass
-    live_cuda_summary=[{"tensor":k,"bytes":v} for k,v in sorted(live_cuda.items(),key=lambda item:item[1],reverse=True)[:12]]
+        memory_snapshot=torch.cuda.memory._snapshot()
+        active=[]
+        for segment in memory_snapshot.get("segments",[]):
+            for block in segment.get("blocks",[]):
+                if block.get("state")=="active_allocated":
+                    frames=block.get("frames",[]) or []
+                    active.append({
+                        "size_bytes":int(block.get("size",0)),
+                        "frames":[str(frame.get("filename",""))+":"+str(frame.get("line",0)) for frame in frames[-4:]]
+                    })
+        active.sort(key=lambda item:item["size_bytes"],reverse=True)
+        allocator_diagnostic={
+            "available":True,
+            "active_allocated_block_count":len(active),
+            "active_allocated_bytes":sum(item["size_bytes"] for item in active),
+            "largest_active_blocks":active[:12]
+        }
+    except Exception as diagnostic_error:
+        allocator_diagnostic={"available":False,"error":type(diagnostic_error).__name__+":"+str(diagnostic_error)[:120]}
     peak_allocated=int(torch.cuda.max_memory_allocated())
     peak_reserved=int(torch.cuda.max_memory_reserved())
     released=after["allocated_bytes"]<=baseline["allocated_bytes"]+2*1024*1024
@@ -183,7 +191,7 @@ def run(args) -> dict:
             "cuda_device":torch.cuda.get_device_name(device),
             "baseline":baseline,"peak_sampled":peaks,"peak_allocated_bytes":peak_allocated,
             "peak_reserved_bytes":peak_reserved,"stages":stages,
-            "after_cleanup":after,"live_cuda_tensors":live_cuda_summary,"allocations_released":released,
+            "after_cleanup":after,"allocator_diagnostic":allocator_diagnostic,"allocations_released":released,
             "output_finite":True,"checksum":round(checksum,6),
             "elapsed_seconds":round(time.perf_counter()-args.started,3)}
 
