@@ -48,6 +48,8 @@ def _worker(task_id: str, prompt: str, steps: int):
             encoding="utf-8",
             errors="replace",
             bufsize=1,
+            creationflags=(subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0),
+            start_new_session=(os.name != "nt"),
         )
         with _lock:
             if _task and _task.get("id") == task_id:
@@ -55,6 +57,16 @@ def _worker(task_id: str, prompt: str, steps: int):
                 _task["status"] = "conditioning"
                 _task["message"] = "Encoding prompt with Gemma in its isolated worker."
                 _task["started_at"] = time.time()
+                cancel_before_start = bool(_task.get("cancel_requested"))
+            else:
+                cancel_before_start = False
+        if cancel_before_start:
+            if os.name == "nt":
+                subprocess.run(["taskkill", "/PID", str(process.pid), "/T", "/F"],
+                               capture_output=True, check=False)
+            else:
+                import signal
+                os.killpg(process.pid, signal.SIGTERM)
 
         def read_progress():
             for raw in process.stderr:
@@ -177,7 +189,15 @@ def cancel():
         _task["message"] = "Stopping the diagnostic process and releasing its active stage."
         process = _task.get("process")
     if process is not None and process.poll() is None:
-        process.terminate()
+        if os.name == "nt":
+            subprocess.run(["taskkill", "/PID", str(process.pid), "/T", "/F"],
+                           capture_output=True, check=False)
+        else:
+            import signal
+            try:
+                os.killpg(process.pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
         try:
             process.wait(timeout=8)
         except subprocess.TimeoutExpired:
