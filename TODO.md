@@ -152,3 +152,9 @@
 - [ ] Second run reproduced the same 9,568,256 allocated CUDA bytes after cleanup; output remained finite. `torch.inference_mode()`, explicit local-reference deletion, GC, synchronization and `empty_cache()` did not resolve it.
 - [x] Add a bounded post-cleanup inventory of live CUDA tensors using Python GC, reporting only the 12 largest shape/dtype groups and total bytes per group.
 - [ ] Re-run `python debugging\\test_gguf_video_attn1.py` and use `live_cuda_tensors` to identify the retained allocations before changing cleanup behavior again.
+
+
+### CUDA allocation owner probe — allocator snapshot
+- [ ] Third attention diagnostic run: Python GC found no CUDA tensors despite 9,568,256 allocated bytes; its `isinstance` scan also emitted a PyTorch deprecation warning.
+- [x] Replace GC scanning with `torch.cuda.memory._snapshot()`; report active allocated blocks, total active bytes, and up to 12 largest blocks with their last four recorded frames. Snapshot failures are reported compactly without hiding the original release failure.
+- [ ] Use allocator snapshot output to locate the surviving allocation before changing attention execution or cleanup.
