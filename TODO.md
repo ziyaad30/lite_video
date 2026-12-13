@@ -351,7 +351,8 @@
 - [ ] Run `python debugging\\inspect_vae_metadata.py`; use the compact JSON to verify checkpoint configs, tensor inventories and the model's actual latent geometry before creating initial T2V latent tensors.
 - [ ] Use the existing standalone VAE wrappers as the source of truth; do not duplicate their VAE logic or load either full VAE merely to infer latent shapes.
 - [ ] Review audio VAE runtime residency before any inference test: current wrapper moves the complete FP32 audio model to CUDA. Do not run it on the GTX 1650 until its memory behavior is addressed.
-- [ ] Defer `debugging/test_av_connector.py`: its current loader materializes all eight connector blocks as FP32 CPU parameters at once (video connector payload alone is roughly 3.2 GB before Python/temporary overhead). Redesign connector validation around one-block-at-a-time GGUF dequantization/staging and compact measurements before asking the user to run it.
+- [x] Replace the memory-heavy all-eight-block FP32 connector loader with one-block-at-a-time GGUF dequantization and execution. Only the learned registers and current block are materialized; each block is released before loading the next. Per-tensor CPU dequantization is capped at 320 MiB, and CUDA execution through the old all-block forward path is rejected.
+- [ ] Run the rewritten `debugging/test_av_connector.py` from PyCharm for video (default). It executes all eight real connector blocks sequentially and emits compact per-block progress plus peak CUDA memory. Then run once for audio using `--modality audio`; do not run the old all-block loader.
 - [ ] Keep Gemma feature capture marked as passed; do not repeat it unless the implementation changes.
 
 
