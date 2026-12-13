@@ -820,3 +820,15 @@ The future reusable `video_pipeline` must preserve the strict five-stage non-ove
 - Integrated block execution uses real video/audio hidden tokens, real Gemma/projection/connector text contexts, real main timestep modulation, real prompt AdaLN outputs combined with each block's learned prompt tables, real AV scale/shift and opposite-modality gates, and production position grids. The shared block executor retains synthetic prompt-AdaLN behavior only when optional prompt modulation inputs are omitted by older diagnostics.
 - Default pilot covers representative blocks 0, 24 and 47 at full diagnostic geometry. It checks finite outputs, block-weight release at every boundary, VRAM safety margin, working-set trimming, and final CUDA cleanup. The sigma values (video 0.35 / audio 0.65) remain routing probes, not a denoising schedule.
 - **Local validation pending:** after pulling `main`, run `python debugging\\test_real_input_conditioned_paired_blocks.py`. This test executes three full-geometry transformer blocks, not a sampler or denoising step. Review the JSON before attempting all 48 blocks.
+
+
+### 2026-12-13 — Real production-input, real-conditioned representative blocks PASS
+- User ran `debugging/test_real_input_conditioned_paired_blocks.py` on the GTX 1650 4GB.
+- Isolated Gemma conditioning passed: context [1,1024,6144], boolean mask [1,1024], finite/all-valid; child exited before transformer GGUF reader open; `llama_cpp` absent in the transformer process.
+- Production geometry: video latent [1,128,10,9,16] / 1,440 tokens / hidden [1,1440,4096]; audio latent [1,8,76,16] / 76 tokens / hidden [1,76,2048]; 512x288 at 24 FPS.
+- Real Gaussian latents, input projections, video/audio self-RoPE, video cross-RoPE, all eight real AdaLN paths, real Gemma/projection/connector context, real prompt AdaLN and real GGUF paired-block weights were used.
+- Representative blocks 0, 24 and 47 all completed; outputs finite; per-block GPU weights released.
+- CUDA: baseline allocated 53,634,560 bytes; peak allocated/reserved 306,931,200 / 421,527,552 bytes; minimum free 3,016,491,008 bytes; post-cleanup allocated/reserved 9,568,256 / 23,068,672 bytes.
+- Process RSS 123,772,928 bytes; system available RAM 7,054,442,496 bytes; elapsed 72.109 seconds.
+- Test sigma probes (video 0.35, audio 0.65) are still routing probes, not a production denoising schedule. This test is not a sampler or denoising step.
+- Updated this diagnostic to default to all 48 blocks, retain `--blocks` for focused subsets, and emit one compact JSON progress event to stderr every six blocks (plus final block). The full traversal is the next local validation gate.
