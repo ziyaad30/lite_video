@@ -645,3 +645,9 @@ Test fix pushed: debugging/test_gguf_sequential_block_cuda_cycle.py now calls Wi
   - Prompt tables have 2 rows (KV shift/scale), added to the prompt AdaLN output.
   - Each AV table has 5 rows: four scale/shift rows (A2V slice 0:2, V2A slice 2:4) plus one gate row. Video/audio AV scale-shift MLPs use the receiving modality timestep; A2V gate MLP uses audio sigma; V2A gate MLP uses video sigma.
 - Added `debugging/test_gguf_adaln_timestep.py`: real-weight execution for all eight MLPs, with one-module/one-matrix-at-a-time GPU staging, actual block-1 tables, finite/shape checks, and compact JSON. It uses distinct but internally consistent per-modality test pairs (video timestep=sigma 0.35; audio timestep=sigma 0.65) so the opposite-modality gate routing is observable. PyCharm validation is pending.
+
+
+### 2026-12-13 — AdaLN test activation-order correction
+- The first user-run `debugging/test_gguf_adaln_timestep.py` returned finite outputs and expected shapes, but a subsequent source audit found the test omitted the second SiLU in `AdaLayerNormSingle`.
+- Correct operation order is `linear_1 -> SiLU -> linear_2 -> SiLU -> final linear`: the first SiLU belongs to the timestep embedder; the second is applied by AdaLayerNormSingle after the embedder returns.
+- Restored the second SiLU in commit `8b403983cae88eef05ce05cd475184ae578ec5ac`. The previous finite/shape result does not validate the corrected math. Rerun the updated diagnostic before marking the AdaLN execution test complete.
