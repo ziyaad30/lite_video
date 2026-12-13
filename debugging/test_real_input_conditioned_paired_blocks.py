@@ -148,14 +148,9 @@ def main():
     started = time.perf_counter()
     reader = None
     try:
-        if not torch.cuda.is_available():
-            raise RuntimeError("cuda_unavailable")
         blocks = parse_blocks(args.blocks)
-        device = torch.device("cuda", torch.cuda.current_device())
-        dtype = torch.float16
         torch.manual_seed(args.seed)
         gc.collect()
-        torch.cuda.empty_cache()
 
         # Stage 1: conditioning subprocess must terminate before transformer
         # reader/model access begins. It returns only CPU tensors.
@@ -168,6 +163,14 @@ def main():
         if not np.isfinite(context_array).all() or not bool(mask_array.all()):
             raise RuntimeError("cpu_conditioning_boundary_data_invalid")
         conditioning_process_exited = True
+
+        # Initialize the transformer-stage CUDA context only after the
+        # conditioning child (and its llama_cpp/CUDA runtime) has exited.
+        if not torch.cuda.is_available():
+            raise RuntimeError("cuda_unavailable")
+        device = torch.device("cuda", torch.cuda.current_device())
+        dtype = torch.float16
+        torch.cuda.empty_cache()
 
         # Stage 2: only now open the transformer GGUF and prepare real inputs.
         reader = GGUFReader(str(args.gguf), "r")
