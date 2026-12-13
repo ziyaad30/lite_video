@@ -58,28 +58,41 @@ def _worker(job_id: str, payload: dict) -> None:
             print(f"[engine] {raw_line}", file=sys.stderr, flush=True)
             try:
                 event = json.loads(raw_line)
-            except (ValueError, TypeError):
+            except (json.JSONDecodeError, TypeError):
+                # Engine diagnostics and traceback lines are plain text, not events.
+                continue
+            if not isinstance(event, dict):
                 continue
             if event.get("status") in ("ok", "error"):
                 result = event
-            with _lock:
-                job = _jobs.get(job_id)
-                if not job or job["status"] == "cancelled":
-                    process.kill()
-                    return
+            try:
                 if event.get("event") == "stage":
+                    progress = float(event.get("progress", 0))
                     stage = event.get("stage", "Generating")
-                    job["stage"] = {
-                        "conditioning": "Preparing prompt",
-                        "sampling": "Generating video",
-                        "decoding": "Rendering video and audio",
-                    }.get(stage, "Generating")
-                    job["progress"] = max(job["progress"], float(event.get("progress", 0)))
+                    with _lock:
+                        job = _jobs.get(job_id)
+                        if not job or job["status"] == "cancelled":
+                            process.kill()
+                            return
+                        job["stage"] = {
+                            "conditioning": "Preparing prompt",
+                            "sampling": "Generating video",
+                            "decoding": "Rendering video and audio",
+                        }.get(stage, "Generating")
+                        job["progress"] = max(job["progress"], progress)
                 elif event.get("event") in ("progress", "block_progress"):
                     total = max(1, int(event.get("total_pairs", 1)))
                     done = int(event.get("completed_pairs", 0))
-                    job["stage"] = "Generating video"
-                    job["progress"] = max(job["progress"], min(0.86, 0.08 + 0.78 * done / total))
+                    with _lock:
+                        job = _jobs.get(job_id)
+                        if not job or job["status"] == "cancelled":
+                            process.kill()
+                            return
+                        job["stage"] = "Generating video"
+                        job["progress"] = max(job["progress"], min(0.86, 0.08 + 0.78 * done / total))
+            except (TypeError, ValueError, OverflowError) as event_error:
+                print(f"[lite-video] Ignoring malformed engine event: {event_error}; line={raw_line[:240]!r}", file=sys.stderr, flush=True)
+                continue
         code = process.wait()
         if code != 0 or result.get("status") != "ok" or not output.is_file():
             detail = result.get("error") or result.get("error_type") or f"Engine exited with code {code}."
