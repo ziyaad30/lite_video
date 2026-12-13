@@ -471,3 +471,15 @@
 - [x] Add the first canonical joint Euler update (sigma 1.0 → 0.99375), checking both modalities change and remain finite; CFG off.
 - [ ] Run `python debugging\\test_real_input_conditioned_paired_blocks.py` and inspect final JSON plus cleanup memory.
 - [ ] If the first real step passes, implement the full canonical eight-step distilled schedule and validate arbitrary positive step counts without an artificial upper cap.
+
+
+### 2026-12-13 — Real first joint denoising step PASS; multi-step sampler gate
+- [x] Execute all 48 real paired blocks with real input preparation, real Gemma conditioning, real output heads and a real first joint Euler update. Both modalities changed and remained finite; CUDA cleanup passed.
+- [x] Implement repeated latent re-projection, sigma-dependent AdaLN/timestep embeddings, output heads and joint Euler updates for every sampler interval.
+- [x] Preserve the exact canonical 8-step distilled schedule by default; provide piecewise-linear schedule resampling for arbitrary positive step counts, with no upper cap and rejection of non-positive values.
+- [x] Add per-step/block progress accounting and per-step finite/update checks.
+- [x] Add checkpoint-free schedule tests covering 1, 2, 8, 20, 21, 40 and 100 steps, plus invalid non-positive values.
+- [ ] Run `python debugging\\test_distilled_sigma_schedule.py`.
+- [ ] Run `python debugging\\test_real_input_conditioned_paired_blocks.py --steps 2` and inspect both step summaries, 96 block-step pairs and cleanup memory.
+- [ ] After the 2-step integration passes, run the exact canonical 8-step schedule with the default command.
+- [ ] Only after full 8-step sampling passes, move to reusable sampler/pipeline integration. Keep strict five-stage model residency and per-(step,block) progress/cancellation requirements.
