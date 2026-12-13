@@ -99,5 +99,6 @@
 - [ ] Run syntax/import smoke test in the user's environment.
 - [ ] Verify the connector block state-dict names/shapes match all 16 GGUF parameters per block for both video and audio connectors.
 - [ ] Run one connector with actual GGUF weights; verify CPU-staged block → CUDA execution → CPU release, output shape, mask behavior, finite values, and memory cleanup.
-- [ ] Obtain/document the conditioning entry-point module, custom llama.cpp layer-capture binding provenance, Gemma model filename, aggregate projection checkpoint filename/hash, and successful conditioning JSON.
-- [ ] Only after those checks, mark the complete LTX-2.3 conditioning stage as validated.
+- [x] Add the user-provided conditioning entry point as root-level `conditioning_v23.py`.
+- [ ] Document the custom llama.cpp layer-capture binding provenance, Gemma model filename, aggregate projection checkpoint filename/hash, and successful conditioning JSON.
+- [ ] Run reproducible syntax/import and actual local conditioning tests from this repository; only then mark the complete conditioning stage as repository-validated.
