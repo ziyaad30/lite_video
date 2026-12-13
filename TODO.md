@@ -92,3 +92,12 @@
 - [x] Confirmed video/audio hidden widths (4096/2048), FFN expansion widths (16384/8192), and asymmetric AV projection dimensions.
 - [ ] Build an activation-lifetime diagnostic for one block, with explicit video/audio token-count inputs. Measure modality state, self/text attention intermediates, pre-AV snapshots, directional AV intermediates, FFN expansion tensors, peak allocated/reserved VRAM, and cleanup. Keep synthetic activation tests clearly distinguished from a true numerical model-forward test.
 - [ ] After activation lifetime behavior is measured, implement and validate actual per-module quantized projection/attention operations. Do not load an entire transformer block's dequantized weights to GPU at once; preserve sequential staging and the available-VRAM guard.
+
+
+### Conditioning source intake — connector added
+- [x] Add user-provided standalone `embeddings_connector.py` to the repository.
+- [ ] Run syntax/import smoke test in the user's environment.
+- [ ] Verify the connector block state-dict names/shapes match all 16 GGUF parameters per block for both video and audio connectors.
+- [ ] Run one connector with actual GGUF weights; verify CPU-staged block → CUDA execution → CPU release, output shape, mask behavior, finite values, and memory cleanup.
+- [ ] Obtain/document the conditioning entry-point module, custom llama.cpp layer-capture binding provenance, Gemma model filename, aggregate projection checkpoint filename/hash, and successful conditioning JSON.
+- [ ] Only after those checks, mark the complete LTX-2.3 conditioning stage as validated.
