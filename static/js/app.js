@@ -7,10 +7,10 @@ prompt.addEventListener("input",()=>$("count").textContent=prompt.value.length+"
 preview.addEventListener("loadedmetadata",()=>{$("empty").hidden=true;$("output-state").textContent="COMPLETE";$("meta").textContent=preview.videoWidth+" × "+preview.videoHeight+" · "+preview.duration.toFixed(2)+" sec · video + audio";});
 form.addEventListener("submit",async e=>{
  e.preventDefault();$("notice").hidden=true;
- const width=Number($("width").value),height=Number($("height").value);
- if(!prompt.value.trim()||!Number.isInteger(width)||!Number.isInteger(height)||width<=0||height<=0||width%32||height%32){$("notice").textContent="Enter a prompt and valid dimensions (multiples of 32).";$("notice").hidden=false;return;}
+ const width=Number($("width").value),height=Number($("height").value),steps=Number($("steps").value);
+ if(!prompt.value.trim()||!Number.isInteger(width)||!Number.isInteger(height)||width<=0||height<=0||!Number.isInteger(steps)||steps<=0||width%32||height%32){$("notice").textContent="Enter a prompt, valid dimensions (multiples of 32), and a positive whole-number step count.";$("notice").hidden=false;return;}
  $("generate").disabled=true;$("generate").textContent="STARTING…";$("output-state").textContent="GENERATING";$("state").textContent="GENERATING";setProgress(.01,"Starting generation");startedAt=Date.now();clockHandle=setInterval(()=>$("elapsed").textContent=elapsed(),500);
- try{const r=await fetch("/api/run",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt:prompt.value.trim(),width,height})});const data=await r.json();if(!r.ok)throw new Error(data.error||"Could not start generation.");activeJob=data.job_id;poll();}
+ try{const r=await fetch("/api/run",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt:prompt.value.trim(),width,height,steps})});const data=await r.json();if(!r.ok)throw new Error(data.error||"Could not start generation.");activeJob=data.job_id;poll();}
  catch(err){fail(err.message);}
 });
 async function poll(){if(!activeJob)return;try{const r=await fetch("/api/jobs/"+activeJob);const j=await r.json();setProgress(j.progress||0,j.stage||"Generating");if(j.status==="complete"){preview.src=j.video_url;$("download").href=j.video_url+"/download";$("download").hidden=false;$("state").textContent="COMPLETE";$("output-state").textContent="COMPLETE";$("generate").disabled=false;$("generate").innerHTML="<span>↻</span> GENERATE ANOTHER";clearInterval(clockHandle);$("elapsed").textContent=elapsed();activeJob=null;return;}if(j.status==="error"){fail(j.error||"Generation failed.");return;}if(j.status==="cancelled"){fail("Generation cancelled.");return;}pollHandle=setTimeout(poll,1000);}catch(err){fail(err.message);}}
