@@ -25,9 +25,9 @@ if str(DEBUG) not in sys.path:
 
 from management.settings import LTX_GGUF, VIDEO_VAE, AUDIO_VAE
 from inspect_t2v_latent_geometry import build_geometry, checkpoint_config
-from test_gguf_transformer_input_projection import read_config, f32_tensor, project
+from test_gguf_transformer_input_projection import read_config, project
 import test_gguf_adaln_timestep as adaln
-from test_gguf_adaln_timestep import read_config as read_adaln_config, index_tensors, run_adaln, add_table, tensor_cpu
+from test_gguf_adaln_timestep import index_tensors, run_adaln, add_table, tensor_cpu
 from ltx_video_rope import make_video_patch_position_grid, video_split_rope_frequencies
 from test_gguf_audio_block_prefix import audio_position_bounds, audio_split_rope
 from test_gguf_bidirectional_av_cross_attention import temporal_bounds
