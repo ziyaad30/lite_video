@@ -341,11 +341,13 @@ Test fix pushed: debugging/test_gguf_sequential_block_cuda_cycle.py now calls Wi
 - Added root-level `embeddings_connector.py`, supplied by the user, as the standalone PyTorch implementation imported by the conditioning module through `Path(__file__).with_name("embeddings_connector.py")`.
 - Provides 1D connector attention, gated attention, split RoPE, residual FFN, learned-register suffix handling, final RMSNorm, and optional per-block CPU↔execution-device movement.
 - No ComfyUI imports. This file was committed as user-provided current-project source; no old private repository code was accessed or reused.
-- Important: the file has been committed but has NOT yet been locally syntax/runtime tested against the user's installed PyTorch or actual GGUF connector tensors. Do not call the conditioning stage validated until state-dict mapping, connector output shapes, finite values, and GPU block residency are tested.
-- This is not the complete conditioning package. Remaining required information/artifacts:
-  1. Conditioning entry-point module containing Gemma capture + aggregate projection + GGUF connector loading.
-  2. Exact custom llama.cpp build/commit or patch exposing `llama_get_gemma3_layer_outputs`.
+- Important: both source files have been committed but have NOT yet been independently re-tested in the current project environment. The user reports this conditioning implementation was used successfully in their beta workflow; repository validation still needs a reproducible local smoke test and actual GGUF connector state-dict/output checks.
+- Remaining required information/artifacts:
+  1. Exact custom llama.cpp build/commit or patch exposing `llama_get_gemma3_layer_outputs`.
   3. Exact Gemma GGUF filename/path (model binary remains local).
   4. Exact LTX-2.3 aggregate projection safetensors filename/path and SHA-256 (checkpoint binary remains local).
   5. Compact successful local conditioning test output, if available.
 - Connector parameter names are designed to match the loader's per-block `state_dict()` traversal, including `ff.net.0.proj.*` and `ff.net.2.*`; this mapping still needs a local test against the actual connector tensors.
+
+- Added root-level `conditioning_v23.py`, containing the user-provided Gemma layer capture, V2 feature normalization/layout, chunked BF16 aggregate projection on CUDA, GGUF connector parameter loading, video/audio connector execution, and final 6144-wide AV context packaging. It resolves `embeddings_connector.py` from the same directory, matching the root-level file placement.
+- The conditioning code expects model files to be supplied by path; no large model/checkpoint binaries were committed.
