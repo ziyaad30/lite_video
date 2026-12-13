@@ -393,3 +393,9 @@ Test fix pushed: debugging/test_gguf_sequential_block_cuda_cycle.py now calls Wi
 - Do not assume this is merely allocator cache: `memory_allocated()` reports live PyTorch allocations, unlike reserved-but-unused cache. The exact owner remains unidentified.
 - Added a bounded diagnostic that inspects GC-tracked Python objects after the cleanup snapshot and reports up to 12 CUDA tensor shape/dtype groups and their aggregate bytes. It does not retain tensor objects in the output. This should distinguish Python-referenced tensors from allocations owned outside ordinary GC-tracked tensor objects; if the report is empty or totals differ, use allocator snapshot/record-function instrumentation next.
 - Next action is to inspect the returned `live_cuda_tensors` field, then fix the actual owner. Do not loosen the release tolerance or claim success to hide the leak.
+
+
+### 2026-12-13 — CUDA allocator snapshot replaces Python GC scan
+- The Python GC scan returned an empty CUDA tensor list while allocator accounting still showed 9,568,256 allocated bytes. This is not proof of an allocator leak: many PyTorch tensor objects are not visible through `gc.get_objects()`, so that scan cannot identify ownership reliably.
+- Removed the GC tensor-type scan (which also triggered a `torch.distributed.reduce_op` deprecation warning) and added a bounded `torch.cuda.memory._snapshot()` report. It captures active allocated blocks, total active bytes, and up to 12 largest blocks with their most recent recorded stack frames.
+- The release assertion remains unchanged. Next run should identify whether the remaining blocks are live allocations and, where allocator history is available, their Python allocation sites.
