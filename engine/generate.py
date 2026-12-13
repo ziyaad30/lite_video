@@ -90,6 +90,8 @@ def _conditioning_worker(send_conn, prompt, gemma_path, projection_path,
             "mask_all_valid": bool(mask_array.all()),
         }))
     except Exception as exc:
+        import traceback
+        traceback.print_exc(file=sys.stderr)
         try:
             send_conn.send(("error", type(exc).__name__, str(exc)[:240]))
         except Exception:
@@ -637,6 +639,8 @@ def main():
         print(json.dumps(result, separators=(",", ":")))
         return 0 if result["status"] == "ok" else 1
     except Exception as exc:
+        import traceback
+        traceback.print_exc(file=sys.stderr)
         print(json.dumps({
             "status": "error",
             "test": "real_input_conditioned_video_audio_generation",
