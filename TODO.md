@@ -455,3 +455,11 @@
 - [ ] NEXT: run `python debugging\\inspect_transformer_output_head.py` and return the compact JSON. Implement the exact real GGUF final output heads (norm, timestep scale/shift, projection) using discovered names/shapes/types, then validate finite video/audio velocity and x0 outputs.
 - [ ] After output-head validation, implement a single real joint video/audio Euler denoising step and verify both latent states change, remain finite, and use the correct current/next sigma values. Then expand to the canonical 8-step distilled schedule.
 - [ ] Keep CFG disabled for the distilled path. Do not use the 2.5+ ancestral sampler for this 2.3 checkpoint.
+
+
+### 2026-12-13 — Output-head diagnostic added
+- [x] Inventory real GGUF video/audio output-head tensors and confirm their F32 shapes.
+- [x] Confirm upstream output-head ordering: retrieve timestep embedding (linear_2 output before the modulation SiLU), add learned two-row table (shift row 0, scale row 1), non-affine LayerNorm, affine modulation, then projection.
+- [ ] Run `python debugging\\test_real_gguf_output_heads_euler.py` to validate both real output heads and Euler arithmetic with synthetic hidden states.
+- [ ] Integrate validated output heads into the real 48-block traversal; preserve initial video/audio samples, use sigma 1.0 -> 0.99375, produce real velocity predictions, x0 and next latents, and verify both modalities change and remain finite. This is the first actual denoising-step gate.
+- [ ] After the first real joint step passes, implement and test the full canonical eight-step distilled schedule. CFG remains disabled.
