@@ -483,3 +483,13 @@
 - [ ] Run `python debugging\\test_real_input_conditioned_paired_blocks.py`. Set the top-level `TEST_STEPS` value in that file to an integer from 2 through 8; default is 2. No step-count command-line argument is used.
 - [ ] Inspect both step summaries, 96 block-step pairs and cleanup memory for the default 2-step run. Only increase `TEST_STEPS` when a longer validation is specifically needed; set it to 8 to test the exact canonical schedule.
 - [ ] Only after full 8-step sampling passes, move to reusable sampler/pipeline integration. Keep strict five-stage model residency and per-(step,block) progress/cancellation requirements.
+
+
+## Local Flask Studio — diagnostic interface
+
+- [x] Add a localhost-only Flask application with a separate templates/ HTML page, static/css/ stylesheet, and static/js/ client.
+- [x] Expose prompt input and selectable 2–8-step diagnostic runs; keep the diagnostic's editable TEST_STEPS = 2 as the default when launched directly.
+- [x] Stream block-step progress into the activity monitor, show elapsed time and final compact JSON summary, and provide process-tree cancellation.
+- [x] Keep the interface explicit that this diagnostic currently verifies final video/audio latents only; it does not decode VAE outputs or export playable media.
+- [ ] Run the Flask interface locally and validate a 2-step job from the browser.
+- [ ] After the full sampler and sequential VAE decode are integrated into the reusable pipeline, connect this same UI to the pipeline API rather than directly to a diagnostic script.
