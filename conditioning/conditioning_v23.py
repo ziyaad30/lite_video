@@ -44,8 +44,10 @@ def _trim_process_working_set() -> bool:
     return True
 
 
-def _trim_connector_block(block_index: int) -> bool:
-    """Release Python/CUDA temporaries and trim the Windows working set."""
+def _trim_connector_block(block_index: int, blocks_total: int = 8) -> bool:
+    """Trim the process working set every seven blocks and at the final boundary."""
+    if (block_index + 1) % 7 != 0 and block_index + 1 != blocks_total:
+        return False
     gc.collect()
     if torch.cuda.is_available():
         torch.cuda.synchronize()
