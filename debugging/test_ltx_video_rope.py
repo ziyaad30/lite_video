@@ -3,14 +3,24 @@
 from __future__ import annotations
 import json
 import torch
-from ltx_video_rope import make_video_position_grid, video_split_rope_frequencies, apply_video_split_rope
+from ltx_video_rope import make_video_position_grid, make_video_patch_position_grid, video_split_rope_frequencies, apply_video_split_rope
 
 
 def main():
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     dtype = torch.float16 if device.type == "cuda" else torch.float32
     tokens, heads, head_dim, inner_dim = 8, 32, 128, 4096
-    grid = make_video_position_grid(tokens, device)
+    grid = make_video_patch_position_grid(2, 2, 2, fps=24.0, device=device)
+    expected_first = torch.tensor([[0.0, 1.0 / 24.0], [0.0, 32.0], [0.0, 32.0]], device=device)
+    expected_next_width = torch.tensor([[0.0, 1.0 / 24.0], [0.0, 32.0], [32.0, 64.0]], device=device)
+    expected_next_height = torch.tensor([[0.0, 1.0 / 24.0], [32.0, 64.0], [0.0, 32.0]], device=device)
+    expected_next_frame = torch.tensor([[1.0 / 24.0, 9.0 / 24.0], [0.0, 32.0], [0.0, 32.0]], device=device)
+    coordinate_error = max(
+        float((grid[0, :, 0, :] - expected_first).abs().max().item()),
+        float((grid[0, :, 1, :] - expected_next_width).abs().max().item()),
+        float((grid[0, :, 2, :] - expected_next_height).abs().max().item()),
+        float((grid[0, :, 4, :] - expected_next_frame).abs().max().item()),
+    )
     cos, sin = video_split_rope_frequencies(grid, inner_dim=inner_dim, heads=heads, dtype=dtype)
 
     # Independent equation-level reference: flatten [token, frequency, axis].
@@ -36,7 +46,7 @@ def main():
     norm_error = float((x.float().norm(dim=-1) - y.float().norm(dim=-1)).abs().max().item())
     identity_error = float((x.float() - identity.float()).abs().max().item())
     result = {
-        "status": "ok" if y.shape == x.shape and torch.isfinite(y).all().item() and norm_error < 0.02 and identity_error < 0.02 and frequency_error < 0.001 else "error",
+        "status": "ok" if y.shape == x.shape and torch.isfinite(y).all().item() and norm_error < 0.02 and identity_error < 0.02 and frequency_error < 0.001 and coordinate_error < 1e-6 else "error",
         "test": "ltx_video_split_rope",
         "device": str(device),
         "dtype": str(dtype),
@@ -47,6 +57,9 @@ def main():
         "max_norm_error": round(norm_error, 7),
         "center_position_identity_error": round(identity_error, 7),
         "frequency_reference_max_error": round(frequency_error, 7),
+        "position_coordinate_max_error": round(coordinate_error, 7),
+        "position_geometry": [2, 2, 2],
+        "fps": 24.0,
     }
     print(json.dumps(result, separators=(",", ":")))
     if result["status"] != "ok":
