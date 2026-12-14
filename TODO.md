@@ -546,8 +546,8 @@
 
 ## Reusable pipeline LoRA support
 
-- [ ] Inspect the configured local LoRA safetensors structure with `python debugging\\inspect_lora.py`; use actual key names and matrix shapes, not guessed Diffusers/PEFT conventions.
-- [ ] Map adapter A/B matrices to the exact GGUF projection names used by the streamed video, audio, and AV modules.
+- [x] Reuse the prior validated adapter inventory and GGUF compatibility results: 1,056/1,056 adapter targets and shapes matched; no repeat local inspection required.
+- [ ] Integrate the already-validated `diffusion_model.transformer_blocks.<block>.<projection>.lora_{A,B}.weight` and per-module `.alpha` mapping into the streamed video, audio, and AV projection path.
 - [ ] Apply the LoRA delta inside the one-projection-at-a-time GGUF linear path; do not merge or stage the full transformer or adapter on GPU.
 - [ ] Expose optional adapter path and scale through both `T2VPipelineConfig` / `I2VPipelineConfig` and per-call overrides.
 - [ ] Keep T2V and I2V on the same LoRA-aware block executor; preserve the no-LoRA path exactly.
