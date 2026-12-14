@@ -120,38 +120,7 @@ def discover_pairs(handle):
                 continue
             stem = key[:-len(down_suffix)]
             up_key = stem + up_suffix
-            if up_key not in keys:
-                continue
-            down_shape = tuple(int(v) for v in handle.get_slice(key).get_shape())
-            up_shape = tuple(int(v) for v in handle.get_slice(up_key).get_shape())
-            pairs.append({
-                "stem": stem,
-                "down_key": key,
-                "up_key": up_key,
-                "down_shape": down_shape,
-                "up_shape": up_shape,
-                "format": down_suffix + " / " + up_suffix,
-            })
-            consumed.add(key)
-            consumed.add(up_key)
-            alpha_key = stem + ".alpha"
-            if alpha_key in keys:
-                consumed.add(alpha_key)
-            break
-    # The loop above's break is intentionally avoided per suffix: adapters
-    # commonly contain many layers using the same convention.
-    # Re-scan all keys for every recognized suffix without early termination.
-    pairs = []
-    consumed = set()
-    for down_suffix, up_suffix in PAIR_FORMATS:
-        for key in keys:
-            if not key.endswith(down_suffix):
-                continue
-            stem = key[:-len(down_suffix)]
-            up_key = stem + up_suffix
-            if up_key not in keys:
-                continue
-            if key in consumed or up_key in consumed:
+            if up_key not in keys or key in consumed or up_key in consumed:
                 continue
             pairs.append({
                 "stem": stem,
@@ -166,7 +135,6 @@ def discover_pairs(handle):
             if alpha_key in keys:
                 consumed.add(alpha_key)
     return pairs, keys, consumed
-
 
 def read_alpha(handle, stem: str, keys: set[str], rank: int) -> float:
     key = stem + ".alpha"
@@ -252,8 +220,16 @@ def main():
                 print(json.dumps(result, separators=(",", ":"), sort_keys=True))
                 return 1
 
+            unsupported = sorted(
+                key for key in keys
+                if any(marker in key.lower() for marker in (
+                    ".hada_", ".lokr_", ".oft_", ".boft_", ".dora_scale"
+                ))
+            )
+            has_dora = any(".dora_scale" in key.lower() for key in unsupported)
             numeric = None
-            if not args.skip_numeric:
+            numeric_skipped_reason = None
+            if not args.skip_numeric and not has_dora:
                 # Choose the smallest real matched base matrix to minimize RAM.
                 selected = min(matched, key=lambda item: math.prod(item["base_shape"]))
                 base_tensor, base_shape = base_tensors[selected["target"]]
@@ -289,21 +265,19 @@ def main():
                     "delta_norm": round(difference, 7),
                 }
                 del weight, down, up, x, base_output, delta, adapted
+            elif has_dora and not args.skip_numeric:
+                numeric_skipped_reason = "DoRA magnitude scaling is detected; this diagnostic does not emulate DoRA."
 
-            unsupported = sorted(
-                key for key in keys
-                if any(marker in key.lower() for marker in (
-                    ".hada_", ".lokr_", ".oft_", ".boft_", ".dora_scale"
-                ))
-            )
             result.update({
-                "status": "ok" if not mismatches else "partial",
+                "status": "ok" if not mismatches and not unsupported else "partial",
                 "adapter_pair_count": len(pairs),
                 "matched_count": len(matched),
                 "unmatched_count": len(unmatched),
                 "shape_mismatch_count": len(mismatches),
                 "recognized_formats": sorted({item["format"] for item in pairs}),
                 "numeric_projection_test": numeric,
+                "numeric_test_skipped_reason": numeric_skipped_reason,
+                "unsupported_adapter_marker_count": len(unsupported),
                 "unsupported_adapter_markers": unsupported[:args.max_report],
                 "unmatched_examples": unmatched[:args.max_report],
                 "shape_mismatch_examples": mismatches[:args.max_report],
