@@ -62,3 +62,12 @@ def test_pipeline_cores_do_not_delegate_to_each_other():
             elif isinstance(node, ast.Import):
                 imported.extend(alias.name for alias in node.names)
         assert not any(module in {"pipelines.t2v_pipeline", "pipelines.i2v_pipeline"} for module in imported)
+
+
+def test_public_pipelines_expose_in_memory_outputs_and_no_module_global_mutation():
+    for name in ("t2v_pipeline.py", "i2v_pipeline.py"):
+        source = (PIPELINES / name).read_text(encoding="utf-8")
+        tree = ast.parse(source)
+        assert 'output_type="np"' in source
+        assert "return_dict" in source
+        assert not any(isinstance(node, ast.Global) for node in ast.walk(tree))
