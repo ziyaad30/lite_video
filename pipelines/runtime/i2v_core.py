@@ -188,7 +188,7 @@ def run(args):
         sigmas = make_sigma_schedule(args.steps)
 
         # Stage 1: encode and unload the Video VAE before Gemma or transformer work.
-        print(json.dumps({"event": "stage", "stage": "image_encode"}), file=sys.stderr, flush=True)
+        print(json.dumps({"event": "stage", "stage": "image_encode", "progress": 0.00}), file=sys.stderr, flush=True)
         image_latent_cpu, vae_result = encode_reference(
             args.image, args.width, args.height, args.vae
         )
@@ -197,7 +197,7 @@ def run(args):
         torch.cuda.empty_cache()
 
         # Stage 2: use the same isolated real Gemma + connector conditioning path as T2V.
-        print(json.dumps({"event": "stage", "stage": "text_conditioning"}), file=sys.stderr, flush=True)
+        print(json.dumps({"event": "stage", "stage": "text_conditioning", "progress": 0.00}), file=sys.stderr, flush=True)
         context_array, mask_array, conditioning_info = run_conditioning_isolated(
             args.prompt, str(args.gemma), str(args.projection),
             str(args.gguf), args.gpu_layers,
@@ -216,7 +216,7 @@ def run(args):
             raise RuntimeError("text_conditioning_boundary_invalid")
 
         # Stage 3: actual GGUF transformer and sampler, with no app.py involvement.
-        print(json.dumps({"event": "stage", "stage": "i2v_sampling"}), file=sys.stderr, flush=True)
+        print(json.dumps({"event": "stage", "stage": "i2v_sampling", "progress": 0.00}), file=sys.stderr, flush=True)
         device = torch.device("cuda", torch.cuda.current_device())
         dtype = torch.float16
         torch.manual_seed(args.seed)
@@ -457,7 +457,7 @@ def run(args):
         torch.cuda.empty_cache()
         torch.cuda.synchronize(device)
 
-        print(json.dumps({"event": "stage", "stage": "video_audio_decode"}), file=sys.stderr, flush=True)
+        print(json.dumps({"event": "stage", "stage": "video_audio_decode", "progress": 0.00}), file=sys.stderr, flush=True)
         media_result = decode_i2v_latents_and_mux(
             video_latent_cpu, audio_latent_cpu, args
         )
