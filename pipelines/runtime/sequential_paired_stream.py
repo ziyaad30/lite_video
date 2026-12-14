@@ -22,7 +22,8 @@ import torch.nn.functional as F
 from gguf import GGUFReader
 
 from pipelines.runtime.video_attn1 import (
-    DEFAULT_GGUF, ProjectionTensors, cpu_values, index_block, linear_from_gguf, snapshot,
+    DEFAULT_GGUF, GGUFNameIndex, ProjectionTensors, cpu_values, index_block,
+    linear_from_gguf, snapshot,
 )
 from pipelines.runtime.video_block_prefix import (
     attention as video_attention, find_block_parameter,
@@ -77,35 +78,68 @@ def trim_working_set() -> bool:
     return True
 
 
-def block_tensors(reader, block: int, lora_store=None):
+def _indexed_ffn(tensor_index, block: int, module: str, width: int) -> dict:
+    prefix = f"transformer_blocks.{block}.{module}."
+    found = dict(tensor_index.module(block, module))
+    required = (
+        "net.0.proj.weight", "net.0.proj.bias",
+        "net.2.weight", "net.2.bias",
+    )
+    missing = [name for name in required if name not in found]
+    if missing:
+        raise RuntimeError("missing_ffn_parameters:" + module + ":" + ",".join(missing))
+    expected = {
+        "net.0.proj.weight": (4 * width, width),
+        "net.0.proj.bias": (4 * width,),
+        "net.2.weight": (width, 4 * width),
+        "net.2.bias": (width,),
+    }
+    for name, shape in expected.items():
+        actual = tuple(reversed([int(x) for x in found[name].shape]))
+        if actual != shape:
+            raise RuntimeError(
+                f"ffn_shape_mismatch:{module}:{name}:{actual}:expected:{shape}"
+            )
+    return found
+
+
+def _indexed_block_parameter(tensor_index, block: int, name: str):
+    target = f"transformer_blocks.{block}.{name}"
+    tensor = tensor_index.get(target)
+    if tensor is None:
+        raise RuntimeError("missing_parameter:" + target)
+    return tensor
+
+
+def block_tensors(reader, block: int, lora_store=None, tensor_index=None):
     modules = {}
     for key, module in (
         ("v_sa", "attn1"), ("v_ca", "attn2"),
         ("a_sa", "audio_attn1"), ("a_ca", "audio_attn2"),
         ("a2v", "audio_to_video_attn"), ("v2a", "video_to_audio_attn"),
     ):
-        found = index_block(reader, block, module)
+        found = index_block(reader, block, module, tensor_index=tensor_index)
         found.pop("_has_gate")
         modules[key] = ProjectionTensors(
             found, lora_store=lora_store,
             lora_prefix=f"transformer_blocks.{block}.{module}.",
         )
     modules["v_ff"] = ProjectionTensors(
-        index_ffn(reader, block, "ff", VIDEO_WIDTH), lora_store=lora_store,
+        _indexed_ffn(tensor_index, block, "ff", VIDEO_WIDTH), lora_store=lora_store,
         lora_prefix=f"transformer_blocks.{block}.ff.",
     )
     modules["a_ff"] = ProjectionTensors(
-        index_ffn(reader, block, "audio_ff", AUDIO_WIDTH), lora_store=lora_store,
+        _indexed_ffn(tensor_index, block, "audio_ff", AUDIO_WIDTH), lora_store=lora_store,
         lora_prefix=f"transformer_blocks.{block}.audio_ff.",
     )
 
     tables = {
-        "v": cpu_values(find_block_parameter(reader, block, "scale_shift_table")),
-        "a": cpu_values(find_block_parameter(reader, block, "audio_scale_shift_table")),
-        "vp": cpu_values(find_block_parameter(reader, block, "prompt_scale_shift_table")),
-        "ap": cpu_values(find_block_parameter(reader, block, "audio_prompt_scale_shift_table")),
-        "vav": cpu_values(find_block_parameter(reader, block, "scale_shift_table_a2v_ca_video")),
-        "aav": cpu_values(find_block_parameter(reader, block, "scale_shift_table_a2v_ca_audio")),
+        "v": cpu_values(_indexed_block_parameter(tensor_index, block, "scale_shift_table")),
+        "a": cpu_values(_indexed_block_parameter(tensor_index, block, "audio_scale_shift_table")),
+        "vp": cpu_values(_indexed_block_parameter(tensor_index, block, "prompt_scale_shift_table")),
+        "ap": cpu_values(_indexed_block_parameter(tensor_index, block, "audio_prompt_scale_shift_table")),
+        "vav": cpu_values(_indexed_block_parameter(tensor_index, block, "scale_shift_table_a2v_ca_video")),
+        "aav": cpu_values(_indexed_block_parameter(tensor_index, block, "scale_shift_table_a2v_ca_audio")),
     }
     expected = {
         "v": (9, VIDEO_WIDTH), "a": (9, AUDIO_WIDTH),
@@ -128,8 +162,8 @@ def block_tensors(reader, block: int, lora_store=None):
     return modules, tables, max_matrix_bytes
 
 
-def warm_first_block(reader, video, audio, device):
-    modules, tables, _ = block_tensors(reader, 0)
+def warm_first_block(reader, video, audio, device, tensor_index=None):
+    modules, tables, _ = block_tensors(reader, 0, tensor_index=tensor_index)
     for x, key in (
         (video, "v_sa"), (video, "v_ca"), (audio, "a_sa"),
         (audio, "a_ca"), (video, "a2v"), (audio, "v2a"),
@@ -156,8 +190,10 @@ def execute_block(reader, block, video, audio, v_context, a_context,
                   v_t, a_t, v_av_scale_t, a_av_scale_t,
                   v_av_gate_t, a_av_gate_t, v_grid, a_rope, v_av_rope,
                   device, dtype, safety_bytes, v_prompt_t=None, a_prompt_t=None,
-                  lora_store=None):
-    modules, tables, max_matrix_bytes = block_tensors(reader, block, lora_store)
+                  lora_store=None, tensor_index=None):
+    modules, tables, max_matrix_bytes = block_tensors(
+        reader, block, lora_store, tensor_index=tensor_index
+    )
     free_now, _ = torch.cuda.mem_get_info()
     if max_matrix_bytes + safety_bytes > free_now:
         raise RuntimeError(f"vram_safety_guard:block={block}:need={max_matrix_bytes + safety_bytes}:free={free_now}")
@@ -322,10 +358,11 @@ def run(args):
     gc.collect()
     torch.cuda.empty_cache()
     reader = GGUFReader(str(path), "r")
+    tensor_index = GGUFNameIndex(reader)
 
     warm_video = torch.zeros((1, args.video_tokens, VIDEO_WIDTH), device=device, dtype=dtype)
     warm_audio = torch.zeros((1, args.audio_tokens, AUDIO_WIDTH), device=device, dtype=dtype)
-    warm_first_block(reader, warm_video, warm_audio, device)
+    warm_first_block(reader, warm_video, warm_audio, device, tensor_index=tensor_index)
     del warm_video, warm_audio
     gc.collect()
     torch.cuda.empty_cache()
@@ -416,6 +453,7 @@ def run(args):
             reader, block, video, audio, v_context, a_context, v_t, a_t,
             v_av_scale_t, a_av_scale_t, v_av_gate_t, a_av_gate_t,
             v_grid, a_rope, v_av_rope, device, dtype, safety_bytes,
+            tensor_index=tensor_index,
         )
         torch.cuda.synchronize()
         peak_alloc = int(torch.cuda.max_memory_allocated())
