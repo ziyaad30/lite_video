@@ -57,9 +57,10 @@ class I2VPipeline:
             try: image.convert("RGB").save(temp.name); image_path=Path(temp.name)
             finally: temp.close()
         else: image_path=Path(image)
-        values=dict(width=width or c.width,height=height or c.height,
-                    frames=num_frames or c.num_frames,fps=frame_rate or c.frame_rate,
-                    steps=num_inference_steps or c.num_inference_steps,
+        values=dict(width=c.width if width is None else width,height=c.height if height is None else height,
+                    frames=c.num_frames if num_frames is None else num_frames,
+                    fps=c.frame_rate if frame_rate is None else frame_rate,
+                    steps=c.num_inference_steps if num_inference_steps is None else num_inference_steps,
                     seed=c.seed if seed is None else seed)
         if values["steps"] <= 0: raise ValueError("num_inference_steps_must_be_positive")
         output=Path(output_path) if output_path else Path(c.output_dir)/"i2v.mp4"
