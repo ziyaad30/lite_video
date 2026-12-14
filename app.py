@@ -43,7 +43,7 @@ def _worker(job_id: str, payload: dict) -> None:
         "--output", str(output),
     ]
     if image_path:
-        command.extend(["--image", str(image_path)])
+        command.insert(2, str(image_path))
     with _lock:
         _jobs[job_id].update(status="generating", stage="Starting", progress=0.01, started=time.time())
     try:
@@ -194,6 +194,8 @@ def run():
         return jsonify(error="The production generation engine is missing."), 503
     with _lock:
         if any(j["status"] in ("queued", "generating") for j in _jobs.values()):
+            if image_path:
+                image_path.unlink(missing_ok=True)
             return jsonify(error="A generation is already running."), 409
         job_id = secrets.token_urlsafe(12)
         _jobs[job_id] = {"id": job_id, "status": "queued", "stage": "Queued", "progress": 0.0, "created": time.time()}
