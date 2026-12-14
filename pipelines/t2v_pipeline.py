@@ -67,7 +67,7 @@ class T2VPipeline:
             gguf=str(c.transformer),gpu_layers=c.gpu_layers,safety_free_mib=c.safety_free_mib,
             seed=values["seed"],width=values["width"],height=values["height"],
             frames=values["frames"],fps=values["fps"],steps=values["steps"],
-            blocks=c.blocks,output=str(output))
+            blocks=c.blocks,output=str(output),video_vae=str(c.video_vae),audio_vae=str(c.audio_vae))
         capture=_ProgressCapture(progress_callback)
         stdout=io.StringIO()
         with contextlib.redirect_stderr(capture), contextlib.redirect_stdout(stdout):
@@ -76,19 +76,18 @@ class T2VPipeline:
         result=json.loads(lines[-1]) if lines else {"status":"error","error":"pipeline_returned_no_result"}
         if status != 0 or result.get("status") != "ok":
             raise RuntimeError(result.get("error","T2V generation failed"))
-        if output_type=="np":
-            result["video"]=str(output)
-        elif output_type!="path":
-            raise ValueError("output_type must be 'path' or 'np' (media is written as MP4)")
+        if output_type != "path":
+            raise ValueError("This pipeline writes a muxed MP4; output_type must be 'path'.")
         return result if return_dict else (str(output), result.get("media"))
 
 def _execute(args, progress_callback=None):
     global FRAMES, FPS, WIDTH, HEIGHT
     FRAMES, FPS, WIDTH, HEIGHT = int(args.frames), float(args.fps), int(args.width), int(args.height)
+    global VIDEO_VAE, AUDIO_VAE
+    VIDEO_VAE, AUDIO_VAE = Path(args.video_vae), Path(args.audio_vae)
     _core.FRAMES, _core.FPS, _core.WIDTH, _core.HEIGHT = FRAMES, FPS, WIDTH, HEIGHT
+    _core.VIDEO_VAE, _core.AUDIO_VAE = VIDEO_VAE, AUDIO_VAE
     steps = int(args.steps)
-    global FRAMES, FPS, WIDTH, HEIGHT
-    FRAMES, FPS, WIDTH, HEIGHT = int(args.frames), float(args.fps), int(args.width), int(args.height)
     if steps <= 0:
         raise ValueError("steps_must_be_positive")
     if min(FRAMES, WIDTH, HEIGHT) <= 0 or FPS <= 0:
