@@ -17,6 +17,7 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 from gguf import GGUFReader, dequantize
+from management.settings import GEMMA_N_BATCH, GEMMA_N_CTX
 from llama_cpp import Llama, llama_cpp as binding
 from safetensors import safe_open
 
@@ -65,8 +66,8 @@ def _capture_gemma_features(prompt: str, gemma_path: str, gpu_layers: int) -> to
     llm = Llama(
         model_path=str(Path(gemma_path).expanduser()),
         n_gpu_layers=int(gpu_layers),
-        n_ctx=max(512, min(8192, len(prompt) * 3)),
-        n_batch=128,
+        n_ctx=max(512, int(GEMMA_N_CTX)),
+        n_batch=int(GEMMA_N_BATCH),
         logits_all=True,
         use_mmap=True,
         verbose=False,
