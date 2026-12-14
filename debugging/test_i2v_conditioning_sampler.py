@@ -81,6 +81,66 @@ def encode_reference(path: Path, width: int, height: int, vae_path: Path):
             torch.cuda.empty_cache()
 
 
+def decode_i2v_latents_and_mux(video_latent, audio_latent, args):
+    """Decode both modalities sequentially, then mux and verify one MP4."""
+    import engine.generate as generation
+    from VAE.standalone_audio_vae.runtime import StandaloneAudioVAE
+
+    video_vae = audio_vae = None
+    frames = waveform = None
+    try:
+        video_vae = StandaloneVideoVAE(str(args.vae), allow_tiled_fallback=True)
+        frames = video_vae.decode(video_latent)
+        torch.cuda.synchronize()
+        expected_video = [1, args.frames, args.height, args.width, 3]
+        if list(frames.shape) != expected_video:
+            raise RuntimeError("video_vae_output_shape_invalid:" + str(list(frames.shape)))
+        video_vae.close()
+        video_vae = None
+        del video_latent
+        gc.collect()
+        torch.cuda.empty_cache()
+        torch.cuda.synchronize()
+
+        audio_vae = StandaloneAudioVAE(str(args.audio_vae), device="cuda")
+        waveform = audio_vae.decode(audio_latent)
+        torch.cuda.synchronize()
+        audio_shape = list(waveform.shape)
+        sample_rate = audio_vae.output_sample_rate
+        if len(audio_shape) != 3 or audio_shape[0] != 1 or audio_shape[1] != 2:
+            raise RuntimeError("audio_vae_output_shape_invalid:" + str(audio_shape))
+        audio_vae.close()
+        audio_vae = None
+        del audio_latent
+        gc.collect()
+        torch.cuda.empty_cache()
+        torch.cuda.synchronize()
+
+        # Reuse the already-tested mux implementation, supplying this run's FPS.
+        previous_fps = generation.FPS
+        try:
+            generation.FPS = float(args.fps)
+            mux_info = generation._write_joined_media(
+                frames, waveform, sample_rate, args.output
+            )
+        finally:
+            generation.FPS = previous_fps
+        return {
+            "video_vae": {"status": "ok", "shape": expected_video},
+            "audio_vae": {"status": "ok", "shape": audio_shape,
+                          "sample_rate": int(sample_rate)},
+            "mux": mux_info,
+        }
+    finally:
+        if video_vae is not None:
+            video_vae.close()
+        if audio_vae is not None:
+            audio_vae.close()
+        del frames, waveform
+        gc.collect()
+        torch.cuda.empty_cache()
+
+
 def per_token_adaln(tensors, prefix: str, width: int, coefficient: int,
                     active_timestep: float, conditioned_tokens: int,
                     total_tokens: int, device, dtype):
@@ -380,9 +440,36 @@ def run(args):
             del video_next, audio_next
             torch.cuda.synchronize(device)
 
+        output_shapes = [list(video_sample.shape), list(audio_sample.shape)]
+        video_latent_cpu = video_sample.detach().to(
+            device="cpu", dtype=torch.float32
+        ).contiguous()
+        audio_latent_cpu = audio_sample.detach().to(
+            device="cpu", dtype=torch.float32
+        ).contiguous()
+        del video_sample, audio_sample, image_latent, clean_video, video_denoise_mask
+        del v_context, a_context, tensors, input_tensors
+        del video_grid, audio_bounds, audio_rope, video_cross_bounds, video_cross_rope
+        del reader
+        reader = None
+        gc.collect()
+        torch.cuda.empty_cache()
+        torch.cuda.synchronize(device)
+
+        print(json.dumps({"event": "stage", "stage": "video_audio_decode"}), file=sys.stderr, flush=True)
+        media_result = decode_i2v_latents_and_mux(
+            video_latent_cpu, audio_latent_cpu, args
+        )
+        del video_latent_cpu, audio_latent_cpu
+        gc.collect()
+        torch.cuda.empty_cache()
+        torch.cuda.synchronize(device)
+
         result = {
             "status": "ok",
-            "test": "i2v_conditioning_sampler",
+            "test": "i2v_conditioning_video_audio",
+            "media": media_result,
+            "output_latent_shapes": output_shapes,
             "official_conditioning": {
                 "binding": "VideoConditionByLatentIndex",
                 "latent_index": 0,
@@ -465,6 +552,10 @@ def main():
     parser.add_argument("--projection", type=Path, default=CONNECTOR_PROJECTION)
     parser.add_argument("--vae", type=Path, default=VIDEO_VAE)
     parser.add_argument("--audio-vae", type=Path, default=AUDIO_VAE)
+    parser.add_argument(
+        "--output", type=Path,
+        default=ROOT / "outputs" / "debugging" / "i2v_conditioning_sampler.mp4",
+    )
     args = parser.parse_args()
     if args.gguf is None:
         parser.error("LTX GGUF path is not configured.")
