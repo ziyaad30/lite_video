@@ -7,3 +7,7 @@ heavyweight pipeline stages on one CUDA device.
 from threading import RLock
 
 GPU_EXECUTION_LOCK = RLock()
+
+
+class PipelineCancelledError(RuntimeError):
+    """Raised after the active transformer block has safely completed."""
