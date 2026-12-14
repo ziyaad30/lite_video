@@ -596,7 +596,7 @@ def main():
             "test": "gguf_sequential_paired_stream",
             "error_type": type(exc).__name__,
             "error": str(exc)[:220],
-            "elapsed_seconds": round(time.perf_counter() - started, 3),
+            "elapsed_seconds": round(time.perf_counter() - args.started, 3),
         }, separators=(",", ":")))
         raise SystemExit(1)
 
