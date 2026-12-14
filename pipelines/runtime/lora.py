@@ -21,10 +21,10 @@ class LoRAStore:
     ALPHA_SUFFIX = ".alpha"
 
     def __init__(self, path: str | Path, scale: float = 1.0):
-        self.path = Path(path).expanduser()
-        self.scale = float(scale)
-        if not math.isfinite(self.scale):
+        self.path = Path(path)
+        if not math.isfinite(scale):
             raise ValueError("lora_strength_must_be_finite")
+        self.scale = float(scale)
         if not self.path.is_file():
             raise FileNotFoundError(str(self.path))
 
