@@ -61,7 +61,7 @@ def _progress(job_id: str, event: dict) -> None:
                 total = max(1, int(event.get("total_pairs", 1)))
                 done = max(0, int(event.get("completed_pairs", 0)))
                 job["stage"] = "Generating video"
-                job["progress"] = max(job["progress"], min(0.86, 0.08 + 0.78 * done / total))
+                job["progress"] = max(job["progress"], min(1.0, done / total))
             except (TypeError, ValueError, OverflowError):
                 pass
 
@@ -75,7 +75,7 @@ def _worker(job_id: str, payload: dict) -> None:
         job = _jobs.get(job_id)
         if not job or job["status"] == "cancelled":
             return
-        job.update(status="generating", stage="Starting", progress=0.01, started=time.time())
+        job.update(status="generating", stage="Starting", progress=0.00, started=time.time())
 
     try:
         # Import the reusable APIs here so Flask can start without initializing
