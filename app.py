@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 import binascii
 import io
+import logging
 import json
 import os
 import secrets
@@ -14,6 +15,8 @@ from pathlib import Path
 
 from flask import Flask, abort, jsonify, render_template, request, send_file
 from PIL import Image
+
+logging.getLogger("werkzeug").setLevel(logging.ERROR)
 
 ROOT = Path(__file__).resolve().parent
 OUTPUTS = ROOT / "outputs" / "generated"
