@@ -156,9 +156,6 @@ def _execute(args, progress_callback=None):
     lora_store = None
     print(json.dumps({"event":"stage","stage":"conditioning","progress":0.02}),file=sys.stderr,flush=True)
     try:
-        if args.lora_path:
-            from pipelines.runtime.lora import LoRAStore
-            lora_store = LoRAStore(args.lora_path, args.lora_scale)
         ffmpeg_path = None
         if args.output is not None:
             ffmpeg_path = _ffmpeg_executable()
@@ -185,6 +182,9 @@ def _execute(args, progress_callback=None):
             raise RuntimeError("cpu_conditioning_boundary_data_invalid")
         conditioning_process_exited = True
         print(json.dumps({"event":"stage","stage":"sampling","progress":0.08}),file=sys.stderr,flush=True)
+        if args.lora_path:
+            from pipelines.runtime.lora import LoRAStore
+            lora_store = LoRAStore(args.lora_path, args.lora_scale)
 
         # Initialize the transformer-stage CUDA context only after the
         # conditioning child (and its llama_cpp/CUDA runtime) has exited.
@@ -430,6 +430,9 @@ def _execute(args, progress_callback=None):
             "audio_vae": media_result["audio_vae"],
             "ffmpeg": Path(ffmpeg_path).name if ffmpeg_path else None,
             "real_gguf_weights": True,
+            "lora": {"enabled": lora_store is not None,
+                     "scale": float(args.lora_scale) if lora_store is not None else 0.0,
+                     "adapter_modules": lora_store.module_count if lora_store is not None else 0},
             "production_geometry": {
                 "video_latent": list(video_shape), "video_tokens": video_tokens,
                 "audio_latent": list(audio_shape), "audio_tokens": audio_tokens,
