@@ -18,6 +18,7 @@ from management.settings import (
     CONNECTOR_PROJECTION,
     GEMMA_GGUF,
     LTX_GGUF,
+    LORA,
     VIDEO_VAE,
 )
 from pipelines import I2VPipeline, PipelineCancelledError, T2VPipeline
@@ -119,6 +120,8 @@ def _worker(job_id: str, payload: dict) -> None:
             "output_type": "path",
             "progress_callback": report,
             "cancel_callback": is_cancelled,
+            "lora_path": LORA if payload.get("lora_enabled") else None,
+            "lora_scale": payload.get("lora_strength", 1.0),
         }
         if image_path:
             result = pipeline(payload["prompt"], image_path, **pipeline_options)
@@ -214,12 +217,15 @@ def run():
     if width % 32 or height % 32:
         return jsonify(error="Width and height must be multiples of 32."), 400
 
-    # LoRA is deliberately not routed through the legacy CLI in this demo.
-    # The reusable pipeline API does not expose LoRA loading yet.
-    if data.get("lora_enabled") is True:
-        return jsonify(
-            error="LoRA is not available in demo_app.py yet; this app uses the reusable pipeline API."
-        ), 501
+    lora_enabled = data.get("lora_enabled") is True
+    try:
+        lora_strength = float(data.get("lora_strength", 1.0))
+    except (TypeError, ValueError, OverflowError):
+        return jsonify(error="Invalid LoRA strength."), 400
+    if not math.isfinite(lora_strength):
+        return jsonify(error="LoRA strength must be finite."), 400
+    if lora_enabled and not Path(LORA).is_file():
+        return jsonify(error="Configured LoRA adapter is missing: " + str(LORA)), 503
 
     image_path = None
     encoded_image = data.get("image_base64")
@@ -274,6 +280,8 @@ def run():
         "fps": fps,
         "steps": steps,
         "seed": resolved_seed,
+        "lora_enabled": lora_enabled,
+        "lora_strength": lora_strength,
     }
     if image_path:
         payload["image_path"] = str(image_path)
