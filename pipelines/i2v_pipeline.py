@@ -1,13 +1,43 @@
-"""Callable LTX-2.3 image-to-video pipeline API."""
+"""Reusable, engine-independent LTX-2.3 image-to-video pipeline API."""
 from __future__ import annotations
-import contextlib, io, json
-from dataclasses import dataclass
+
+import contextlib
+import io
+import json
+import tempfile
+from dataclasses import dataclass, replace
 from pathlib import Path
 from types import SimpleNamespace
+
 from PIL import Image
-import engine.i2v_pipeline as _engine
-from management.settings import LTX_GGUF, GEMMA_GGUF, CONNECTOR_PROJECTION, VIDEO_VAE, AUDIO_VAE
-from engine.t2v_pipeline import DEFAULT_BLOCKS
+
+from management.settings import (
+    LTX_GGUF, GEMMA_GGUF, CONNECTOR_PROJECTION, VIDEO_VAE, AUDIO_VAE,
+)
+from pipelines.runtime.generation import DEFAULT_BLOCKS
+from pipelines.runtime.i2v_core import run as _run
+from pipelines.runtime.session import GPU_EXECUTION_LOCK
+
+
+class _ProgressCapture(io.StringIO):
+    """Parse compact JSON progress events emitted by the internal runtime."""
+    def __init__(self, callback):
+        super().__init__()
+        self.callback = callback
+        self.pending = ""
+
+    def write(self, value):
+        self.pending += value
+        while "\\n" in self.pending:
+            line, self.pending = self.pending.split("\\n", 1)
+            try:
+                event = json.loads(line)
+            except (ValueError, TypeError):
+                continue
+            if self.callback and isinstance(event, dict):
+                self.callback(event)
+        return len(value)
+
 
 @dataclass
 class I2VPipelineConfig:
@@ -27,59 +57,96 @@ class I2VPipelineConfig:
     blocks: str = DEFAULT_BLOCKS
     output_dir: Path = Path("outputs/generated")
 
-class _ProgressCapture(io.StringIO):
-    def __init__(self, callback):
-        super().__init__(); self.callback=callback; self.pending=""
-    def write(self, value):
-        self.pending += value
-        while "\n" in self.pending:
-            line,self.pending=self.pending.split("\n",1)
-            try:
-                event=json.loads(line)
-                if self.callback and isinstance(event,dict): self.callback(event)
-            except (ValueError,TypeError): pass
-        return len(value)
 
 class I2VPipeline:
-    def __init__(self, config: I2VPipelineConfig | None = None, **overrides):
-        self.config=config or I2VPipelineConfig()
-        for key,value in overrides.items():
-            if not hasattr(self.config,key): raise TypeError(f"Unknown pipeline option: {key}")
-            setattr(self.config,key,value)
+    """Generate an audio/video MP4 conditioned on a reference image.
 
-    def __call__(self, prompt: str, image, *, width=None, height=None, num_frames=None,
-                 frame_rate=None, num_inference_steps=None, seed=None,
-                 output_path=None, return_dict=True, progress_callback=None):
-        c=self.config
+    The pipeline owns its configuration and invokes the implementation in
+    pipelines.runtime directly. It does not call the CLI-oriented engine.
+    """
+    def __init__(self, config: I2VPipelineConfig | None = None, **overrides):
+        self.config = replace(config) if config is not None else I2VPipelineConfig()
+        for key, value in overrides.items():
+            if not hasattr(self.config, key):
+                raise TypeError(f"Unknown pipeline option: {key}")
+            setattr(self.config, key, value)
+
+    def __call__(
+        self,
+        prompt: str,
+        image,
+        *,
+        width=None,
+        height=None,
+        num_frames=None,
+        frame_rate=None,
+        num_inference_steps=None,
+        seed=None,
+        output_path=None,
+        return_dict=True,
+        progress_callback=None,
+    ):
+        if not isinstance(prompt, str) or not prompt.strip():
+            raise ValueError("prompt_must_be_non_empty")
+        c = self.config
+        values = {
+            "width": c.width if width is None else width,
+            "height": c.height if height is None else height,
+            "frames": c.num_frames if num_frames is None else num_frames,
+            "fps": c.frame_rate if frame_rate is None else frame_rate,
+            "steps": c.num_inference_steps if num_inference_steps is None else num_inference_steps,
+            "seed": c.seed if seed is None else seed,
+        }
+        if isinstance(values["steps"], bool) or int(values["steps"]) != values["steps"] or values["steps"] <= 0:
+            raise ValueError("num_inference_steps_must_be_positive_integer")
+        if min(values["width"], values["height"], values["frames"]) <= 0 or values["fps"] <= 0:
+            raise ValueError("video_geometry_must_be_positive")
+
+        temporary_image = None
         if isinstance(image, Image.Image):
-            import tempfile
-            temp=tempfile.NamedTemporaryFile(suffix=".png",delete=False)
-            try: image.convert("RGB").save(temp.name); image_path=Path(temp.name)
-            finally: temp.close()
-        else: image_path=Path(image)
-        values=dict(width=c.width if width is None else width,height=c.height if height is None else height,
-                    frames=c.num_frames if num_frames is None else num_frames,
-                    fps=c.frame_rate if frame_rate is None else frame_rate,
-                    steps=c.num_inference_steps if num_inference_steps is None else num_inference_steps,
-                    seed=c.seed if seed is None else seed)
-        if values["steps"] <= 0: raise ValueError("num_inference_steps_must_be_positive")
-        output=Path(output_path) if output_path else Path(c.output_dir)/"i2v.mp4"
-        args=SimpleNamespace(image=image_path,prompt=prompt,width=values["width"],
-            height=values["height"],frames=values["frames"],fps=values["fps"],
-            steps=values["steps"],blocks=c.blocks,seed=values["seed"],
-            gpu_layers=c.gpu_layers,safety_free_mib=c.safety_free_mib,
-            gguf=Path(c.transformer),gemma=Path(c.gemma),projection=Path(c.connector),
-            vae=Path(c.video_vae),audio_vae=Path(c.audio_vae),output=output)
-        stdout=io.StringIO(); capture=_ProgressCapture(progress_callback)
+            handle = tempfile.NamedTemporaryFile(suffix=".png", delete=False)
+            temporary_image = Path(handle.name)
+            handle.close()
+            image.convert("RGB").save(temporary_image)
+            image_path = temporary_image
+        else:
+            image_path = Path(image).expanduser()
+            if not image_path.is_file():
+                raise FileNotFoundError(str(image_path))
+
+        output = Path(output_path) if output_path else Path(c.output_dir) / "i2v.mp4"
+        args = SimpleNamespace(
+            image=image_path,
+            prompt=prompt,
+            width=int(values["width"]),
+            height=int(values["height"]),
+            frames=int(values["frames"]),
+            fps=float(values["fps"]),
+            steps=int(values["steps"]),
+            seed=int(values["seed"]),
+            blocks=c.blocks,
+            gpu_layers=int(c.gpu_layers),
+            safety_free_mib=int(c.safety_free_mib),
+            gguf=Path(c.transformer),
+            gemma=Path(c.gemma),
+            projection=Path(c.connector),
+            vae=Path(c.video_vae),
+            audio_vae=Path(c.audio_vae),
+            output=output,
+        )
+        stdout = io.StringIO()
+        capture = _ProgressCapture(progress_callback)
         try:
-            with contextlib.redirect_stderr(capture), contextlib.redirect_stdout(stdout):
-                status=_engine.run(args)
-            lines=[line for line in stdout.getvalue().splitlines() if line.strip()]
-            result=json.loads(lines[-1]) if lines else {"status":"error","error":"pipeline_returned_no_result"}
+            with GPU_EXECUTION_LOCK:
+                with contextlib.redirect_stderr(capture), contextlib.redirect_stdout(stdout):
+                    status = _run(args)
+            lines = [line for line in stdout.getvalue().splitlines() if line.strip()]
+            result = json.loads(lines[-1]) if lines else {
+                "status": "error", "error": "pipeline_returned_no_result"
+            }
             if status != 0 or result.get("status") != "ok":
-                raise RuntimeError(result.get("error","I2V generation failed"))
-            return result if return_dict else (str(output),result.get("media"))
+                raise RuntimeError(result.get("error", "I2V generation failed"))
+            return result if return_dict else (str(output), result.get("media"))
         finally:
-            if isinstance(image,Image.Image):
-                try: image_path.unlink(missing_ok=True)
-                except OSError: pass
+            if temporary_image is not None:
+                temporary_image.unlink(missing_ok=True)
