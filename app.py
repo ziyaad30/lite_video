@@ -20,8 +20,8 @@ OUTPUTS = ROOT / "outputs" / "generated"
 ENGINE = ROOT / "engine" / "generate.py"
 I2V_ENGINE = ROOT / "engine" / "i2v_pipeline.py"
 UPLOADS = ROOT / "outputs" / "uploads"
-app.config["MAX_CONTENT_LENGTH"] = 24 * 1024 * 1024
 app = Flask(__name__)
+app.config["MAX_CONTENT_LENGTH"] = 24 * 1024 * 1024
 _jobs: dict[str, dict] = {}
 _lock = threading.RLock()
 
@@ -61,7 +61,7 @@ def _worker(job_id: str, payload: dict) -> None:
         result = {}
         assert process.stdout is not None
         for line in process.stdout:
-            raw_line = line.rstrip("\\r\\n")
+            raw_line = line.rstrip("\r\n")
             if not raw_line:
                 continue
             # Every engine line (including Python tracebacks) is visible in
