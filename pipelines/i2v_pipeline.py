@@ -28,7 +28,7 @@ class _ProgressCapture(io.StringIO):
 
     def write(self, value):
         self.pending += value
-        while "\\n" in self.pending:
+        while "\n" in self.pending:
             line, self.pending = self.pending.split("\\n", 1)
             try:
                 event = json.loads(line)
@@ -62,7 +62,7 @@ class I2VPipeline:
     """Generate an audio/video MP4 conditioned on a reference image.
 
     The pipeline owns its configuration and invokes the implementation in
-    pipelines.runtime directly. It does not call the CLI-oriented engine.
+    pipelines.runtime directly and does not depend on the CLI layer.
     """
     def __init__(self, config: I2VPipelineConfig | None = None, **overrides):
         self.config = replace(config) if config is not None else I2VPipelineConfig()
@@ -83,6 +83,7 @@ class I2VPipeline:
         num_inference_steps=None,
         seed=None,
         output_path=None,
+        output_type="path",
         return_dict=True,
         progress_callback=None,
     ):
@@ -146,6 +147,8 @@ class I2VPipeline:
             }
             if status != 0 or result.get("status") != "ok":
                 raise RuntimeError(result.get("error", "I2V generation failed"))
+            if output_type != "path":
+                raise ValueError("This pipeline currently returns a muxed MP4; output_type must be path.")
             return result if return_dict else (str(output), result.get("media"))
         finally:
             if temporary_image is not None:
