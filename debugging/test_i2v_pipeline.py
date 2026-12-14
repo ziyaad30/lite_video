@@ -52,7 +52,7 @@ def report_progress(event, started):
         steps = event.get("steps", "?")
         block = event.get("block", "?")
         print(
-            f"\\r[i2v] Sampling: {percent:5.1f}% "
+            f"\r[i2v] Sampling: {percent:5.1f}% "
             f"| step {step}/{steps} | block {block} "
             f"| {completed}/{total} block-step pairs "
             f"| {elapsed:6.1f}s",
