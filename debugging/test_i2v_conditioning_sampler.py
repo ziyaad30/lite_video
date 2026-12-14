@@ -537,7 +537,7 @@ def run(args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("image", type=Path, help="Reference image")
-    parser.add_argument("--prompt", default="A cinematic continuation of the supplied reference image.")
+    parser.add_argument("--prompt", default="The woman smiles, looks at the camera and says 'wow, this is truly amazing... and it works'")
     parser.add_argument("--width", type=int, default=512)
     parser.add_argument("--height", type=int, default=288)
     parser.add_argument("--frames", type=int, default=73)
