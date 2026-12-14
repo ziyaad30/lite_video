@@ -46,7 +46,7 @@ def cache_key(prompt, gemma_path, projection_path, gguf_path, gpu_layers):
 
 
 def _cache_path(key):
-    return CACHE_DIR / f"{key}.pt"
+    return CACHE_DIR / "prepared_conditioning.pt"
 
 
 def load_conditioning(key):
@@ -55,7 +55,8 @@ def load_conditioning(key):
         return None
     try:
         payload = torch.load(path, map_location="cpu", weights_only=True)
-        if not isinstance(payload, dict) or payload.get("version") != CACHE_VERSION:
+        if (not isinstance(payload, dict) or payload.get("version") != CACHE_VERSION
+                or payload.get("key") != key):
             return None
         context = payload.get("context")
         mask = payload.get("attention_mask")
@@ -70,7 +71,7 @@ def load_conditioning(key):
             return None
         os.utime(path, None)
         return context.contiguous().numpy(), mask.contiguous().numpy()
-    except (OSError, RuntimeError, ValueError, EOFError, TypeError):
+    except Exception:
         return None
 
 
@@ -88,6 +89,7 @@ def save_conditioning(key, context_array, mask_array):
     try:
         torch.save({
             "version": CACHE_VERSION,
+            "key": key,
             "context": context,
             "attention_mask": mask,
         }, temporary)
