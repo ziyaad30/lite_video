@@ -97,15 +97,24 @@ def main() -> int:
 
     started = time.perf_counter()
     vae = None
+    stage = "preprocess"
+    dimensions = {}
     try:
         original_size, resized_size, cropped_size, pixels = preprocess_reference_image(
             args.image, args.width, args.height
         )
+        dimensions = {
+            "original_rgb": list(original_size),
+            "resized_cover": list(resized_size),
+            "center_crop": list(cropped_size),
+        }
 
+        stage = "vae_load"
         vae = StandaloneVideoVAE(str(args.vae))
         if torch.cuda.is_available():
             torch.cuda.reset_peak_memory_stats()
 
+        stage = "vae_encode"
         latent = vae.encode(pixels)
         finite = bool(torch.isfinite(latent).all().item())
         expected_spatial = (args.height // 32, args.width // 32)
@@ -155,6 +164,8 @@ def main() -> int:
         print(json.dumps({
             "status": "error",
             "test": "i2v_resize_crop_encode",
+            "stage": stage,
+            "dimensions": dimensions,
             "error": f"{type(exc).__name__}: {exc}",
         }, separators=(",", ":")))
         return 1
