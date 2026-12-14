@@ -116,14 +116,9 @@ def decode_i2v_latents_and_mux(video_latent, audio_latent, args):
         torch.cuda.synchronize()
 
         # Reuse the already-tested mux implementation, supplying this run's FPS.
-        previous_fps = generation.FPS
-        try:
-            generation.FPS = float(args.fps)
-            mux_info = _write_joined_media(
-                frames, waveform, sample_rate, args.output, args.fps
-            )
-        finally:
-            generation.FPS = previous_fps
+        mux_info = _write_joined_media(
+            frames, waveform, sample_rate, args.output, float(args.fps)
+        )
         return {
             "video_vae": {"status": "ok", "shape": expected_video},
             "audio_vae": {"status": "ok", "shape": audio_shape,
