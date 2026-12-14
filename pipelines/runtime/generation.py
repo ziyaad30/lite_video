@@ -214,7 +214,7 @@ def _ffmpeg_executable():
         raise RuntimeError("ffmpeg_not_found_install_ffmpeg_or_imageio_ffmpeg") from exc
 
 
-def _write_joined_media(frames, waveform, sample_rate, output_path):
+def _write_joined_media(frames, waveform, sample_rate, output_path, fps: float):
     frames = frames.detach().to(device="cpu", dtype=torch.float32).contiguous()
     waveform = waveform.detach().to(device="cpu", dtype=torch.float32).contiguous()
     if frames.ndim != 5 or frames.shape[0] != 1 or frames.shape[-1] != 3:
@@ -235,7 +235,7 @@ def _write_joined_media(frames, waveform, sample_rate, output_path):
         encode_cmd = [
             ffmpeg, "-y", "-loglevel", "error", "-f", "rawvideo",
             "-pix_fmt", "rgb24", "-video_size", f"{width}x{height}",
-            "-framerate", str(FPS), "-i", "pipe:0", "-an",
+            "-framerate", str(float(fps)), "-i", "pipe:0", "-an",
             "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
             "-pix_fmt", "yuv420p", str(silent_video),
         ]
@@ -274,21 +274,21 @@ def _write_joined_media(frames, waveform, sample_rate, output_path):
     return {
         "path": str(output_path), "bytes": output_path.stat().st_size,
         "video_frames": int(frame_count), "width": int(width), "height": int(height),
-        "fps": FPS, "audio_sample_rate": int(sample_rate), "audio_channels": 2,
+        "fps": float(fps), "audio_sample_rate": int(sample_rate), "audio_channels": 2,
         "audio_samples": int(audio.shape[-1]), "video_stream": True, "audio_stream": True,
     }
 
 
-def decode_latents_and_mux(video_latent, audio_latent, output_path):
+def decode_latents_and_mux(video_latent, audio_latent, output_path, *, video_vae_path, audio_vae_path, frames_count, width, height, fps):
     from VAE.standalone_video_vae.runtime import StandaloneVideoVAE
     from VAE.standalone_audio_vae.runtime import StandaloneAudioVAE
     video_vae = audio_vae = frames = waveform = None
     try:
-        video_vae = StandaloneVideoVAE(str(VIDEO_VAE), allow_tiled_fallback=True)
+        video_vae = StandaloneVideoVAE(str(video_vae_path), allow_tiled_fallback=True)
         frames = video_vae.decode(video_latent)
         torch.cuda.synchronize()
         video_shape = list(frames.shape)
-        if video_shape != [1, FRAMES, HEIGHT, WIDTH, 3]:
+        if video_shape != [1, frames_count, height, width, 3]:
             raise RuntimeError(f"video_vae_output_shape_invalid:{video_shape}")
         video_vae.close()
         video_vae = None
@@ -297,7 +297,7 @@ def decode_latents_and_mux(video_latent, audio_latent, output_path):
         torch.cuda.empty_cache()
         torch.cuda.synchronize()
 
-        audio_vae = StandaloneAudioVAE(str(AUDIO_VAE), device="cuda")
+        audio_vae = StandaloneAudioVAE(str(audio_vae_path), device="cuda")
         waveform = audio_vae.decode(audio_latent)
         torch.cuda.synchronize()
         sample_rate = audio_vae.output_sample_rate
@@ -310,7 +310,7 @@ def decode_latents_and_mux(video_latent, audio_latent, output_path):
         gc.collect()
         torch.cuda.empty_cache()
         torch.cuda.synchronize()
-        mux_info = _write_joined_media(frames, waveform, sample_rate, output_path)
+        mux_info = _write_joined_media(frames, waveform, sample_rate, output_path, fps)
         return {
             "video_vae": {"status": "ok", "shape": video_shape},
             "audio_vae": {"status": "ok", "shape": audio_shape, "sample_rate": sample_rate},
