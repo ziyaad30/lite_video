@@ -554,7 +554,7 @@ def main():
     parser.add_argument("--audio-vae", type=Path, default=AUDIO_VAE)
     parser.add_argument(
         "--output", type=Path,
-        default=ROOT / "outputs" / "debugging" / "i2v_conditioning_sampler.mp4",
+        default=ROOT / "outputs" / "generated" / "i2v_default.mp4",
     )
     args = parser.parse_args()
     if args.gguf is None:
