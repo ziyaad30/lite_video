@@ -11,6 +11,7 @@ def main():
     result = pipe(
         "A small red fox walks through a snowy forest at sunrise.",
         output_path=Path("outputs/generated/reusable_t2v_test.mp4"),
+        output_type="path",
         progress_callback=events.append,
     )
     print(json.dumps({
