@@ -160,9 +160,10 @@ def run():
         width, height = int(data.get("width", 512)), int(data.get("height", 288))
         frames, fps = int(data.get("frames", 73)), float(data.get("fps", 24))
         steps = int(data.get("steps", 2))
+        seed = int(data.get("seed", -1))
     except (TypeError, ValueError, OverflowError):
         return jsonify(error="Invalid generation settings."), 400
-    if min(width, height) <= 0 or fps <= 0 or steps <= 0:
+    if min(width, height) <= 0 or fps <= 0 or steps <= 0 or seed < -1:
         return jsonify(error="Width, height, FPS and steps must be positive."), 400
     if frames < 9 or frames > 481 or (frames - 9) % 8:
         return jsonify(error="Frames must be 9 + 8k: 9, 17, 25, …, 481 (up to 20 seconds at 24 FPS)."), 400
@@ -199,7 +200,8 @@ def run():
             return jsonify(error="A generation is already running."), 409
         job_id = secrets.token_urlsafe(12)
         _jobs[job_id] = {"id": job_id, "status": "queued", "stage": "Queued", "progress": 0.0, "created": time.time()}
-    payload = {"prompt": prompt, "width": width, "height": height, "frames": frames, "fps": fps, "steps": steps}
+    resolved_seed = secrets.randbelow(2**31) if seed == -1 else seed
+    payload = {"prompt": prompt, "width": width, "height": height, "frames": frames, "fps": fps, "steps": steps, "seed": resolved_seed}
     if image_path:
         payload["image_path"] = str(image_path)
     threading.Thread(target=_worker, args=(job_id, payload), daemon=True).start()
