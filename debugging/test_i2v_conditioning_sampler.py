@@ -21,7 +21,7 @@ from pathlib import Path
 import numpy as np
 import torch
 from gguf import GGUFReader
-from safetensors.torch import safe_open
+from safetensors import safe_open
 import torch.nn.functional as F
 
 ROOT = Path(__file__).resolve().parents[1]
