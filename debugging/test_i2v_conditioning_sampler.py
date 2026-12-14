@@ -39,9 +39,7 @@ from engine.runtime.inspect_t2v_latent_geometry import build_geometry, checkpoin
 from engine.runtime.test_gguf_transformer_input_projection import read_config, project
 import engine.runtime.test_gguf_adaln_timestep as adaln
 from engine.runtime.test_gguf_adaln_timestep import index_tensors, run_adaln
-from engine.runtime.ltx_video_rope import (
-    make_video_patch_position_grid, video_split_rope_frequencies,
-)
+from engine.runtime.ltx_video_rope import make_video_patch_position_grid
 from engine.runtime.test_gguf_audio_block_prefix import audio_position_bounds, audio_split_rope
 from engine.runtime.test_gguf_bidirectional_av_cross_attention import temporal_bounds
 from engine.runtime.test_gguf_sequential_paired_stream import (
@@ -206,9 +204,6 @@ def run(args):
         if not finite(video_sample, audio_sample, image_latent):
             raise RuntimeError("initial_i2v_latents_non_finite")
 
-        video_sample = torch.randn(video_shape, device=device, dtype=dtype)
-        video_sample[:, :, :1] = image_latent
-        audio_sample = torch.randn(audio_shape, device=device, dtype=dtype)
         input_tensors = {
             name: tensors[name] for name in (
                 "patchify_proj.weight", "patchify_proj.bias",
