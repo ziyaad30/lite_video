@@ -102,7 +102,7 @@ def install_lora_runtime(lora_path: Path, strength: float):
     originals = [(module, module.linear_from_gguf) for module in modules]
     for module in modules:
         module.linear_from_gguf = lora_linear
-    return {"handle": handle, "originals": originals, "loaded": loaded,
+    return {"handle": handle, "originals": originals,
             "applied": applied, "adapter_stems": adapter_stems,
             "strength": float(strength)}
 
