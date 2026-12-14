@@ -326,9 +326,12 @@ def run(args):
             video_velocity = video_velocity_tokens.reshape(
                 1, video_shape[2], latent_h, latent_w, 128
             ).permute(0, 4, 1, 2, 3).contiguous()
+            # Audio tokens flatten the latent channel and frequency axes
+            # together: [B, audio_t, 8 * audio_freq]. Undo that exact
+            # packing to recover [B, 8, audio_t, audio_freq].
             audio_velocity = audio_velocity_tokens.reshape(
-                1, audio_shape[2], audio_shape[3], 128
-            ).permute(0, 3, 1, 2).contiguous()
+                1, audio_shape[2], audio_shape[1], audio_shape[3]
+            ).permute(0, 2, 1, 3).contiguous()
 
             # X0Model uses per-token sigma = denoise_mask * modality sigma.
             # The official post-process then blends clean conditioning latents.
