@@ -190,7 +190,9 @@ def run():
         return jsonify(error="Invalid LoRA strength."), 400
     if not math.isfinite(lora_strength):
         return jsonify(error="LoRA strength must be a finite number."), 400
-    if lora_enabled and not LORA.is_file():
+    if lora_enabled and (LORA is None or not LORA.is_file()):
+        if LORA is None:
+            return jsonify(error="No LoRA is configured. Set LORA in management/local_settings.py."), 503
         return jsonify(error="Configured LoRA file is missing: " + str(LORA)), 503
     if not T2V_API.is_file() or not I2V_API.is_file():
         return jsonify(error="The reusable generation pipeline is missing."), 503
