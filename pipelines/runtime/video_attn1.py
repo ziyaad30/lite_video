@@ -32,6 +32,17 @@ HEAD_DIM = 128
 MODULES = ("attn1", "attn2")
 
 
+# Successful finite checks are cached only for the active reader lifetime.
+# Reader-owned tensor objects stay alive while the reader is open, so id(tensor)
+# is stable and cannot be reused during that lifetime.
+_VALIDATED_TENSOR_IDS = set()
+
+
+def reset_cpu_values_validation_cache() -> None:
+    """Clear finite-check results when a new GGUF reader is opened."""
+    _VALIDATED_TENSOR_IDS.clear()
+
+
 class ProjectionTensors(dict):
     """GGUF projection map with optional adapter context (not tensor entries)."""
     def __init__(self, *args, lora_store=None, lora_prefix=None, **kwargs):
@@ -43,6 +54,7 @@ class ProjectionTensors(dict):
 class GGUFNameIndex:
     """One-pass index of GGUF tensor references by full name and block module."""
     def __init__(self, reader):
+        reset_cpu_values_validation_cache()
         self.by_name = {}
         self.by_module = {}
         for tensor in reader.tensors:
@@ -101,8 +113,13 @@ def cpu_values(tensor) -> torch.Tensor:
         array=np.asarray(raw)
     else:
         array=dequantize(raw,tensor.tensor_type)
-    if int(array.size)!=int(tensor.n_elements) or not np.isfinite(array).all():
+    if int(array.size)!=int(tensor.n_elements):
         raise RuntimeError("invalid_tensor_payload:"+str(tensor.name))
+    tensor_id = id(tensor)
+    if tensor_id not in _VALIDATED_TENSOR_IDS:
+        if not np.isfinite(array).all():
+            raise RuntimeError("invalid_tensor_payload:"+str(tensor.name))
+        _VALIDATED_TENSOR_IDS.add(tensor_id)
     shape=tuple(reversed([int(x) for x in tensor.shape]))
     array=np.asarray(array).reshape(shape)
     if not array.flags.writeable:
@@ -160,6 +177,7 @@ def run(args) -> dict:
     cold_baseline=snapshot()
     progress("opening_gguf",block=args.block,tokens=args.tokens)
     reader=GGUFReader(str(path),"r")
+    reset_cpu_values_validation_cache()
     module=args.module
     tensors=index_block(reader,args.block,module)
     has_gate=tensors.pop("_has_gate")
