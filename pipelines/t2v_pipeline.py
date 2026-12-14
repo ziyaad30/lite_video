@@ -45,8 +45,8 @@ class T2VPipelineConfig:
     connector: Path = CONNECTOR_PROJECTION
     video_vae: Path = VIDEO_VAE
     audio_vae: Path = AUDIO_VAE
-    width: int = 512
-    height: int = 288
+    width: int = 544
+    height: int = 256
     num_frames: int = 73
     frame_rate: float = 24.0
     num_inference_steps: int = 8
