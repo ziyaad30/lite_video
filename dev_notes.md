@@ -888,3 +888,11 @@ The future reusable `video_pipeline` must preserve the strict five-stage non-ove
 - The current backend intentionally launches debugging/test_real_input_conditioned_paired_blocks.py. This is a sampler diagnostic, not a complete generation pipeline: it validates and then releases final latents; it does not run either VAE decoder or write a video/audio artifact. The UI states this limitation.
 - Flask is an optional UI dependency in requirements-ui.txt; model/runtime dependencies remain unchanged. Server binds to 127.0.0.1:7860 only.
 - Local validation remains pending: install the optional UI requirement, launch Flask, and run a 2-step browser job. The next engineering gate is still reusable pipeline integration plus strict sequential Video VAE then Audio VAE decode.
+
+### 2026-12-14 — I2V reference-image VAE roundtrip PASS
+
+- User confirmed that standalone Video VAE image encode → decode roundtrip works for a reference image.
+- This validates the existing image-compatible VAE path as a starting point; it does not yet validate I2V preprocessing or transformer image conditioning.
+- Next isolated gate: convert the original image to RGB; resize the complete image with `scalerack_magic_kernel_sharp(version=2021)` using an aspect-ratio-preserving cover scale; center-crop to the exact requested width and height; then encode that final crop with the Video VAE.
+- Keep resize, crop, and encode as separately inspectable stages. Do not stretch, letterbox, crop before resize, or change the working T2V path.
+- The Scalerack implementation/import source must be identified in the current project environment before writing the test; do not silently substitute another resampler.
