@@ -108,37 +108,22 @@ def _worker(job_id: str, payload: dict) -> None:
     try:
         pipeline_type = I2VPipeline if image_path else T2VPipeline
         pipeline = pipeline_type()
-        result = pipeline(
-            payload["prompt"],
-            image_path if image_path else None,
-            **(
-                {
-                    "width": payload["width"],
-                    "height": payload["height"],
-                    "num_frames": payload["frames"],
-                    "frame_rate": payload["fps"],
-                    "num_inference_steps": payload["steps"],
-                    "seed": payload["seed"],
-                    "output_path": output,
-                    "output_type": "path",
-                    "progress_callback": report,
-                    "cancel_callback": is_cancelled,
-                }
-                if image_path
-                else {
-                    "width": payload["width"],
-                    "height": payload["height"],
-                    "num_frames": payload["frames"],
-                    "frame_rate": payload["fps"],
-                    "num_inference_steps": payload["steps"],
-                    "seed": payload["seed"],
-                    "output_path": output,
-                    "output_type": "path",
-                    "progress_callback": report,
-                    "cancel_callback": is_cancelled,
-                }
-            ),
-        )
+        pipeline_options = {
+            "width": payload["width"],
+            "height": payload["height"],
+            "num_frames": payload["frames"],
+            "frame_rate": payload["fps"],
+            "num_inference_steps": payload["steps"],
+            "seed": payload["seed"],
+            "output_path": output,
+            "output_type": "path",
+            "progress_callback": report,
+            "cancel_callback": is_cancelled,
+        }
+        if image_path:
+            result = pipeline(payload["prompt"], image_path, **pipeline_options)
+        else:
+            result = pipeline(payload["prompt"], **pipeline_options)
 
         if is_cancelled():
             output.unlink(missing_ok=True)
