@@ -220,10 +220,6 @@ def run(args):
             video_shape[2], latent_h, latent_w, fps=args.fps,
             device=device, scale_factors=(8, 32, 32), causal_fix=True,
         )
-        video_rope = video_split_rope_frequencies(
-            video_grid, inner_dim=VIDEO_WIDTH, heads=32, theta=10000.0,
-            max_positions=(20.0, 2048.0, 2048.0), dtype=dtype,
-        )
         audio_bounds = audio_position_bounds(audio_tokens, device)
         audio_rope = audio_split_rope(audio_bounds, dtype)
         video_cross_bounds = temporal_bounds(video_shape[2], device, args.fps).repeat_interleave(
