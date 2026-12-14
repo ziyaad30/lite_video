@@ -21,6 +21,7 @@ def main():
         PROMPT,
         image,
         output_path=Path("outputs/generated/reusable_i2v_test.mp4"),
+        output_type="path",
         progress_callback=events.append,
     )
     print(json.dumps({
