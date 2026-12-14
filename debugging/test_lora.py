@@ -553,7 +553,7 @@ def inspect(path: Path, gguf_path: Path, limit: int) -> dict:
                         full_block_test["blocks_completed"] = block_index + 1
                     expected_stems = {
                         stem for stem, parts in modules.items()
-                        if re.search(r"transformer_blocks\\.\\d+\\.", stem)
+                        if re.search(r"transformer_blocks\.\d+\.", stem)
                         and "A" in parts and "B" in parts
                     }
                     missing_applied = sorted(expected_stems - set(applied))
