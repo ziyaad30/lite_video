@@ -175,6 +175,7 @@ def _execute(args, progress_callback=None):
         raise ValueError("width_and_height_must_be_multiples_of_32")
     started = time.perf_counter()
     reader = None
+    block_tensor_index = None
     lora_store = None
     print(json.dumps({"event":"stage","stage":"conditioning","progress":0.00}),file=sys.stderr,flush=True)
     try:
@@ -430,7 +431,9 @@ def _execute(args, progress_callback=None):
         audio_latent_cpu = audio_sample.detach().to(device="cpu", dtype=torch.float32).contiguous()
         del video_sample, audio_sample, v_context, a_context
         del tensors, input_tensors, video_grid, video_rope, audio_bounds, audio_rope
-        del video_cross_bounds, video_cross_rope, reader
+        del video_cross_bounds, video_cross_rope
+        block_tensor_index = None
+        del reader
         reader = None
         gc.collect()
         torch.cuda.empty_cache()
@@ -509,6 +512,7 @@ def _execute(args, progress_callback=None):
             "elapsed_seconds": round(time.perf_counter() - started, 3),
         }, None, None, None
     finally:
+        block_tensor_index = None
         if reader is not None:
             del reader
         if lora_store is not None:
