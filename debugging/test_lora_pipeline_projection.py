@@ -54,7 +54,6 @@ def main() -> None:
             if not candidates:
                 raise RuntimeError("no_supported_block_14_lora_projection_found")
             target, module, projection, parts = sorted(candidates)[0]
-            block_prefix = target.split(module + ".", 1)[0]
             block = 14
             reader = GGUFReader(str(LTX_GGUF), "r")
             if module in {"ff", "audio_ff"}:
