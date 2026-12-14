@@ -20,7 +20,7 @@ logging.getLogger("werkzeug").setLevel(logging.ERROR)
 
 ROOT = Path(__file__).resolve().parent
 OUTPUTS = ROOT / "outputs" / "generated"
-ENGINE = ROOT / "engine" / "generate.py"
+ENGINE = ROOT / "engine" / "t2v_pipeline.py
 I2V_ENGINE = ROOT / "engine" / "i2v_pipeline.py"
 UPLOADS = ROOT / "outputs" / "uploads"
 app = Flask(__name__)
