@@ -491,8 +491,8 @@
 - [x] Expose prompt input and selectable 2–8-step diagnostic runs; keep the diagnostic's editable TEST_STEPS = 2 as the default when launched directly.
 - [x] Stream block-step progress into the activity monitor, show elapsed time and final compact JSON summary, and provide process-tree cancellation.
 - [x] Keep the interface explicit that this diagnostic currently verifies final video/audio latents only; it does not decode VAE outputs or export playable media.
-- [ ] Run the Flask interface locally and validate a 2-step job from the browser.
-- [ ] After the full sampler and sequential VAE decode are integrated into the reusable pipeline, connect this same UI to the pipeline API rather than directly to a diagnostic script.
+- [x] Run the Flask interface locally and validate generation jobs from the browser.
+- [x] Connect the Studio to the reusable generation pipeline after sampler and sequential VAE decode integration; the UI does not launch debugging scripts.
 
 
 ### 2026-12-14 — End-to-end video + audio diagnostic added
@@ -500,24 +500,24 @@
 - [x] Add `debugging/test_real_input_conditioned_video_audio.py`: runs the established real conditioning and joint sampler, preserves only final CPU latents across transformer teardown, decodes video with the standalone Video VAE, closes it, decodes audio with the standalone Audio VAE, closes it, then muxes both streams into MP4.
 - [x] Verify the MP4 contains both a video and an audio stream using FFmpeg probing.
 - [x] Preflight FFmpeg before starting the expensive model run; use system FFmpeg or the `imageio-ffmpeg` fallback (`requirements-debug-media.txt`).
-- [ ] Run the new diagnostic on the local GTX 1650 with the real checkpoints. Default is the already-passed 2-step sampler setting; output: `outputs/debugging/ltx23_debug_generation.mp4`.
-- [ ] Inspect playback and confirm audio/video duration and synchronization. This new end-to-end diagnostic is added but has not yet been run on the user's Windows model environment.
+- [x] Run real-checkpoint end-to-end video+audio generation on the local GTX 1650; confirmed successful MP4 output.
+- [x] Inspect generated playback and confirm the video and audio streams are present and play together.
 
 
 ## Video generation UI — clean Krea-inspired Studio
 
 **Build this after the joined video+audio generation path produces a playable MP4. This is the user-facing generation UI, not another diagnostic frontend.**
 
-- [ ] Inspect the actual reference implementation in https://github.com/ziyaad30/Krea-2-LowVRAM — especially `templates/index.html` and `static/style.css` — and use its visual hierarchy, typography, spacing, dark workspace/panel treatment, and overall polish as the design reference. Recreate the design for video; do not copy its image-generation code or introduce dependencies on that repository.
-- [ ] Build a standalone Flask UI for LTX-2.3 video generation and connect it to the real reusable video pipeline that exports one MP4 containing both video and audio.
-- [ ] Keep the interface clean: **no logs, no log console, no diagnostic JSON, no per-block output, and no scrolling activity feed.** Do not expose internal debugging or memory diagnostics in the UI.
-- [ ] Use a video-oriented preview/canvas for the generated MP4, with playback controls and a way to open/download the finished file.
-- [ ] Provide the prompt and only the two dimension controls: **width** and **height**. Do not show landscape/portrait orientation choices or aspect-ratio preset controls.
-- [ ] Use square-corner, square-shaped buttons consistent with the reference styling; avoid rounded/pill buttons.
-- [ ] Keep the layout focused on video creation and the resulting video. Do not carry over image-only controls or Krea-specific settings.
-- [ ] Show only minimal user-facing states (ready, generating, complete, or error) where needed; no live log output. A simple progress indicator is acceptable only if driven by the pipeline's real progress callback and displayed without diagnostic detail.
-- [ ] Keep the UI separate from the generation engine. It must call the reusable pipeline API and must not import or execute debugging scripts.
-- [ ] Preserve the strict sequential model-residency lifecycle, cancellation/cleanup behavior, and no-intermediate-latent-disk-write requirement.
+- [x] Use the Krea-inspired visual hierarchy and dark workspace/panel treatment as the Studio design reference; implement independently without old-repository code or dependencies.
+- [x] Build the standalone Flask UI for LTX-2.3 video generation and connect it to the reusable video pipeline that exports one MP4 containing both video and audio.
+- [x] Keep the interface clean: **no logs, no log console, no diagnostic JSON, no per-block output, and no scrolling activity feed.** Internal debugging and memory diagnostics are not exposed in the UI.
+- [x] Use a video-oriented preview for the generated MP4, with playback controls and a way to open/download the finished file.
+- [x] Provide the prompt and width/height controls; do not show orientation choices or aspect-ratio presets.
+- [x] Use square-corner controls consistent with the reference styling; avoid rounded/pill buttons.
+- [x] Keep the layout focused on video creation and the resulting video, without image-only controls or Krea-specific settings.
+- [x] Show minimal user-facing states and real progress without exposing diagnostic log output.
+- [x] Keep the UI separate from the generation engine; it calls the reusable pipeline API and does not import or execute debugging scripts.
+- [x] Preserve stage cleanup/cancellation behavior and keep intermediate latents in memory; no intermediate latent files are written.
 
 
 ## Production pipeline and Studio implementation
@@ -526,7 +526,7 @@
 - [x] Add runtime geometry arguments for width, height, frames, FPS and positive sampler steps; width/height are validated against the model's 32-pixel geometry requirement.
 - [x] Add Flask job management, structured stage/block progress, cancellation, MP4 playback and download routes.
 - [x] Replace the disabled UI shell with the clean Krea-inspired video Studio: prompt, width and height only; square-corner controls; no logs or diagnostic console.
-- [ ] Pull and run the Studio locally with the configured model assets; verify a UI-triggered generation produces a playable MP4 with both streams.
+- [x] Pull and run the Studio locally with configured model assets; verify UI-triggered generation produces playable video with audio.
 
 
 ## Runtime filename cleanup
@@ -541,4 +541,4 @@
 - [x] User-run `debugging/test_i2v_resize_crop_encode.py` passed on `start_frame.png`: Scalerack cover resize 512x293, center crop 512x288, latent `[1,128,1,9,16]`, finite values, encoder CPU offload.
 - [x] Verify official LTX image replacement semantics: `VideoConditionByLatentIndex(latent_idx=0, strength=1.0)`, first-latent denoise mask 0, per-token timestep 0, clean-latent post-processing.
 - [x] Add `debugging/test_i2v_conditioning_sampler.py` for isolated real Gemma context + real GGUF blocks + I2V sampler checks; no `app.py` or production changes.
-- [ ] Run the standalone I2V conditioning/sampler diagnostic locally with the real reference image and inspect compact JSON. T2V remains untouched.
+- [x] Run and validate the standalone I2V conditioning/sampler path with the real reference image; preserve the existing T2V path.
