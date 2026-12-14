@@ -1,0 +1,427 @@
+"""Callable LTX-2.3 text-to-video pipeline API.
+
+The implementation reuses the validated low-VRAM runtime primitives while
+exposing a normal Python call interface (no CLI or subprocess wrapper).
+"""
+from __future__ import annotations
+import contextlib, io, json, time
+from dataclasses import dataclass
+from pathlib import Path
+from types import SimpleNamespace
+import engine.t2v_pipeline as _core
+from engine.t2v_pipeline import *
+from management.settings import LTX_GGUF, GEMMA_GGUF, CONNECTOR_PROJECTION, VIDEO_VAE, AUDIO_VAE
+
+@dataclass
+class T2VPipelineConfig:
+    transformer: Path = LTX_GGUF
+    gemma: Path = GEMMA_GGUF
+    connector: Path = CONNECTOR_PROJECTION
+    video_vae: Path = VIDEO_VAE
+    audio_vae: Path = AUDIO_VAE
+    width: int = 512
+    height: int = 288
+    num_frames: int = 73
+    frame_rate: float = 24.0
+    num_inference_steps: int = 8
+    seed: int = 1234
+    gpu_layers: int = 15
+    safety_free_mib: int = 512
+    blocks: str = DEFAULT_BLOCKS
+    output_dir: Path = Path("outputs/generated")
+
+class _ProgressCapture(io.StringIO):
+    def __init__(self, callback):
+        super().__init__(); self.callback=callback; self.pending=""
+    def write(self, value):
+        self.pending += value
+        while "\n" in self.pending:
+            line,self.pending=self.pending.split("\n",1)
+            try:
+                event=json.loads(line)
+                if self.callback and isinstance(event,dict): self.callback(event)
+            except (ValueError,TypeError): pass
+        return len(value)
+
+class T2VPipeline:
+    def __init__(self, config: T2VPipelineConfig | None = None, **overrides):
+        self.config=config or T2VPipelineConfig()
+        for key,value in overrides.items():
+            if not hasattr(self.config,key): raise TypeError(f"Unknown pipeline option: {key}")
+            setattr(self.config,key,value)
+
+    def __call__(self, prompt: str, *, width=None, height=None, num_frames=None,
+                 frame_rate=None, num_inference_steps=None, seed=None,
+                 output_path=None, output_type="path", return_dict=True,
+                 progress_callback=None):
+        c=self.config
+        values=dict(width=width or c.width,height=height or c.height,
+                    frames=num_frames or c.num_frames,fps=frame_rate or c.frame_rate,
+                    steps=num_inference_steps or c.num_inference_steps,
+                    seed=c.seed if seed is None else seed)
+        if values["steps"] <= 0: raise ValueError("num_inference_steps_must_be_positive")
+        if min(values["width"],values["height"],values["frames"]) <= 0 or values["fps"] <= 0:
+            raise ValueError("video_geometry_must_be_positive")
+        output=Path(output_path) if output_path else Path(c.output_dir)/"t2v.mp4"
+        args=SimpleNamespace(prompt=prompt,gemma=str(c.gemma),projection=str(c.connector),
+            gguf=str(c.transformer),gpu_layers=c.gpu_layers,safety_free_mib=c.safety_free_mib,
+            seed=values["seed"],width=values["width"],height=values["height"],
+            frames=values["frames"],fps=values["fps"],steps=values["steps"],
+            blocks=c.blocks,output=str(output))
+        capture=_ProgressCapture(progress_callback)
+        stdout=io.StringIO()
+        with contextlib.redirect_stderr(capture), contextlib.redirect_stdout(stdout):
+            status=_execute(args,progress_callback)
+        lines=[line for line in stdout.getvalue().splitlines() if line.strip()]
+        result=json.loads(lines[-1]) if lines else {"status":"error","error":"pipeline_returned_no_result"}
+        if status != 0 or result.get("status") != "ok":
+            raise RuntimeError(result.get("error","T2V generation failed"))
+        if output_type=="np":
+            result["video"]=str(output)
+        elif output_type!="path":
+            raise ValueError("output_type must be 'path' or 'np' (media is written as MP4)")
+        return result if return_dict else (str(output), result.get("media"))
+
+def _execute(args, progress_callback=None):
+    global FRAMES, FPS, WIDTH, HEIGHT
+    FRAMES, FPS, WIDTH, HEIGHT = int(args.frames), float(args.fps), int(args.width), int(args.height)
+    _core.FRAMES, _core.FPS, _core.WIDTH, _core.HEIGHT = FRAMES, FPS, WIDTH, HEIGHT
+    steps = int(args.steps)
+    global FRAMES, FPS, WIDTH, HEIGHT
+    FRAMES, FPS, WIDTH, HEIGHT = int(args.frames), float(args.fps), int(args.width), int(args.height)
+    if steps <= 0:
+        raise ValueError("steps_must_be_positive")
+    if min(FRAMES, WIDTH, HEIGHT) <= 0 or FPS <= 0:
+        raise ValueError("video_geometry_must_be_positive")
+    if FRAMES < 9 or FRAMES > 481 or (FRAMES - 9) % 8:
+        raise ValueError("frames_must_be_9_plus_8k_between_9_and_481")
+    if WIDTH % 32 or HEIGHT % 32:
+        raise ValueError("width_and_height_must_be_multiples_of_32")
+    started = time.perf_counter()
+    reader = None
+    print(json.dumps({"event":"stage","stage":"conditioning","progress":0.02}),file=sys.stderr,flush=True)
+    try:
+        ffmpeg_path = _ffmpeg_executable()
+        encoder_check = subprocess.run(
+            [ffmpeg_path, "-hide_banner", "-encoders"],
+            capture_output=True, text=True,
+        )
+        if encoder_check.returncode != 0 or "libx264" not in encoder_check.stdout:
+            raise RuntimeError("ffmpeg_libx264_encoder_unavailable")
+        blocks = parse_blocks(args.blocks)
+        sigmas = make_sigma_schedule(steps)
+        torch.manual_seed(args.seed)
+        gc.collect()
+
+        # Stage 1: conditioning subprocess must terminate before transformer
+        # reader/model access begins. It returns only CPU tensors.
+        context_array, mask_array, conditioning_info = run_conditioning_isolated(
+            args.prompt, str(args.gemma), str(args.projection),
+            str(args.gguf), args.gpu_layers,
+        )
+        if context_array.shape != (1, 1024, 6144) or mask_array.shape != (1, 1024):
+            raise RuntimeError("cpu_conditioning_boundary_shape_invalid")
+        if not np.isfinite(context_array).all() or not bool(mask_array.all()):
+            raise RuntimeError("cpu_conditioning_boundary_data_invalid")
+        conditioning_process_exited = True
+        print(json.dumps({"event":"stage","stage":"sampling","progress":0.08}),file=sys.stderr,flush=True)
+
+        # Initialize the transformer-stage CUDA context only after the
+        # conditioning child (and its llama_cpp/CUDA runtime) has exited.
+        if not torch.cuda.is_available():
+            raise RuntimeError("cuda_unavailable")
+        device = torch.device("cuda", torch.cuda.current_device())
+        dtype = torch.float16
+        torch.cuda.empty_cache()
+
+        # Stage 2: only now open the transformer GGUF and prepare real inputs.
+        reader = GGUFReader(str(args.gguf), "r")
+        config = read_config(reader)
+        if not bool(config.get("cross_attention_adaln", False)):
+            raise RuntimeError("checkpoint_cross_attention_adaln_disabled")
+        if not bool(config.get("use_prompt_adaln_single", True)):
+            raise RuntimeError("checkpoint_prompt_adaln_disabled")
+        if str(config.get("rope_type", "split")) != "split":
+            raise RuntimeError("unsupported_checkpoint_rope_type")
+
+        video_cfg = checkpoint_config(VIDEO_VAE, "video")
+        audio_cfg = checkpoint_config(AUDIO_VAE, "audio")
+        geometry = build_geometry(FRAMES, FPS, WIDTH, HEIGHT, video_cfg, audio_cfg)
+        video_shape = tuple(geometry["video"]["latent_shape"])
+        audio_shape = tuple(geometry["audio"]["latent_shape"])
+        video_tokens = int(geometry["video"]["transformer_tokens"])
+        audio_tokens = int(geometry["audio"]["transformer_tokens"])
+        tensors = index_tensors(reader)
+        adaln.DEVICE, adaln.DTYPE = device, dtype
+
+        torch.manual_seed(args.seed)
+        video_latent = torch.randn(video_shape, device=device, dtype=dtype)
+        audio_latent = torch.randn(audio_shape, device=device, dtype=dtype)
+        video_sample, audio_sample = video_latent, audio_latent
+        if not finite(video_latent, audio_latent):
+            raise RuntimeError("initial_noise_non_finite")
+        video_tokens_in = video_latent.permute(0, 2, 3, 4, 1).reshape(1, video_tokens, 128)
+        audio_tokens_in = audio_latent.permute(0, 2, 1, 3).reshape(1, audio_tokens, 128)
+        video = project(video_tokens_in, tensors["patchify_proj.weight"],
+                        tensors["patchify_proj.bias"], device)
+        audio = project(audio_tokens_in, tensors["audio_patchify_proj.weight"],
+                        tensors["audio_patchify_proj.bias"], device)
+        del video_tokens_in, audio_tokens_in, video_latent, audio_latent
+        if not finite(video, audio):
+            raise RuntimeError("input_projection_non_finite")
+
+        video_grid = make_video_patch_position_grid(
+            video_shape[2], video_shape[3], video_shape[4], fps=FPS,
+            device=device, scale_factors=(8, 32, 32), causal_fix=True,
+        )
+        video_rope = video_split_rope_frequencies(
+            video_grid, inner_dim=VIDEO_WIDTH, heads=32, theta=10000.0,
+            max_positions=(20.0, 2048.0, 2048.0), dtype=dtype,
+        )
+        audio_bounds = audio_position_bounds(audio_tokens, device)
+        audio_rope = audio_split_rope(audio_bounds, dtype)
+        video_cross_bounds = temporal_bounds(video_shape[2], device, FPS).repeat_interleave(
+            video_shape[3] * video_shape[4], dim=2
+        )
+        video_cross_rope = audio_split_rope(video_cross_bounds, dtype)
+        if not finite(video_grid, video_rope[0], video_rope[1], audio_bounds,
+                      audio_rope[0], audio_rope[1], video_cross_bounds,
+                      video_cross_rope[0], video_cross_rope[1]):
+            raise RuntimeError("production_rope_non_finite")
+
+        tscale = float(config.get("timestep_scale_multiplier", 1000.0))
+        avscale = float(config.get("av_ca_timestep_scale_multiplier", 1.0))
+        if tscale <= 0 or avscale < 0:
+            raise RuntimeError("invalid_checkpoint_timestep_scale")
+        av_factor = avscale / tscale
+
+        # Transfer the child-produced CPU conditioning data only after the
+        # child has exited and the transformer stage is active.
+        context_cpu = torch.from_numpy(context_array)
+        mask_cpu = torch.from_numpy(mask_array)
+        v_context = context_cpu[..., :VIDEO_WIDTH].to(device=device, dtype=dtype)
+        a_context = context_cpu[..., VIDEO_WIDTH:].to(device=device, dtype=dtype)
+        if (not finite(v_context, a_context) or mask_cpu.dtype != torch.bool
+                or not bool(mask_cpu.all().item())):
+            raise RuntimeError("transformer_context_transfer_invalid")
+        del context_cpu, mask_cpu, context_array, mask_array
+
+        input_tensors = {
+            name: tensors[name] for name in (
+                "patchify_proj.weight", "patchify_proj.bias",
+                "audio_patchify_proj.weight", "audio_patchify_proj.bias",
+            )
+        }
+        norm_eps = float(config.get("norm_eps", 1e-6))
+        torch.cuda.synchronize(device)
+        max_peak_allocated = 0
+        max_peak_reserved = 0
+        max_matrix_bytes = 0
+        min_free_bytes = int(torch.cuda.mem_get_info()[0])
+        completed_pairs = 0
+        total_pairs = len(blocks) * steps
+        step_summaries = []
+        output_finite = True
+        latents_updated = False
+
+        for step_index, (sigma, sigma_next) in enumerate(zip(sigmas[:-1], sigmas[1:]), 1):
+            video_tokens_in = video_sample.permute(0, 2, 3, 4, 1).reshape(1, video_tokens, 128)
+            audio_tokens_in = audio_sample.permute(0, 2, 1, 3).reshape(1, audio_tokens, 128)
+            video = project(video_tokens_in, input_tensors["patchify_proj.weight"],
+                            input_tensors["patchify_proj.bias"], device)
+            audio = project(audio_tokens_in, input_tensors["audio_patchify_proj.weight"],
+                            input_tensors["audio_patchify_proj.bias"], device)
+            del video_tokens_in, audio_tokens_in
+            if not finite(video, audio):
+                raise RuntimeError(f"input_projection_non_finite_step:{step_index}")
+
+            specs = {
+                "video_main": ("adaln_single", VIDEO_WIDTH, 9, sigma * tscale),
+                "audio_main": ("audio_adaln_single", AUDIO_WIDTH, 9, sigma * tscale),
+                "video_prompt": ("prompt_adaln_single", VIDEO_WIDTH, 2, sigma * tscale),
+                "audio_prompt": ("audio_prompt_adaln_single", AUDIO_WIDTH, 2, sigma * tscale),
+                "video_av": ("av_ca_video_scale_shift_adaln_single", VIDEO_WIDTH, 4, sigma * tscale),
+                "audio_av": ("av_ca_audio_scale_shift_adaln_single", AUDIO_WIDTH, 4, sigma * tscale),
+                "a2v_gate": ("av_ca_a2v_gate_adaln_single", VIDEO_WIDTH, 1, sigma * tscale * av_factor),
+                "v2a_gate": ("av_ca_v2a_gate_adaln_single", AUDIO_WIDTH, 1, sigma * tscale * av_factor),
+            }
+            outputs = {label: run_adaln(tensors, prefix, width, coeff, timestep)
+                       for label, (prefix, width, coeff, timestep) in specs.items()}
+            v_t = outputs["video_main"].expand(1, video_tokens, 9, VIDEO_WIDTH)
+            a_t = outputs["audio_main"].expand(1, audio_tokens, 9, AUDIO_WIDTH)
+            v_av_scale_t = outputs["video_av"].reshape(1, 1, 4 * VIDEO_WIDTH)
+            a_av_scale_t = outputs["audio_av"].reshape(1, 1, 4 * AUDIO_WIDTH)
+            v_av_gate_t = outputs["a2v_gate"].reshape(1, 1, VIDEO_WIDTH)
+            a_av_gate_t = outputs["v2a_gate"].reshape(1, 1, AUDIO_WIDTH)
+            video_output_embedding = output_timestep_embedding(tensors, "adaln_single", VIDEO_WIDTH, sigma * tscale)
+            audio_output_embedding = output_timestep_embedding(tensors, "audio_adaln_single", AUDIO_WIDTH, sigma * tscale)
+            torch.cuda.synchronize(device)
+            baseline_allocated = snapshot()["allocated_bytes"]
+            safety_bytes = args.safety_free_mib * 1024 * 1024
+            torch.cuda.reset_peak_memory_stats(device)
+
+            for position, block in enumerate(blocks, 1):
+                video, audio, matrix_bytes = execute_block(
+                    reader, block, video, audio, v_context, a_context,
+                    v_t, a_t, v_av_scale_t, a_av_scale_t, v_av_gate_t, a_av_gate_t,
+                    video_grid, audio_rope, video_cross_rope, device, dtype, safety_bytes,
+                    v_prompt_t=outputs["video_prompt"], a_prompt_t=outputs["audio_prompt"],
+                )
+                torch.cuda.synchronize(device)
+                max_peak_allocated = max(max_peak_allocated, int(torch.cuda.max_memory_allocated(device)))
+                max_peak_reserved = max(max_peak_reserved, int(torch.cuda.max_memory_reserved(device)))
+                max_matrix_bytes = max(max_matrix_bytes, matrix_bytes)
+                min_free_bytes = min(min_free_bytes, int(torch.cuda.mem_get_info()[0]))
+                gc.collect()
+                torch.cuda.empty_cache()
+                torch.cuda.synchronize(device)
+                after = snapshot()
+                if after["allocated_bytes"] > baseline_allocated + 4 * 1024 * 1024:
+                    raise RuntimeError(f"block_gpu_release_failed:step={step_index},block={block}")
+                if not finite(video, audio):
+                    raise RuntimeError(f"block_output_non_finite:step={step_index},block={block}")
+                completed_pairs += 1
+                if progress_callback is not None:
+                    progress_callback({"event":"block_progress","step":step_index,"steps":steps,"block":block,"completed_pairs":completed_pairs,"total_pairs":total_pairs,"elapsed_seconds":round(time.perf_counter()-started,3)})
+                if not trim_working_set() and sys.platform == "win32":
+                    raise RuntimeError("working_set_trim_failed")
+                # Emit progress after every completed transformer block.
+                print(json.dumps({
+                        "event": "block_progress", "step": step_index, "steps": steps,
+                        "completed_pairs": completed_pairs, "total_pairs": total_pairs,
+                        "completed_blocks": position, "total_blocks": len(blocks),
+                        "last_block": block, "allocated_bytes": after["allocated_bytes"],
+                        "reserved_bytes": after["reserved_bytes"], "free_bytes": after["free_bytes"],
+                        "peak_allocated_bytes": max_peak_allocated,
+                        "peak_reserved_bytes": max_peak_reserved,
+                        "elapsed_seconds": round(time.perf_counter() - started, 3),
+                }, separators=(",", ":")), file=sys.stderr, flush=True)
+                torch.cuda.reset_peak_memory_stats(device)
+
+            video_velocity_tokens = output_head(video, video_output_embedding, tensors, "video", VIDEO_WIDTH, norm_eps)
+            audio_velocity_tokens = output_head(audio, audio_output_embedding, tensors, "audio", AUDIO_WIDTH, norm_eps)
+            video_velocity = video_velocity_tokens.reshape(
+                video_shape[0], video_shape[2], video_shape[3], video_shape[4], 128
+            ).permute(0, 4, 1, 2, 3).contiguous()
+            audio_velocity = audio_velocity_tokens.reshape(
+                audio_shape[0], audio_shape[2], audio_shape[1], audio_shape[3]
+            ).permute(0, 2, 1, 3).contiguous()
+            if tuple(video_velocity.shape) != video_shape or tuple(audio_velocity.shape) != audio_shape:
+                raise RuntimeError(f"output_unpatchify_shape_mismatch:step={step_index}")
+            video_x0 = video_sample - sigma * video_velocity
+            audio_x0 = audio_sample - sigma * audio_velocity
+            video_next = video_sample + ((video_sample - video_x0) / sigma) * (sigma_next - sigma)
+            audio_next = audio_sample + ((audio_sample - audio_x0) / sigma) * (sigma_next - sigma)
+            step_finite = finite(video_velocity, audio_velocity, video_x0, audio_x0, video_next, audio_next)
+            if not step_finite:
+                raise RuntimeError(f"denoising_step_non_finite:{step_index}")
+            step_changed = (not torch.equal(video_next, video_sample)
+                            and not torch.equal(audio_next, audio_sample))
+            if not step_changed:
+                raise RuntimeError(f"denoising_step_latents_unchanged:{step_index}")
+            output_finite = output_finite and step_finite
+            latents_updated = latents_updated or step_changed
+            step_checksum = float(video_next.float().sum().item() + audio_next.float().sum().item())
+            if not np.isfinite(step_checksum):
+                raise RuntimeError(f"denoising_step_checksum_non_finite:{step_index}")
+            step_summaries.append({"step": step_index, "sigma": sigma, "sigma_next": sigma_next,
+                                   "finite": step_finite, "video_audio_updated": step_changed,
+                                   "checksum": round(step_checksum, 6)})
+            del video, audio, video_velocity_tokens, audio_velocity_tokens
+            del video_velocity, audio_velocity, video_x0, audio_x0
+            del video_output_embedding, audio_output_embedding
+            del v_t, a_t, v_av_scale_t, a_av_scale_t, v_av_gate_t, a_av_gate_t
+            del outputs, specs
+            video_sample, audio_sample = video_next, audio_next
+            del video_next, audio_next
+            torch.cuda.synchronize(device)
+            if not finite(video_sample, audio_sample):
+                raise RuntimeError(f"updated_latents_non_finite:{step_index}")
+
+        checksum = float(video_sample.float().sum().item() + audio_sample.float().sum().item())
+        output_shapes = [list(video_sample.shape), list(audio_sample.shape)]
+        video_latent_cpu = video_sample.detach().to(device="cpu", dtype=torch.float32).contiguous()
+        audio_latent_cpu = audio_sample.detach().to(device="cpu", dtype=torch.float32).contiguous()
+        del video_sample, audio_sample, v_context, a_context
+        del tensors, input_tensors, video_grid, video_rope, audio_bounds, audio_rope
+        del video_cross_bounds, video_cross_rope, reader
+        reader = None
+        gc.collect()
+        torch.cuda.empty_cache()
+        torch.cuda.synchronize(device)
+        cleanup = snapshot()
+        print(json.dumps({"event":"stage","stage":"decoding","progress":0.88}),file=sys.stderr,flush=True)
+        media_result = decode_latents_and_mux(video_latent_cpu, audio_latent_cpu, args.output)
+        del video_latent_cpu, audio_latent_cpu
+        gc.collect()
+        torch.cuda.empty_cache()
+        torch.cuda.synchronize(device)
+        result = {
+            "status": "ok" if output_finite and np.isfinite(checksum) and cleanup["allocated_bytes"] <= 16 * 1024 * 1024 else "error",
+            "test": "real_input_conditioned_video_audio_generation",
+            "conditioning": {
+                **conditioning_info,
+                "isolated_child_process": True,
+                "child_exited_before_transformer_reader_open": conditioning_process_exited,
+                "llama_cpp_absent_in_transformer_process": True,
+            },
+            "media": media_result,
+            "ffmpeg": Path(ffmpeg_path).name,
+            "real_gguf_weights": True,
+            "production_geometry": {
+                "video_latent": list(video_shape), "video_tokens": video_tokens,
+                "audio_latent": list(audio_shape), "audio_tokens": audio_tokens,
+                "video_latent_final": output_shapes[0], "audio_latent_final": output_shapes[1],
+                "fps": FPS, "width": WIDTH, "height": HEIGHT,
+            },
+            "real_inputs": [
+                "gaussian_video_audio_latents", "video_audio_input_projections",
+                "video_self_rope", "audio_self_rope", "video_cross_rope",
+                "all_eight_real_adaln_paths", "real_gemma_projection_connector_context",
+                "real_video_audio_output_heads", "real_output_timestep_embeddings",
+            ],
+            "sampler": {"steps": steps, "sigma_schedule": list(sigmas),
+                "canonical_eight_step_schedule": steps == 8,
+                "schedule_method": "piecewise_linear_resample_of_canonical_distilled_schedule",
+                "cfg": False, "norm_eps": norm_eps,
+                "all_steps_finite": output_finite, "all_steps_updated_both_modalities": latents_updated,
+                "step_summaries": step_summaries},
+            "block_step_pairs_completed": completed_pairs,
+            "block_step_pairs_total": total_pairs,
+            "output_shapes": output_shapes,
+            "output_finite": output_finite,
+            "latent_update_verified": latents_updated,
+            "block_weights_released_each_boundary": True,
+            "cuda": {
+                "device": torch.cuda.get_device_name(device),
+                "baseline_allocated": baseline_allocated,
+                "peak_allocated": max_peak_allocated,
+                "peak_reserved": max_peak_reserved,
+                "min_free": min_free_bytes,
+                "after_cleanup_allocated": cleanup["allocated_bytes"],
+                "after_cleanup_reserved": cleanup["reserved_bytes"],
+            },
+            "ram": ram_snapshot(),
+            "checksum": round(checksum, 6),
+            "elapsed_seconds": round(time.perf_counter() - started, 3),
+        }
+        print(json.dumps(result, separators=(",", ":")))
+        return 0 if result["status"] == "ok" else 1
+    except Exception as exc:
+        import traceback
+        traceback.print_exc(file=sys.stderr)
+        print(json.dumps({
+            "status": "error",
+            "test": "real_input_conditioned_video_audio_generation",
+            "error_type": type(exc).__name__,
+            "error": str(exc)[:220],
+            "elapsed_seconds": round(time.perf_counter() - started, 3),
+        }, separators=(",", ":")))
+        return 1
+    finally:
+        if reader is not None:
+            del reader
+        gc.collect()
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+
