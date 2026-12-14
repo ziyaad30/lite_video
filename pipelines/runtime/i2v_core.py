@@ -165,6 +165,7 @@ def per_token_output_embedding(tensors, active_timestep: float, conditioned_toke
 def run(args):
     started = time.perf_counter()
     reader = None
+    block_tensor_index = None
     lora_store = None
     vae_result = None
     previous_device, previous_dtype = adaln.DEVICE, adaln.DTYPE
@@ -452,6 +453,7 @@ def run(args):
         del video_sample, audio_sample, image_latent, clean_video, video_denoise_mask
         del v_context, a_context, tensors, input_tensors
         del video_grid, audio_bounds, audio_rope, video_cross_bounds, video_cross_rope
+        block_tensor_index = None
         del reader
         reader = None
         gc.collect()
@@ -532,6 +534,7 @@ def run(args):
             "elapsed_seconds": round(time.perf_counter() - started, 2),
         }, None, None, None
     finally:
+        block_tensor_index = None
         if reader is not None:
             del reader
         if lora_store is not None:
