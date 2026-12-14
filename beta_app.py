@@ -1,0 +1,278 @@
+from __future__ import annotations
+
+import base64
+import binascii
+import io
+import logging
+import math
+import secrets
+import threading
+import time
+from pathlib import Path
+
+from flask import Flask, abort, jsonify, render_template, request, send_file
+from PIL import Image
+
+from management.settings import LORA
+
+logging.getLogger("werkzeug").setLevel(logging.ERROR)
+
+ROOT = Path(__file__).resolve().parent
+OUTPUTS = ROOT / "outputs" / "generated"
+UPLOADS = ROOT / "outputs" / "uploads"
+T2V_API = ROOT / "pipelines" / "t2v_pipeline.py"
+I2V_API = ROOT / "pipelines" / "i2v_pipeline.py"
+
+app = Flask(__name__)
+app.config["MAX_CONTENT_LENGTH"] = 24 * 1024 * 1024
+_jobs: dict[str, dict] = {}
+_lock = threading.RLock()
+
+
+def _cancelled(job_id: str) -> bool:
+    with _lock:
+        job = _jobs.get(job_id)
+        return not job or job.get("status") == "cancelled"
+
+
+def _progress(job_id: str, event: dict) -> None:
+    event_type = event.get("event")
+    with _lock:
+        job = _jobs.get(job_id)
+        if not job or job["status"] == "cancelled":
+            return
+        if event_type == "stage":
+            stage = str(event.get("stage", "Generating"))
+            job["stage"] = {
+                "conditioning": "Preparing prompt",
+                "text_conditioning": "Preparing prompt",
+                "image_encode": "Preparing reference image",
+                "sampling": "Generating video",
+                "i2v_sampling": "Generating video",
+                "video_audio_decode": "Rendering video and audio",
+                "decoding": "Rendering video and audio",
+            }.get(stage, stage.replace("_", " ").title())
+            try:
+                job["progress"] = max(job["progress"], float(event.get("progress", 0.0)))
+            except (TypeError, ValueError, OverflowError):
+                pass
+        elif event_type in ("progress", "block_progress"):
+            try:
+                total = max(1, int(event.get("total_pairs", 1)))
+                done = max(0, int(event.get("completed_pairs", 0)))
+                job["stage"] = "Generating video"
+                job["progress"] = max(job["progress"], min(0.86, 0.08 + 0.78 * done / total))
+            except (TypeError, ValueError, OverflowError):
+                pass
+
+
+def _worker(job_id: str, payload: dict) -> None:
+    output = OUTPUTS / f"{job_id}.mp4"
+    image_path = Path(payload["image_path"]) if payload.get("image_path") else None
+    OUTPUTS.mkdir(parents=True, exist_ok=True)
+
+    with _lock:
+        job = _jobs.get(job_id)
+        if not job or job["status"] == "cancelled":
+            return
+        job.update(status="generating", stage="Starting", progress=0.01, started=time.time())
+
+    try:
+        # Import the reusable APIs here so Flask can start without initializing
+        # the transformer/CUDA runtime. Both APIs receive LoRA explicitly.
+        if image_path is not None:
+            from pipelines import I2VPipeline, I2VPipelineConfig
+
+            pipeline = I2VPipeline(I2VPipelineConfig(
+                lora_path=LORA if payload["lora_enabled"] else None,
+                lora_scale=payload["lora_strength"],
+            ))
+            result = pipeline(
+                payload["prompt"], image_path,
+                width=payload["width"], height=payload["height"],
+                num_frames=payload["frames"], frame_rate=payload["fps"],
+                num_inference_steps=payload["steps"], seed=payload["seed"],
+                output_path=output, output_type="path",
+                progress_callback=lambda event: _progress(job_id, event),
+                cancel_callback=lambda: _cancelled(job_id),
+            )
+        else:
+            from pipelines import T2VPipeline, T2VPipelineConfig
+
+            pipeline = T2VPipeline(T2VPipelineConfig(
+                lora_path=LORA if payload["lora_enabled"] else None,
+                lora_scale=payload["lora_strength"],
+            ))
+            result = pipeline(
+                payload["prompt"],
+                width=payload["width"], height=payload["height"],
+                num_frames=payload["frames"], frame_rate=payload["fps"],
+                num_inference_steps=payload["steps"], seed=payload["seed"],
+                output_path=output, output_type="path",
+                progress_callback=lambda event: _progress(job_id, event),
+                cancel_callback=lambda: _cancelled(job_id),
+            )
+
+        if _cancelled(job_id):
+            return
+        if result.get("status") != "ok" or not output.is_file():
+            raise RuntimeError(result.get("error", "Pipeline did not produce a playable MP4."))
+
+        with _lock:
+            job = _jobs.get(job_id)
+            if job and job["status"] != "cancelled":
+                job.update(
+                    status="complete", stage="Complete", progress=1.0,
+                    video_url=f"/media/{job_id}", width=payload["width"],
+                    height=payload["height"],
+                    duration=payload["frames"] / payload["fps"],
+                )
+    except Exception as exc:
+        from pipelines import PipelineCancelledError
+        if isinstance(exc, PipelineCancelledError) or _cancelled(job_id):
+            with _lock:
+                job = _jobs.get(job_id)
+                if job:
+                    job.update(status="cancelled", stage="Cancelled")
+            return
+        app.logger.exception("Generation failed for job %s", job_id)
+        with _lock:
+            job = _jobs.get(job_id)
+            if job and job["status"] != "cancelled":
+                job.update(status="error", stage="Generation failed", error=str(exc)[:240])
+    finally:
+        if image_path:
+            try:
+                image_path.unlink(missing_ok=True)
+            except OSError:
+                app.logger.warning("Could not remove temporary reference image: %s", image_path)
+
+
+@app.get("/")
+def index():
+    return render_template("index.html")
+
+
+@app.get("/api/status")
+def status():
+    with _lock:
+        active = any(j["status"] in ("queued", "generating") for j in _jobs.values())
+    return jsonify({
+        "ready": T2V_API.is_file() and I2V_API.is_file(),
+        "busy": active,
+    })
+
+
+@app.post("/api/run")
+def run():
+    data = request.get_json(silent=True) or {}
+    prompt = str(data.get("prompt", "")).strip()
+    if not prompt:
+        return jsonify(error="Enter a prompt."), 400
+    try:
+        width, height = int(data.get("width", 512)), int(data.get("height", 288))
+        frames, fps = int(data.get("frames", 73)), float(data.get("fps", 24))
+        steps = int(data.get("steps", 2))
+        seed = int(data.get("seed", -1))
+    except (TypeError, ValueError, OverflowError):
+        return jsonify(error="Invalid generation settings."), 400
+    if min(width, height) <= 0 or fps <= 0 or steps <= 0 or seed < -1:
+        return jsonify(error="Width, height, FPS and steps must be positive."), 400
+    if frames < 9 or frames > 481 or (frames - 9) % 8:
+        return jsonify(error="Frames must be 9 + 8k: 9, 17, 25, …, 481 (up to 20 seconds at 24 FPS)."), 400
+    if width % 32 or height % 32:
+        return jsonify(error="Width and height must be multiples of 32."), 400
+
+    lora_enabled = data.get("lora_enabled") is True
+    try:
+        lora_strength = float(data.get("lora_strength", 1.0))
+    except (TypeError, ValueError, OverflowError):
+        return jsonify(error="Invalid LoRA strength."), 400
+    if not math.isfinite(lora_strength):
+        return jsonify(error="LoRA strength must be a finite number."), 400
+    if lora_enabled and not LORA.is_file():
+        return jsonify(error="Configured LoRA file is missing: " + str(LORA)), 503
+    if not T2V_API.is_file() or not I2V_API.is_file():
+        return jsonify(error="The reusable generation pipeline is missing."), 503
+
+    image_path = None
+    encoded_image = data.get("image_base64")
+    if encoded_image:
+        try:
+            raw_image = base64.b64decode(encoded_image, validate=True)
+            if not raw_image or len(raw_image) > 16 * 1024 * 1024:
+                return jsonify(error="Reference image must be 16 MB or smaller."), 400
+            with Image.open(io.BytesIO(raw_image)) as check:
+                check.verify()
+                image_format = check.format
+            extensions = {"PNG": ".png", "JPEG": ".jpg", "WEBP": ".webp"}
+            if image_format not in extensions:
+                return jsonify(error="Upload a PNG, JPEG or WebP reference image."), 400
+            UPLOADS.mkdir(parents=True, exist_ok=True)
+            image_path = UPLOADS / f"{secrets.token_urlsafe(16)}{extensions[image_format]}"
+            image_path.write_bytes(raw_image)
+        except (binascii.Error, ValueError, OSError) as exc:
+            return jsonify(error=f"Invalid reference image: {str(exc)[:120]}"), 400
+
+    with _lock:
+        if any(j["status"] in ("queued", "generating") for j in _jobs.values()):
+            if image_path:
+                image_path.unlink(missing_ok=True)
+            return jsonify(error="A generation is already running."), 409
+        job_id = secrets.token_urlsafe(12)
+        _jobs[job_id] = {
+            "id": job_id, "status": "queued", "stage": "Queued",
+            "progress": 0.0, "created": time.time(),
+        }
+
+    resolved_seed = secrets.randbelow(2**31) if seed == -1 else seed
+    payload = {
+        "prompt": prompt, "width": width, "height": height,
+        "frames": frames, "fps": fps, "steps": steps, "seed": resolved_seed,
+        "lora_enabled": lora_enabled, "lora_strength": lora_strength,
+    }
+    if image_path:
+        payload["image_path"] = str(image_path)
+    threading.Thread(target=_worker, args=(job_id, payload), daemon=True).start()
+    return jsonify({"job_id": job_id, "status": "queued"}), 202
+
+
+@app.get("/api/jobs/<job_id>")
+def job_status(job_id: str):
+    with _lock:
+        job = _jobs.get(job_id)
+        if not job:
+            abort(404)
+        return jsonify({k: v for k, v in job.items() if k not in ("created", "started")})
+
+
+@app.post("/api/jobs/<job_id>/cancel")
+def cancel(job_id: str):
+    with _lock:
+        job = _jobs.get(job_id)
+        if not job:
+            abort(404)
+        if job["status"] in ("queued", "generating"):
+            job.update(status="cancelled", stage="Cancelled")
+    return jsonify({"status": "cancelled"})
+
+
+@app.get("/media/<job_id>")
+def media(job_id: str):
+    path = OUTPUTS / f"{job_id}.mp4"
+    if not path.is_file():
+        abort(404)
+    return send_file(path, mimetype="video/mp4", as_attachment=False, conditional=True)
+
+
+@app.get("/media/<job_id>/download")
+def download(job_id: str):
+    path = OUTPUTS / f"{job_id}.mp4"
+    if not path.is_file():
+        abort(404)
+    return send_file(path, mimetype="video/mp4", as_attachment=True,
+                     download_name="lite-video.mp4", conditional=True)
+
+
+if __name__ == "__main__":
+    app.run(host="127.0.0.1", port=7861, debug=False, threaded=True)
