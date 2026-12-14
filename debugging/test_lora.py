@@ -456,6 +456,149 @@ def inspect(path: Path, gguf_path: Path, limit: int) -> dict:
         cuda_block_test["failures"].append("cuda_unavailable")
     cuda_block_test["modules"] = cuda_block_test["modules"][:22]
 
+    # Execute a complete real paired-stream transformer block with LoRA
+    # injected into the same linear calls used by the standalone block runtime.
+    full_block_test = {
+        "block_index": 14,
+        "expected_adapter_count": 22,
+        "applied_adapter_count": 0,
+        "passed": False,
+        "device": None,
+        "video_shape": None,
+        "audio_shape": None,
+        "failures": [],
+    }
+    if torch.cuda.is_available():
+        import engine.runtime.sequential_paired_stream as paired_stream
+        import engine.runtime.video_block_prefix as video_block
+        import engine.runtime.bidirectional_av_cross_attention as av_block
+        import engine.runtime.video_audio_ffn as ffn_block
+        from engine.runtime.video_attn1 import linear_from_gguf as base_linear
+
+        device = torch.device("cuda:0")
+        dtype = torch.float16
+        full_block_test["device"] = torch.cuda.get_device_name(device)
+        applied = Counter()
+        original_functions = (
+            video_block.linear_from_gguf,
+            av_block.linear_from_gguf,
+            ffn_block.linear_from_gguf,
+        )
+
+        def lora_linear(x, tensors, stem, target_device):
+            y = base_linear(x, tensors, stem, target_device)
+            weight_tensor = tensors.get(stem + ".weight")
+            if weight_tensor is None:
+                return y
+            target = str(weight_tensor.name)
+            adapter_stem = "diffusion_model." + target.removesuffix(".weight")
+            if adapter_stem not in modules or "A" not in modules[adapter_stem] or "B" not in modules[adapter_stem]:
+                return y
+            a_cpu = adapter_handle.get_tensor(adapter_stem + A_SUFFIX)
+            b_cpu = adapter_handle.get_tensor(adapter_stem + B_SUFFIX)
+            alpha = alphas.get(adapter_stem)
+            if alpha is None:
+                raise RuntimeError("adapter_alpha_missing:" + adapter_stem)
+            rank = int(a_cpu.shape[0])
+            a_gpu = a_cpu.to(device=target_device, dtype=x.dtype)
+            b_gpu = b_cpu.to(device=target_device, dtype=x.dtype)
+            delta = F.linear(F.linear(x, a_gpu), b_gpu) * (alpha / rank)
+            result = y + delta.to(dtype=y.dtype)
+            if not bool(torch.isfinite(result).all()):
+                raise RuntimeError("non_finite_lora_linear:" + target)
+            applied[adapter_stem] += 1
+            del a_cpu, b_cpu, a_gpu, b_gpu, delta
+            return result
+
+        try:
+            video_block.linear_from_gguf = lora_linear
+            av_block.linear_from_gguf = lora_linear
+            ffn_block.linear_from_gguf = lora_linear
+
+            video_tokens, audio_tokens, context_tokens = 2, 4, 8
+            video = torch.randn((1, video_tokens, 4096), device=device, dtype=dtype)
+            audio = torch.randn((1, audio_tokens, 2048), device=device, dtype=dtype)
+            v_context = torch.randn((1, context_tokens, 4096), device=device, dtype=dtype)
+            a_context = torch.randn((1, context_tokens, 2048), device=device, dtype=dtype)
+            v_t = torch.randn((1, video_tokens, 9, 4096), device=device, dtype=dtype) * 0.01
+            a_t = torch.randn((1, audio_tokens, 9, 2048), device=device, dtype=dtype) * 0.01
+            v_av_scale_t = torch.zeros((1, 1, 4 * 4096), device=device, dtype=dtype)
+            a_av_scale_t = torch.zeros((1, 1, 4 * 2048), device=device, dtype=dtype)
+            v_av_gate_t = torch.zeros((1, 1, 4096), device=device, dtype=dtype)
+            a_av_gate_t = torch.zeros((1, 1, 2048), device=device, dtype=dtype)
+            v_grid = paired_stream.make_video_patch_position_grid(
+                1, 1, video_tokens, fps=24.0, device=device,
+                scale_factors=(8, 32, 32), causal_fix=True,
+            )
+            a_bounds = paired_stream.audio_position_bounds(audio_tokens, device)
+            a_rope = paired_stream.audio_split_rope(a_bounds, dtype)
+            v_bounds = paired_stream.temporal_bounds(1, device, 24.0).repeat_interleave(
+                video_tokens, dim=2
+            )
+            v_av_rope = paired_stream.audio_split_rope(v_bounds, dtype)
+            torch.cuda.empty_cache()
+            torch.cuda.reset_peak_memory_stats(device)
+            with safe_open(str(path), framework="pt", device="cpu") as adapter_handle:
+                with torch.inference_mode():
+                    video_out, audio_out, _ = paired_stream.execute_block(
+                        reader, 14, video, audio, v_context, a_context, v_t, a_t,
+                        v_av_scale_t, a_av_scale_t, v_av_gate_t, a_av_gate_t,
+                        v_grid, a_rope, v_av_rope, device, dtype, 64 * 1024 * 1024,
+                    )
+                    torch.cuda.synchronize(device)
+                    expected_stems = {
+                        stem for stem, parts in modules.items()
+                        if re.search(r"transformer_blocks\.14\.", stem)
+                        and "A" in parts and "B" in parts
+                    }
+                    missing_applied = sorted(expected_stems - set(applied))
+                    repeated = sorted(stem for stem, count in applied.items() if count != 1)
+                    full_block_test.update({
+                        "applied_adapter_count": len(applied),
+                        "expected_adapter_count": len(expected_stems),
+                        "missing_adapter_count": len(missing_applied),
+                        "repeated_adapter_count": len(repeated),
+                        "video_shape": list(video_out.shape),
+                        "audio_shape": list(audio_out.shape),
+                        "outputs_finite": bool(
+                            torch.isfinite(video_out).all()
+                            and torch.isfinite(audio_out).all()
+                        ),
+                        "video_checksum": round(float(video_out.float().sum().item()), 5),
+                        "audio_checksum": round(float(audio_out.float().sum().item()), 5),
+                        "peak_vram_bytes": int(torch.cuda.max_memory_allocated(device)),
+                    })
+                    if missing_applied:
+                        full_block_test["failures"].append(
+                            "adapters_not_applied:" + ",".join(missing_applied[:5])
+                        )
+                    if repeated:
+                        full_block_test["failures"].append(
+                            "adapters_applied_multiple_times:" + ",".join(repeated[:5])
+                        )
+                    full_block_test["passed"] = (
+                        len(expected_stems) == 22
+                        and len(applied) == 22
+                        and not missing_applied and not repeated
+                        and full_block_test["outputs_finite"]
+                    )
+            del video, audio, v_context, a_context, v_t, a_t
+            del v_av_scale_t, a_av_scale_t, v_av_gate_t, a_av_gate_t
+            del v_grid, a_bounds, a_rope, v_bounds, v_av_rope, video_out, audio_out
+        except Exception as exc:
+            full_block_test["failures"].append(
+                type(exc).__name__ + ":" + str(exc)[:180]
+            )
+        finally:
+            video_block.linear_from_gguf = original_functions[0]
+            av_block.linear_from_gguf = original_functions[1]
+            ffn_block.linear_from_gguf = original_functions[2]
+            gc.collect()
+            torch.cuda.empty_cache()
+            torch.cuda.synchronize(device)
+    else:
+        full_block_test["failures"].append("cuda_unavailable")
+
     alpha_values = list(alphas.values())
     alpha_summary = None
     if alpha_values:
@@ -497,6 +640,7 @@ def inspect(path: Path, gguf_path: Path, limit: int) -> dict:
         "real_gguf_projection_test": real_projection_test,
         "real_transformer_block_test": block_test,
         "cuda_transformer_block_test": cuda_block_test,
+        "real_lora_transformer_forward": full_block_test,
         "transformer_block_count": len(block_ids),
         "transformer_block_range": [block_ids[0], block_ids[-1]] if block_ids else None,
         "adapter_modules_per_block": dict(sorted(block_counts.items())),
