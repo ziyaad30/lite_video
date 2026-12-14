@@ -457,16 +457,17 @@ def inspect(path: Path, gguf_path: Path, limit: int) -> dict:
         cuda_block_test["failures"].append("cuda_unavailable")
     cuda_block_test["modules"] = cuda_block_test["modules"][:22]
 
-    # Execute a complete real paired-stream transformer block with LoRA
-    # injected into the same linear calls used by the standalone block runtime.
+    # Execute all 48 real paired-stream transformer blocks sequentially with
+    # LoRA injected into the same linear calls used by the standalone runtime.
     full_block_test = {
-        "block_index": 14,
-        "expected_adapter_count": 22,
+        "block_count": 48,
+        "expected_adapter_count": 1056,
         "applied_adapter_count": 0,
         "passed": False,
         "device": None,
         "video_shape": None,
         "audio_shape": None,
+        "blocks_completed": 0,
         "failures": [],
     }
     if torch.cuda.is_available():
@@ -541,15 +542,18 @@ def inspect(path: Path, gguf_path: Path, limit: int) -> dict:
             torch.cuda.reset_peak_memory_stats(device)
             with safe_open(str(path), framework="pt", device="cpu") as adapter_handle:
                 with torch.inference_mode():
-                    video_out, audio_out, _ = paired_stream.execute_block(
-                        reader, 14, video, audio, v_context, a_context, v_t, a_t,
-                        v_av_scale_t, a_av_scale_t, v_av_gate_t, a_av_gate_t,
-                        v_grid, a_rope, v_av_rope, device, dtype, 64 * 1024 * 1024,
-                    )
-                    torch.cuda.synchronize(device)
+                    for block_index in range(48):
+                        video, audio, _ = paired_stream.execute_block(
+                            reader, block_index, video, audio, v_context, a_context,
+                            v_t, a_t, v_av_scale_t, a_av_scale_t,
+                            v_av_gate_t, a_av_gate_t, v_grid, a_rope, v_av_rope,
+                            device, dtype, 64 * 1024 * 1024,
+                        )
+                        torch.cuda.synchronize(device)
+                        full_block_test["blocks_completed"] = block_index + 1
                     expected_stems = {
                         stem for stem, parts in modules.items()
-                        if re.search(r"transformer_blocks\.14\.", stem)
+                        if re.search(r"transformer_blocks\\.\\d+\\.", stem)
                         and "A" in parts and "B" in parts
                     }
                     missing_applied = sorted(expected_stems - set(applied))
@@ -559,14 +563,13 @@ def inspect(path: Path, gguf_path: Path, limit: int) -> dict:
                         "expected_adapter_count": len(expected_stems),
                         "missing_adapter_count": len(missing_applied),
                         "repeated_adapter_count": len(repeated),
-                        "video_shape": list(video_out.shape),
-                        "audio_shape": list(audio_out.shape),
+                        "video_shape": list(video.shape),
+                        "audio_shape": list(audio.shape),
                         "outputs_finite": bool(
-                            torch.isfinite(video_out).all()
-                            and torch.isfinite(audio_out).all()
+                            torch.isfinite(video).all() and torch.isfinite(audio).all()
                         ),
-                        "video_checksum": round(float(video_out.float().sum().item()), 5),
-                        "audio_checksum": round(float(audio_out.float().sum().item()), 5),
+                        "video_checksum": round(float(video.float().sum().item()), 5),
+                        "audio_checksum": round(float(audio.float().sum().item()), 5),
                         "peak_vram_bytes": int(torch.cuda.max_memory_allocated(device)),
                     })
                     if missing_applied:
@@ -578,14 +581,15 @@ def inspect(path: Path, gguf_path: Path, limit: int) -> dict:
                             "adapters_applied_multiple_times:" + ",".join(repeated[:5])
                         )
                     full_block_test["passed"] = (
-                        len(expected_stems) == 22
-                        and len(applied) == 22
+                        full_block_test["blocks_completed"] == 48
+                        and len(expected_stems) == 1056
+                        and len(applied) == 1056
                         and not missing_applied and not repeated
                         and full_block_test["outputs_finite"]
                     )
             del video, audio, v_context, a_context, v_t, a_t
             del v_av_scale_t, a_av_scale_t, v_av_gate_t, a_av_gate_t
-            del v_grid, a_bounds, a_rope, v_bounds, v_av_rope, video_out, audio_out
+            del v_grid, a_bounds, a_rope, v_bounds, v_av_rope
         except Exception as exc:
             full_block_test["failures"].append(
                 type(exc).__name__ + ":" + str(exc)[:180]
@@ -641,7 +645,7 @@ def inspect(path: Path, gguf_path: Path, limit: int) -> dict:
         "real_gguf_projection_test": real_projection_test,
         "real_transformer_block_test": block_test,
         "cuda_transformer_block_test": cuda_block_test,
-        "real_lora_transformer_forward": full_block_test,
+        "real_lora_48_block_forward": full_block_test,
         "transformer_block_count": len(block_ids),
         "transformer_block_range": [block_ids[0], block_ids[-1]] if block_ids else None,
         "adapter_modules_per_block": dict(sorted(block_counts.items())),
