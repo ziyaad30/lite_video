@@ -31,8 +31,8 @@ from pipelines.runtime.ltx_video_rope import make_video_patch_position_grid
 from pipelines.runtime.audio_block_prefix import audio_position_bounds, audio_split_rope
 from pipelines.runtime.bidirectional_av_cross_attention import temporal_bounds
 from pipelines.runtime.sequential_paired_stream import (
-    VIDEO_WIDTH, AUDIO_WIDTH, execute_block, snapshot, finite, ram_snapshot,
-    trim_working_set,
+    VIDEO_WIDTH, AUDIO_WIDTH, GGUFNameIndex, execute_block, snapshot, finite,
+    ram_snapshot, trim_working_set,
 )
 
 
@@ -223,6 +223,7 @@ def run(args):
         torch.cuda.empty_cache()
 
         reader = GGUFReader(str(args.gguf), "r")
+        block_tensor_index = GGUFNameIndex(reader)
         config = read_config(reader)
         if not bool(config.get("cross_attention_adaln", False)):
             raise RuntimeError("checkpoint_cross_attention_adaln_disabled")
@@ -352,7 +353,7 @@ def run(args):
                     v_t, a_t, v_av_scale_t, a_av_scale_t, v_av_gate_t, a_av_gate_t,
                     video_grid, audio_rope, video_cross_rope, device, dtype, safety_bytes,
                     v_prompt_t=outputs["video_prompt"], a_prompt_t=outputs["audio_prompt"],
-                    lora_store=lora_store,
+                    lora_store=lora_store, tensor_index=block_tensor_index,
                 )
                 torch.cuda.synchronize(device)
                 max_peak_allocated = max(max_peak_allocated, int(torch.cuda.max_memory_allocated(device)))
