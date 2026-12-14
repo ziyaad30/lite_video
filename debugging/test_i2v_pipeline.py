@@ -40,7 +40,7 @@ def report_progress(event, started):
 
     if event_type == "stage":
         print(
-            f"\\n[i2v] {event.get('stage', 'working')} "
+            f"\n[i2v] {event.get('stage', 'working')} "
             f"({elapsed:.1f}s elapsed)",
             flush=True,
         )
