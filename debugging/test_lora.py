@@ -8,6 +8,7 @@ paired-stream transformer block on CUDA. No full base model is loaded.
 from __future__ import annotations
 
 import argparse
+import gc
 import json
 import re
 import sys
