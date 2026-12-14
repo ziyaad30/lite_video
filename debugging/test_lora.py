@@ -565,9 +565,18 @@ def inspect(path: Path, gguf_path: Path, limit: int) -> dict:
                         gc.collect()
                         torch.cuda.empty_cache()
                         torch.cuda.synchronize(device)
-                        trimmed = paired_stream.trim_working_set()
-                        if sys.platform == "win32" and not trimmed:
-                            raise RuntimeError("working_set_trim_failed:block=" + str(block_index))
+                        trim_interval = 7
+                        should_trim = (
+                            (block_index + 1) % trim_interval == 0
+                            or block_index == 47
+                        )
+                        trimmed = False
+                        if should_trim:
+                            trimmed = paired_stream.trim_working_set()
+                            if sys.platform == "win32" and not trimmed:
+                                raise RuntimeError(
+                                    "working_set_trim_failed:block=" + str(block_index)
+                                )
                         ram = paired_stream.ram_snapshot()
                         available = ram.get("system_available_bytes")
                         if available is not None and available < 2 * 1024 * 1024 * 1024:
