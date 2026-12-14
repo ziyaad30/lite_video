@@ -34,6 +34,36 @@ $("remove-reference").addEventListener("click",e=>{e.stopPropagation();clearRefe
 async function fileAsBase64(file){return await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(",",2)[1]);reader.onerror=()=>reject(new Error("Could not read the reference image."));reader.readAsDataURL(file);});}
 
 prompt.addEventListener("input",()=>$("count").textContent=prompt.value.length+" / 10000");
+
+const SETTINGS_STORAGE_KEY="lite-video:settings:v1";
+const persistedInputs=["prompt","width","height","frames","steps","seed","lora-strength"];
+function saveUiSettings(){
+ try{
+  const settings={};
+  for(const id of persistedInputs)settings[id]=$(id).value;
+  settings["lora-enabled"]=loraEnabled.checked;
+  localStorage.setItem(SETTINGS_STORAGE_KEY,JSON.stringify(settings));
+ }catch(_error){}
+}
+function restoreUiSettings(){
+ try{
+  const raw=localStorage.getItem(SETTINGS_STORAGE_KEY);
+  if(!raw)return;
+  const settings=JSON.parse(raw);
+  if(!settings||typeof settings!=="object"||Array.isArray(settings))return;
+  for(const id of persistedInputs)if(typeof settings[id]==="string")$(id).value=settings[id];
+  if(typeof settings["lora-enabled"]==="boolean")loraEnabled.checked=settings["lora-enabled"];
+  loraStrength.disabled=!loraEnabled.checked;
+ }catch(_error){}
+}
+restoreUiSettings();
+$("count").textContent=prompt.value.length+" / 10000";
+for(const id of persistedInputs){
+ $(id).addEventListener("input",saveUiSettings);
+ $(id).addEventListener("change",saveUiSettings);
+}
+loraEnabled.addEventListener("change",saveUiSettings);
+
 preview.addEventListener("loadedmetadata",()=>{$("empty").hidden=true;$("output-state").textContent="COMPLETE";$("meta").textContent=preview.videoWidth+" × "+preview.videoHeight+" · "+preview.duration.toFixed(2)+" sec · video + audio";});
 form.addEventListener("submit",async e=>{
  e.preventDefault();$("notice").hidden=true;
