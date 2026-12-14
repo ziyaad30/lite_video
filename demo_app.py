@@ -23,6 +23,10 @@ from management.settings import (
 )
 from pipelines import I2VPipeline, PipelineCancelledError, T2VPipeline
 
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+)
 logging.getLogger("werkzeug").setLevel(logging.ERROR)
 
 ROOT = Path(__file__).resolve().parent
@@ -108,6 +112,14 @@ def _worker(job_id: str, payload: dict) -> None:
 
     try:
         pipeline_type = I2VPipeline if image_path else T2VPipeline
+        app.logger.info(
+            "Starting %s job=%s size=%sx%s frames=%s fps=%s steps=%s seed=%s LoRA=%s strength=%s",
+            "I2V" if image_path else "T2V", job_id,
+            payload["width"], payload["height"], payload["frames"], payload["fps"],
+            payload["steps"], payload["seed"],
+            "enabled" if payload.get("lora_enabled") else "disabled",
+            payload.get("lora_strength", 1.0),
+        )
         pipeline = pipeline_type()
         pipeline_options = {
             "width": payload["width"],
@@ -135,6 +147,7 @@ def _worker(job_id: str, payload: dict) -> None:
         if result.get("status") != "ok" or not output.is_file():
             raise RuntimeError(result.get("error", "Pipeline did not produce an MP4 output."))
 
+        app.logger.info("Generation complete job=%s LoRA=%s", job_id, result.get("lora", {"enabled": False}))
         _set_job(
             job_id,
             status="complete",
