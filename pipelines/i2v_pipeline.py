@@ -48,7 +48,7 @@ class _ProgressCapture(io.StringIO):
                 try:
                     total = max(1, int(event.get("total_pairs", 1)))
                     completed = min(total, max(0, int(event.get("completed_pairs", 0))))
-                    percent = int(round(8 + 78 * completed / total))
+                    percent = int(round(100 * completed / total))
                     if percent != self.last_console_percent:
                         print(f"[I2V] Sampling: {percent}%", file=sys.__stderr__, flush=True)
                         self.last_console_percent = percent
