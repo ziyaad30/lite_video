@@ -8,7 +8,7 @@ def progress(event):
               f"({event['completed_pairs']}/{event['total_pairs']})", flush=True)
 
 if __name__ == "__main__":
-    pipe=T2VPipeline(T2VPipelineConfig())
+    pipe=T2VPipeline(T2VPipelineConfig(num_inference_steps=2))
     result=pipe(
         "A small red fox walks through a snowy forest at sunrise.",
         output_path=Path("outputs/generated/reusable_t2v_test.mp4"),
