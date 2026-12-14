@@ -64,6 +64,7 @@ class _ProgressCapture(io.StringIO):
         self.callback = callback
         self.cancel_callback = cancel_callback
         self.pending = ""
+        self.last_console_percent = None
 
     def write(self, value):
         self.pending += value
@@ -79,6 +80,24 @@ class _ProgressCapture(io.StringIO):
                 continue
             if self.callback:
                 self.callback(event)
+            event_type = event.get("event")
+            if event_type in ("progress", "block_progress"):
+                try:
+                    total = max(1, int(event.get("total_pairs", 1)))
+                    completed = min(total, max(0, int(event.get("completed_pairs", 0))))
+                    percent = int(round(8 + 78 * completed / total))
+                    if percent != self.last_console_percent:
+                        print(f"[T2V] Sampling: {percent}%", file=sys.__stderr__, flush=True)
+                        self.last_console_percent = percent
+                except (TypeError, ValueError, OverflowError):
+                    pass
+            elif event_type == "stage":
+                stage = str(event.get("stage", "working")).replace("_", " ").title()
+                try:
+                    percent = int(round(float(event.get("progress", 0.0)) * 100))
+                    print(f"[T2V] {stage}: {percent}%", file=sys.__stderr__, flush=True)
+                except (TypeError, ValueError, OverflowError):
+                    print(f"[T2V] {stage}", file=sys.__stderr__, flush=True)
             if self.cancel_callback and self.cancel_callback():
                 raise PipelineCancelledError("generation_cancelled")
         return len(value)
