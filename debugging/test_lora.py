@@ -130,7 +130,7 @@ def inspect(path: Path, gguf_path: Path, limit: int) -> dict:
             ("max_rank", len(candidates) - 1),
         ):
             item = candidates[index]
-            if all(existing[1] != item[1] for existing in selected):
+            if all(existing[2] != item[1] for existing in selected):
                 selected.append((label, *item))
 
     loaded_samples = []
