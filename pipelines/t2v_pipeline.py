@@ -23,7 +23,7 @@ from management.settings import LTX_GGUF, GEMMA_GGUF, CONNECTOR_PROJECTION, VIDE
 from pipelines.runtime.generation import (
     DEFAULT_BLOCKS, _ffmpeg_executable, run_conditioning_isolated,
     parse_blocks, make_sigma_schedule, output_timestep_embedding,
-    output_head, decode_latents_and_mux,
+    output_head, decode_latents,
 )
 from pipelines.runtime.inspect_t2v_latent_geometry import build_geometry, checkpoint_config
 from pipelines.runtime.transformer_input_projection import read_config, project
@@ -78,12 +78,12 @@ class T2VPipeline:
 
     def __call__(self, prompt: str, *, width=None, height=None, num_frames=None,
                  frame_rate=None, num_inference_steps=None, seed=None,
-                 output_path=None, output_type="path", return_dict=True,
+                 output_path=None, output_type="np", return_dict=True,
                  progress_callback=None):
         if not isinstance(prompt, str) or not prompt.strip():
             raise ValueError("prompt_must_be_non_empty")
-        if output_type != "path":
-            raise ValueError("output_type_must_be_path")
+        if output_type not in {"np", "pt", "path"}:
+            raise ValueError("output_type_must_be_one_of_np_pt_path")
         c=self.config
         values=dict(width=c.width if width is None else width,height=c.height if height is None else height,
                     frames=c.num_frames if num_frames is None else num_frames,
@@ -98,24 +98,26 @@ class T2VPipeline:
             raise ValueError("num_inference_steps_must_be_positive_integer")
         if min(values["width"],values["height"],values["frames"]) <= 0 or values["fps"] <= 0:
             raise ValueError("video_geometry_must_be_positive")
-        output=Path(output_path) if output_path else Path(c.output_dir)/"t2v.mp4"
+        output = Path(output_path) if output_path else (Path(c.output_dir) / "t2v.mp4" if output_type == "path" else None)
         args=SimpleNamespace(prompt=prompt,gemma=str(c.gemma),projection=str(c.connector),
             gguf=str(c.transformer),gpu_layers=c.gpu_layers,safety_free_mib=c.safety_free_mib,
             seed=values["seed"],width=values["width"],height=values["height"],
             frames=values["frames"],fps=values["fps"],steps=values["steps"],
-            blocks=c.blocks,output=str(output),video_vae=str(c.video_vae),audio_vae=str(c.audio_vae))
+            blocks=c.blocks,output=str(output) if output is not None else None,video_vae=str(c.video_vae),audio_vae=str(c.audio_vae))
         capture=_ProgressCapture(progress_callback)
-        stdout=io.StringIO()
         with GPU_EXECUTION_LOCK:
-            with contextlib.redirect_stderr(capture), contextlib.redirect_stdout(stdout):
-                status=_execute(args,progress_callback)
-        lines=[line for line in stdout.getvalue().splitlines() if line.strip()]
-        result=json.loads(lines[-1]) if lines else {"status":"error","error":"pipeline_returned_no_result"}
+            with contextlib.redirect_stderr(capture):
+                status, result, video, audio, sample_rate = _execute(args, progress_callback)
         if status != 0 or result.get("status") != "ok":
-            raise RuntimeError(result.get("error","T2V generation failed"))
-        if output_type != "path":
-            raise ValueError("This pipeline writes a muxed MP4; output_type must be 'path'.")
-        return result if return_dict else (str(output), result.get("media"))
+            raise RuntimeError(result.get("error", "T2V generation failed"))
+        if output_type == "np":
+            video, audio = video.numpy(), audio.numpy()
+        elif output_type == "path":
+            video = audio = None
+        result["video"] = video
+        result["audio"] = audio
+        result["audio_sample_rate"] = sample_rate
+        return result if return_dict else ((str(output), result.get("media")) if output_type == "path" else (video, audio))
 
 def _execute(args, progress_callback=None):
     frames_count, fps = int(args.frames), float(args.fps)
@@ -135,13 +137,15 @@ def _execute(args, progress_callback=None):
     reader = None
     print(json.dumps({"event":"stage","stage":"conditioning","progress":0.02}),file=sys.stderr,flush=True)
     try:
-        ffmpeg_path = _ffmpeg_executable()
-        encoder_check = subprocess.run(
-            [ffmpeg_path, "-hide_banner", "-encoders"],
-            capture_output=True, text=True,
-        )
-        if encoder_check.returncode != 0 or "libx264" not in encoder_check.stdout:
-            raise RuntimeError("ffmpeg_libx264_encoder_unavailable")
+        ffmpeg_path = None
+        if args.output is not None:
+            ffmpeg_path = _ffmpeg_executable()
+            encoder_check = subprocess.run(
+                [ffmpeg_path, "-hide_banner", "-encoders"],
+                capture_output=True, text=True,
+            )
+            if encoder_check.returncode != 0 or "libx264" not in encoder_check.stdout:
+                raise RuntimeError("ffmpeg_libx264_encoder_unavailable")
         blocks = parse_blocks(args.blocks)
         sigmas = make_sigma_schedule(steps)
         torch.manual_seed(args.seed)
@@ -383,7 +387,8 @@ def _execute(args, progress_callback=None):
         torch.cuda.synchronize(device)
         cleanup = snapshot()
         print(json.dumps({"event":"stage","stage":"decoding","progress":0.88}),file=sys.stderr,flush=True)
-        media_result = decode_latents_and_mux(video_latent_cpu, audio_latent_cpu, args.output, video_vae_path=video_vae_path, audio_vae_path=audio_vae_path, frames_count=frames_count, width=width, height=height, fps=fps)
+        decoded = decode_latents(video_latent_cpu, audio_latent_cpu, args.output, video_vae_path=video_vae_path, audio_vae_path=audio_vae_path, frames_count=frames_count, width=width, height=height, fps=fps)
+        media_result = {"video_vae": decoded["video_vae"], "audio_vae": decoded["audio_vae"], "mux": decoded["mux"]}
         del video_latent_cpu, audio_latent_cpu
         gc.collect()
         torch.cuda.empty_cache()
@@ -397,8 +402,10 @@ def _execute(args, progress_callback=None):
                 "child_exited_before_transformer_reader_open": conditioning_process_exited,
                 "llama_cpp_absent_in_transformer_process": True,
             },
-            "media": media_result,
-            "ffmpeg": Path(ffmpeg_path).name,
+            "media": media_result["mux"],
+            "video_vae": media_result["video_vae"],
+            "audio_vae": media_result["audio_vae"],
+            "ffmpeg": Path(ffmpeg_path).name if ffmpeg_path else None,
             "real_gguf_weights": True,
             "production_geometry": {
                 "video_latent": list(video_shape), "video_tokens": video_tokens,
@@ -437,19 +444,17 @@ def _execute(args, progress_callback=None):
             "checksum": round(checksum, 6),
             "elapsed_seconds": round(time.perf_counter() - started, 3),
         }
-        print(json.dumps(result, separators=(",", ":")))
-        return 0 if result["status"] == "ok" else 1
+        return (0 if result["status"] == "ok" else 1), result, decoded["video"], decoded["audio"], decoded["sample_rate"]
     except Exception as exc:
         import traceback
         traceback.print_exc(file=sys.stderr)
-        print(json.dumps({
+        return 1, {
             "status": "error",
             "test": "real_input_conditioned_video_audio_generation",
             "error_type": type(exc).__name__,
             "error": str(exc)[:220],
             "elapsed_seconds": round(time.perf_counter() - started, 3),
-        }, separators=(",", ":")))
-        return 1
+        }, None, None, None
     finally:
         if reader is not None:
             del reader
