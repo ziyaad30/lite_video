@@ -22,7 +22,7 @@ import torch.nn.functional as F
 from gguf import GGUFReader
 
 from pipelines.runtime.video_attn1 import (
-    DEFAULT_GGUF, cpu_values, index_block, linear_from_gguf, snapshot,
+    DEFAULT_GGUF, ProjectionTensors, cpu_values, index_block, linear_from_gguf, snapshot,
 )
 from pipelines.runtime.video_block_prefix import (
     attention as video_attention, find_block_parameter,
@@ -77,7 +77,7 @@ def trim_working_set() -> bool:
     return True
 
 
-def block_tensors(reader, block: int):
+def block_tensors(reader, block: int, lora_store=None):
     modules = {}
     for key, module in (
         ("v_sa", "attn1"), ("v_ca", "attn2"),
@@ -86,9 +86,18 @@ def block_tensors(reader, block: int):
     ):
         found = index_block(reader, block, module)
         found.pop("_has_gate")
-        modules[key] = found
-    modules["v_ff"] = index_ffn(reader, block, "ff", VIDEO_WIDTH)
-    modules["a_ff"] = index_ffn(reader, block, "audio_ff", AUDIO_WIDTH)
+        modules[key] = ProjectionTensors(
+            found, lora_store=lora_store,
+            lora_prefix=f"transformer_blocks.{block}.{module}.",
+        )
+    modules["v_ff"] = ProjectionTensors(
+        index_ffn(reader, block, "ff", VIDEO_WIDTH), lora_store=lora_store,
+        lora_prefix=f"transformer_blocks.{block}.ff.",
+    )
+    modules["a_ff"] = ProjectionTensors(
+        index_ffn(reader, block, "audio_ff", AUDIO_WIDTH), lora_store=lora_store,
+        lora_prefix=f"transformer_blocks.{block}.audio_ff.",
+    )
 
     tables = {
         "v": cpu_values(find_block_parameter(reader, block, "scale_shift_table")),
@@ -112,6 +121,10 @@ def block_tensors(reader, block: int):
         for name, tensor in group.items()
         if name.endswith(".weight")
     )
+    if lora_store is not None:
+        max_matrix_bytes += lora_store.max_pair_bytes(
+            f"diffusion_model.transformer_blocks.{block}."
+        )
     return modules, tables, max_matrix_bytes
 
 
@@ -142,8 +155,9 @@ def warm_first_block(reader, video, audio, device):
 def execute_block(reader, block, video, audio, v_context, a_context,
                   v_t, a_t, v_av_scale_t, a_av_scale_t,
                   v_av_gate_t, a_av_gate_t, v_grid, a_rope, v_av_rope,
-                  device, dtype, safety_bytes, v_prompt_t=None, a_prompt_t=None):
-    modules, tables, max_matrix_bytes = block_tensors(reader, block)
+                  device, dtype, safety_bytes, v_prompt_t=None, a_prompt_t=None,
+                  lora_store=None):
+    modules, tables, max_matrix_bytes = block_tensors(reader, block, lora_store)
     free_now, _ = torch.cuda.mem_get_info()
     if max_matrix_bytes + safety_bytes > free_now:
         raise RuntimeError(f"vram_safety_guard:block={block}:need={max_matrix_bytes + safety_bytes}:free={free_now}")
