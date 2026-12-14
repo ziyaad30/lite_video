@@ -253,7 +253,7 @@ def inspect(path: Path, gguf_path: Path, limit: int) -> dict:
     }
     block_stems = sorted(
         stem for stem, parts in modules.items()
-        if re.search(r"transformer_blocks\\.14\\.", stem)
+        if re.search(r"transformer_blocks\.14\.", stem)
         and "A" in parts and "B" in parts
     )
     block_test["found_adapter_count"] = len(block_stems)
