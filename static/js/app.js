@@ -22,7 +22,7 @@ function setReference(file){
  $("upload-placeholder").hidden=true;upload.classList.add("has-image");$("notice").hidden=true;
 }
 function showNotice(message){$("notice").textContent=message;$("notice").hidden=false;}
-upload.addEventListener("click",e=>{if(e.target.closest("#remove-reference"))return;fileInput.click();});
+upload.addEventListener("click",e=>{if(e.target===fileInput||e.target.closest("#remove-reference"))return;fileInput.click();});
 upload.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();fileInput.click();}});
 fileInput.addEventListener("change",()=>setReference(fileInput.files[0]));
 for(const eventName of ["dragenter","dragover"]){upload.addEventListener(eventName,e=>{e.preventDefault();upload.classList.add("drag-over");});}
