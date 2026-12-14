@@ -10,6 +10,7 @@ import pipelines.t2v_pipeline as t2v_module
 import pipelines.i2v_pipeline as i2v_module
 from pipelines.t2v_pipeline import T2VPipeline, T2VPipelineConfig
 from pipelines.i2v_pipeline import I2VPipeline, I2VPipelineConfig
+from pipelines.runtime.session import PipelineCancelledError
 
 
 def _fake_result():
@@ -53,3 +54,10 @@ def test_non_positive_step_count_is_rejected_before_execution(pipeline_factory, 
     pipe = pipeline_factory()
     with pytest.raises(ValueError, match="num_inference_steps"):
         call(pipe)
+
+
+def test_progress_capture_honors_cancellation_at_event_boundary():
+    for capture_type in (t2v_module._ProgressCapture, i2v_module._ProgressCapture):
+        capture = capture_type(None, cancel_callback=lambda: True)
+        with pytest.raises(PipelineCancelledError, match="generation_cancelled"):
+            capture.write('{"event":"block_progress"}\\n')
