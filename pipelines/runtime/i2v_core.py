@@ -165,6 +165,7 @@ def per_token_output_embedding(tensors, active_timestep: float, conditioned_toke
 def run(args):
     started = time.perf_counter()
     reader = None
+    lora_store = None
     vae_result = None
     previous_device, previous_dtype = adaln.DEVICE, adaln.DTYPE
     try:
@@ -178,6 +179,9 @@ def run(args):
             raise ValueError("width_height_must_be_multiples_of_32")
         if args.fps <= 0:
             raise ValueError("fps_must_be_positive")
+        if args.lora_path:
+            from pipelines.runtime.lora import LoRAStore
+            lora_store = LoRAStore(args.lora_path, args.lora_scale)
         for path in (args.image, args.vae, args.audio_vae, args.gguf,
                      args.gemma, args.projection):
             if not path.is_file():
@@ -344,6 +348,7 @@ def run(args):
                     v_t, a_t, v_av_scale_t, a_av_scale_t, v_av_gate_t, a_av_gate_t,
                     video_grid, audio_rope, video_cross_rope, device, dtype, safety_bytes,
                     v_prompt_t=outputs["video_prompt"], a_prompt_t=outputs["audio_prompt"],
+                    lora_store=lora_store,
                 )
                 torch.cuda.synchronize(device)
                 max_peak_allocated = max(max_peak_allocated, int(torch.cuda.max_memory_allocated(device)))
@@ -521,6 +526,8 @@ def run(args):
     finally:
         if reader is not None:
             del reader
+        if lora_store is not None:
+            lora_store.close()
         adaln.DEVICE, adaln.DTYPE = previous_device, previous_dtype
         gc.collect()
         if torch.cuda.is_available():
