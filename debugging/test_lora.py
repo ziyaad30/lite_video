@@ -341,6 +341,121 @@ def inspect(path: Path, gguf_path: Path, limit: int) -> dict:
     )
     block_test["modules"] = block_test["modules"][:22]
 
+    # Repeat the complete block test on CUDA, keeping only one dequantized
+    # base projection resident on the GPU at a time. FP16 is used on CUDA
+    # because the target GTX 1650 (Turing) does not provide native BF16 math.
+    cuda_block_test = {
+        "block_index": 14,
+        "expected_adapter_count": 22,
+        "tested_adapter_count": 0,
+        "passed": False,
+        "device": None,
+        "compute_dtype": "torch.float16",
+        "sequential_projection_loading": True,
+        "failures": [],
+        "modules": [],
+    }
+    if torch.cuda.is_available():
+        device = torch.device("cuda:0")
+        props = torch.cuda.get_device_properties(device)
+        cuda_block_test["device"] = props.name
+        cuda_block_test["total_vram_bytes"] = int(props.total_memory)
+        torch.cuda.empty_cache()
+        torch.cuda.reset_peak_memory_stats(device)
+
+        def run_cuda_projection(base_tensor, stem, handle):
+            base_raw = base_tensor.data
+            if str(base_tensor.tensor_type.name) == "F32":
+                base_np = np.asarray(base_raw)
+            else:
+                base_np = dequantize(base_raw, base_tensor.tensor_type)
+            target_shape = tuple(reversed(
+                [int(x) for x in base_tensor.shape]
+            ))
+            if int(np.asarray(base_np).size) != int(base_tensor.n_elements):
+                raise RuntimeError("dequantized_payload_size_mismatch")
+            base_np = np.asarray(base_np).reshape(target_shape)
+            if not np.isfinite(base_np).all():
+                raise RuntimeError("base_weight_non_finite")
+            # Convert on CPU before transfer to keep the GPU allocation small.
+            base_cpu = torch.from_numpy(
+                np.array(base_np, dtype=np.float16, copy=True)
+            )
+            del base_raw, base_np
+            a_cpu = handle.get_tensor(stem + A_SUFFIX)
+            b_cpu = handle.get_tensor(stem + B_SUFFIX)
+            if not bool(torch.isfinite(a_cpu).all()) or not bool(torch.isfinite(b_cpu).all()):
+                raise RuntimeError("adapter_weight_non_finite")
+            alpha_value = alphas.get(stem)
+            if alpha_value is None:
+                raise RuntimeError("adapter_alpha_missing")
+            rank_value = int(a_cpu.shape[0])
+            scale_value = alpha_value / rank_value
+            if tuple(base_cpu.shape) != (b_cpu.shape[0], a_cpu.shape[1]):
+                raise RuntimeError("base_adapter_shape_mismatch")
+
+            base_gpu = base_cpu.to(device=device)
+            a_gpu = a_cpu.to(device=device, dtype=torch.float16)
+            b_gpu = b_cpu.to(device=device, dtype=torch.float16)
+            x_gpu = torch.linspace(
+                -1.0, 1.0, steps=2 * a_gpu.shape[1],
+                dtype=torch.float16, device=device
+            ).reshape(2, a_gpu.shape[1])
+            base_out = F.linear(x_gpu, base_gpu)
+            delta_out = F.linear(F.linear(x_gpu, a_gpu), b_gpu) * scale_value
+            adapted_out = base_out + delta_out
+            torch.cuda.synchronize(device)
+            if not (bool(torch.isfinite(base_out).all())
+                    and bool(torch.isfinite(delta_out).all())
+                    and bool(torch.isfinite(adapted_out).all())):
+                raise RuntimeError("cuda_projection_output_non_finite")
+            diff_norm = float(torch.linalg.vector_norm(
+                (adapted_out - base_out).float()
+            ).item())
+            result = {
+                "target": str(base_tensor.name),
+                "quant_type": str(base_tensor.tensor_type.name),
+                "rank": rank_value,
+                "alpha": alpha_value,
+                "scale": round(scale_value, 8),
+                "output_shape": list(adapted_out.shape),
+                "difference_norm": round(diff_norm, 6),
+                "finite": True,
+            }
+            del base_cpu, a_cpu, b_cpu, base_gpu, a_gpu, b_gpu
+            del x_gpu, base_out, delta_out, adapted_out
+            return result
+
+        with safe_open(str(path), framework="pt", device="cpu") as handle:
+            for block_stem in block_stems:
+                base_name = block_stem.removeprefix("diffusion_model.") + ".weight"
+                base_tensor = tensor_by_name.get(base_name)
+                if base_tensor is None:
+                    cuda_block_test["failures"].append("missing_gguf:" + base_name)
+                    continue
+                try:
+                    result = run_cuda_projection(base_tensor, block_stem, handle)
+                    cuda_block_test["modules"].append(result)
+                    cuda_block_test["tested_adapter_count"] += 1
+                except Exception as exc:
+                    cuda_block_test["failures"].append(
+                        base_name + ":" + type(exc).__name__ + ":" + str(exc)[:120]
+                    )
+                finally:
+                    torch.cuda.synchronize(device)
+                    torch.cuda.empty_cache()
+        cuda_block_test["peak_vram_bytes"] = int(
+            torch.cuda.max_memory_allocated(device)
+        )
+        cuda_block_test["passed"] = (
+            len(block_stems) == 22
+            and cuda_block_test["tested_adapter_count"] == 22
+            and not cuda_block_test["failures"]
+        )
+    else:
+        cuda_block_test["failures"].append("cuda_unavailable")
+    cuda_block_test["modules"] = cuda_block_test["modules"][:22]
+
     alpha_values = list(alphas.values())
     alpha_summary = None
     if alpha_values:
@@ -381,6 +496,7 @@ def inspect(path: Path, gguf_path: Path, limit: int) -> dict:
         "sample_adapter_load_count": len(loaded_samples),
         "real_gguf_projection_test": real_projection_test,
         "real_transformer_block_test": block_test,
+        "cuda_transformer_block_test": cuda_block_test,
         "transformer_block_count": len(block_ids),
         "transformer_block_range": [block_ids[0], block_ids[-1]] if block_ids else None,
         "adapter_modules_per_block": dict(sorted(block_counts.items())),
