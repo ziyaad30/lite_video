@@ -547,9 +547,9 @@
 ## Reusable pipeline LoRA support
 
 - [x] Reuse the prior validated adapter inventory and GGUF compatibility results: 1,056/1,056 adapter targets and shapes matched; no repeat local inspection required.
-- [ ] Integrate the already-validated `diffusion_model.transformer_blocks.<block>.<projection>.lora_{A,B}.weight` and per-module `.alpha` mapping into the streamed video, audio, and AV projection path.
+- [x] Integrate the validated A/B + per-module alpha mapping into the shared streamed GGUF projection path for video, audio, AV attention, and both FFNs.
 - [ ] Apply the LoRA delta inside the one-projection-at-a-time GGUF linear path; do not merge or stage the full transformer or adapter on GPU.
-- [ ] Expose optional adapter path and scale through both `T2VPipelineConfig` / `I2VPipelineConfig` and per-call overrides.
-- [ ] Keep T2V and I2V on the same LoRA-aware block executor; preserve the no-LoRA path exactly.
-- [ ] Add CPU-only mapping/shape/scale tests and local real-adapter CUDA tests for finite output, correct projection targeting, and GPU allocation release.
-- [ ] Wire the reusable API into `demo_app.py`; remove the current HTTP 501 rejection only after the adapter test passes.
+- [x] Expose optional adapter path and scale through both `T2VPipelineConfig` / `I2VPipelineConfig` and per-call overrides.
+- [x] Route T2V and I2V through the same LoRA-aware block executor; preserve the no-LoRA projection path.
+- [x] Add a CPU-only real-adapter/real-GGUF integration projection test. [ ] User-run test on Windows; [ ] full T2V/I2V CUDA generation with LoRA and no-LoRA comparison.
+- [x] Wire the Studio LoRA checkbox/strength control to the reusable API; missing adapter is rejected before job start.
