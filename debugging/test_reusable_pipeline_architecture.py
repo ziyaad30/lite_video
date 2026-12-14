@@ -28,7 +28,7 @@ def test_pipeline_package_does_not_import_engine():
                 module = node.module or ""
                 if module == "engine" or module.startswith("engine."):
                     violations.append(f"{path.relative_to(ROOT)}:{node.lineno}: from {module}")
-    assert not violations, "\\n".join(violations)
+    assert not violations, "\n".join(violations)
 
 
 def test_pipeline_package_has_no_wildcard_imports():
@@ -38,7 +38,7 @@ def test_pipeline_package_has_no_wildcard_imports():
         for node in ast.walk(tree):
             if isinstance(node, ast.ImportFrom) and any(alias.name == "*" for alias in node.names):
                 violations.append(f"{path.relative_to(ROOT)}:{node.lineno}")
-    assert not violations, "\\n".join(violations)
+    assert not violations, "\n".join(violations)
 
 
 def test_t2v_and_i2v_have_independent_public_entry_points():
