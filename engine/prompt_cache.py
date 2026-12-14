@@ -30,8 +30,14 @@ def _file_identity(value):
 
 
 def cache_key(prompt, gemma_path, projection_path, gguf_path, gpu_layers):
-    conditioning_source = ROOT / "conditioning" / "conditioning_v23.py"
-    source_digest = hashlib.sha256(conditioning_source.read_bytes()).hexdigest()
+    source_files = (
+        ROOT / "conditioning" / "conditioning_v23.py",
+        ROOT / "conditioning" / "embeddings_connector.py",
+    )
+    source_hashes = {
+        path.name: hashlib.sha256(path.read_bytes()).hexdigest()
+        for path in source_files
+    }
     identity = {
         "version": CACHE_VERSION,
         "prompt": prompt,
@@ -39,7 +45,7 @@ def cache_key(prompt, gemma_path, projection_path, gguf_path, gpu_layers):
         "projection": _file_identity(projection_path),
         "connector_gguf": _file_identity(gguf_path),
         "gpu_layers": int(gpu_layers),
-        "conditioning_source_sha256": source_digest,
+        "conditioning_source_sha256": source_hashes,
     }
     payload = json.dumps(identity, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
