@@ -12,6 +12,7 @@ import gc
 import json
 import re
 import sys
+import time
 from collections import Counter
 from pathlib import Path
 from statistics import median
@@ -540,9 +541,20 @@ def inspect(path: Path, gguf_path: Path, limit: int) -> dict:
             v_av_rope = paired_stream.audio_split_rope(v_bounds, dtype)
             torch.cuda.empty_cache()
             torch.cuda.reset_peak_memory_stats(device)
+            full_test_started = time.perf_counter()
+            print(
+                "[LoRA] Starting 48-block CUDA forward test on "
+                + torch.cuda.get_device_name(device) + ".",
+                file=sys.stderr, flush=True,
+            )
             with safe_open(str(path), framework="pt", device="cpu") as adapter_handle:
                 with torch.inference_mode():
                     for block_index in range(48):
+                        block_started = time.perf_counter()
+                        print(
+                            f"[LoRA] Block {block_index + 1:02d}/48 running...",
+                            file=sys.stderr, flush=True,
+                        )
                         video, audio, _ = paired_stream.execute_block(
                             reader, block_index, video, audio, v_context, a_context,
                             v_t, a_t, v_av_scale_t, a_av_scale_t,
@@ -571,6 +583,18 @@ def inspect(path: Path, gguf_path: Path, limit: int) -> dict:
                             available or 0,
                         ) if available is not None else full_block_test.get("min_system_available_bytes")
                         full_block_test["blocks_completed"] = block_index + 1
+                        available_gib = (
+                            f"{available / (1024 ** 3):.2f} GiB"
+                            if available is not None else "unknown"
+                        )
+                        block_seconds = time.perf_counter() - block_started
+                        total_seconds = time.perf_counter() - full_test_started
+                        print(
+                            f"[LoRA] Block {block_index + 1:02d}/48 complete | "
+                            f"block {block_seconds:.1f}s | RAM available {available_gib} | "
+                            f"elapsed {total_seconds / 60:.1f} min",
+                            file=sys.stderr, flush=True,
+                        )
                     expected_stems = {
                         stem for stem, parts in modules.items()
                         if re.search(r"transformer_blocks\.\d+\.", stem)
