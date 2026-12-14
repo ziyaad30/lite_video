@@ -60,4 +60,4 @@ def test_progress_capture_honors_cancellation_at_event_boundary():
     for capture_type in (t2v_module._ProgressCapture, i2v_module._ProgressCapture):
         capture = capture_type(None, cancel_callback=lambda: True)
         with pytest.raises(PipelineCancelledError, match="generation_cancelled"):
-            capture.write('{"event":"block_progress"}\\n')
+            capture.write('{"event":"block_progress"}\n')
