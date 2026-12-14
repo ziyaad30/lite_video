@@ -32,6 +32,14 @@ HEAD_DIM = 128
 MODULES = ("attn1", "attn2")
 
 
+class ProjectionTensors(dict):
+    """GGUF projection map with optional adapter context (not tensor entries)."""
+    def __init__(self, *args, lora_store=None, lora_prefix=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.lora_store = lora_store
+        self.lora_prefix = lora_prefix
+
+
 def progress(stage: str, **values) -> None:
     print(json.dumps({"event":"progress","stage":stage,**values},separators=(",",":")),file=sys.stderr,flush=True)
 
