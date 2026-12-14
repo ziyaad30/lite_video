@@ -10,9 +10,8 @@ import io
 import json
 import subprocess
 import sys
-import threading
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -37,7 +36,7 @@ from pipelines.runtime.sequential_paired_stream import (
     VIDEO_WIDTH, AUDIO_WIDTH, execute_block, snapshot, finite, ram_snapshot, trim_working_set,
 )
 
-_PIPELINE_EXECUTION_LOCK = threading.RLock()
+from pipelines.runtime.session import GPU_EXECUTION_LOCK
 
 @dataclass
 class T2VPipelineConfig:
@@ -72,7 +71,7 @@ class _ProgressCapture(io.StringIO):
 
 class T2VPipeline:
     def __init__(self, config: T2VPipelineConfig | None = None, **overrides):
-        self.config=config or T2VPipelineConfig()
+        self.config=replace(config) if config is not None else T2VPipelineConfig()
         for key,value in overrides.items():
             if not hasattr(self.config,key): raise TypeError(f"Unknown pipeline option: {key}")
             setattr(self.config,key,value)
@@ -98,8 +97,9 @@ class T2VPipeline:
             blocks=c.blocks,output=str(output),video_vae=str(c.video_vae),audio_vae=str(c.audio_vae))
         capture=_ProgressCapture(progress_callback)
         stdout=io.StringIO()
-        with contextlib.redirect_stderr(capture), contextlib.redirect_stdout(stdout):
-            status=_execute(args,progress_callback)
+        with GPU_EXECUTION_LOCK:
+            with contextlib.redirect_stderr(capture), contextlib.redirect_stdout(stdout):
+                status=_execute(args,progress_callback)
         lines=[line for line in stdout.getvalue().splitlines() if line.strip()]
         result=json.loads(lines[-1]) if lines else {"status":"error","error":"pipeline_returned_no_result"}
         if status != 0 or result.get("status") != "ok":
