@@ -25,9 +25,7 @@ from pipelines.runtime.video_attn1 import (
     DEFAULT_GGUF, GGUFNameIndex, ProjectionTensors, cpu_values, index_block,
     linear_from_gguf, snapshot,
 )
-from pipelines.runtime.video_block_prefix import (
-    attention as video_attention, find_block_parameter,
-)
+from pipelines.runtime.video_block_prefix import attention as video_attention
 from pipelines.runtime.audio_block_prefix import (
     WIDTH as AUDIO_WIDTH, attention as audio_attention,
     audio_position_bounds, audio_split_rope,
@@ -35,7 +33,7 @@ from pipelines.runtime.audio_block_prefix import (
 from pipelines.runtime.bidirectional_av_cross_attention import (
     cross_attention, temporal_bounds, av_modulation,
 )
-from pipelines.runtime.video_audio_ffn import index_ffn, run_ffn
+from pipelines.runtime.video_audio_ffn import run_ffn
 from pipelines.runtime.ltx_video_rope import make_video_patch_position_grid
 
 VIDEO_WIDTH = 4096
@@ -112,6 +110,8 @@ def _indexed_block_parameter(tensor_index, block: int, name: str):
 
 
 def block_tensors(reader, block: int, lora_store=None, tensor_index=None):
+    if tensor_index is None:
+        tensor_index = GGUFNameIndex(reader)
     modules = {}
     for key, module in (
         ("v_sa", "attn1"), ("v_ca", "attn2"),
