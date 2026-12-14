@@ -90,7 +90,7 @@ class T2VPipeline:
                     fps=c.frame_rate if frame_rate is None else frame_rate,
                     steps=c.num_inference_steps if num_inference_steps is None else num_inference_steps,
                     seed=c.seed if seed is None else seed)
-        for key in ("width", "height", "frames", "steps"):
+        for key in ("width", "height", "frames", "steps", "seed"):
             value = values[key]
             if isinstance(value, bool) or int(value) != value:
                 raise ValueError(f"{key}_must_be_an_integer")
