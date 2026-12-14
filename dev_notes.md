@@ -103,10 +103,10 @@ Do not end a response by merely proposing the next step, asking whether to proce
 - No model architecture conclusions have been made yet. The GGUF inspection result is the first required evidence before designing the block streamer.
 
 ### Pending
-- [ ] Run `python debugging\inspect_gguf.py` locally and capture its JSON output.
-- [ ] Confirm actual block naming/count, tensor distribution, tensor shapes, and quantization types from the checkpoint.
-- [ ] Identify shared input/output tensors and all tensors outside transformer blocks.
-- [ ] Use those findings to design the sequential block-streaming loader.
+- [x] Run `python debugging\inspect_gguf.py` locally and capture its JSON output.
+- [x] Confirm actual block naming/count, tensor distribution, tensor shapes, and quantization types from the checkpoint.
+- [x] Identify shared input/output tensors and all tensors outside transformer blocks.
+- [x] Use those findings to design the sequential block-streaming loader.
 
 
 ### 2026-12-13 — Initial GGUF inspection
@@ -913,3 +913,12 @@ The future reusable `video_pipeline` must preserve the strict five-stage non-ove
 - Defaults: 512x288, 73 frames, 24 FPS, 2 steps, all 48 GGUF blocks. Progress is emitted per block to stderr; final result is compact JSON. It does not decode media or write intermediate images/latents.
 - This is strictly a debugging diagnostic. No `app.py`, production engine, or T2V sampler files were changed. Local GPU execution remains pending.
 - Run from repository root: `python debugging\\test_i2v_conditioning_sampler.py "C:\\Users\\User\\PycharmProjects\\WAN_VIDEO\\frames\\Testing\\start_frame.png" --width 512 --height 288 --frames 73 --fps 24 --steps 2`.
+
+
+### 2026-12-14 — Studio and image-to-video validation completed
+
+- User has run the local Studio with the configured model assets and confirmed UI-triggered generation produces playable video with audio.
+- The real T2V path has produced a 448×224, 73-frame result in 2 steps, completing in 8 minutes 33 seconds; the user confirmed the audio/video synchronization was excellent.
+- The separate I2V path has been validated with the real reference image. Scalerack Magic Kernel Sharp v2021 cover-resize plus center-crop preprocessing is retained; the user confirmed the resulting video was excellent.
+- I2V remains a separate path selected when an image is supplied. The established T2V path remains unchanged.
+- These are user-run local results. Do not represent the GTX 1650 runs as independently reproduced in the remote development environment.
