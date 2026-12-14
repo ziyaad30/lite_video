@@ -550,6 +550,26 @@ def inspect(path: Path, gguf_path: Path, limit: int) -> dict:
                             device, dtype, 64 * 1024 * 1024,
                         )
                         torch.cuda.synchronize(device)
+                        gc.collect()
+                        torch.cuda.empty_cache()
+                        torch.cuda.synchronize(device)
+                        trimmed = paired_stream.trim_working_set()
+                        if sys.platform == "win32" and not trimmed:
+                            raise RuntimeError("working_set_trim_failed:block=" + str(block_index))
+                        ram = paired_stream.ram_snapshot()
+                        available = ram.get("system_available_bytes")
+                        if available is not None and available < 2 * 1024 * 1024 * 1024:
+                            raise RuntimeError(
+                                "system_ram_safety_stop:block=" + str(block_index)
+                                + ":available_bytes=" + str(available)
+                            )
+                        full_block_test["working_set_trim_count"] = (
+                            full_block_test.get("working_set_trim_count", 0) + int(trimmed)
+                        )
+                        full_block_test["min_system_available_bytes"] = min(
+                            full_block_test.get("min_system_available_bytes", available or 0) or (available or 0),
+                            available or 0,
+                        ) if available is not None else full_block_test.get("min_system_available_bytes")
                         full_block_test["blocks_completed"] = block_index + 1
                     expected_stems = {
                         stem for stem, parts in modules.items()
