@@ -203,8 +203,12 @@ def run(args):
             str(args.gguf), args.gpu_layers,
         )
         if args.lora_path:
+            print(f"[LoRA] Loading adapter: {args.lora_path}", file=sys.stderr, flush=True)
             from pipelines.runtime.lora import LoRAStore
             lora_store = LoRAStore(args.lora_path, args.lora_scale)
+            print(f"[LoRA] Loaded {lora_store.module_count} modules; strength={args.lora_scale:g}", file=sys.stderr, flush=True)
+        else:
+            print("[LoRA] Disabled for this I2V run.", file=sys.stderr, flush=True)
         if (context_array.shape != (1, 1024, 6144)
                 or mask_array.shape != (1, 1024)
                 or not np.isfinite(context_array).all()
