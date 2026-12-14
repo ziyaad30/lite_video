@@ -922,3 +922,15 @@ The future reusable `video_pipeline` must preserve the strict five-stage non-ove
 - The separate I2V path has been validated with the real reference image. Scalerack Magic Kernel Sharp v2021 cover-resize plus center-crop preprocessing is retained; the user confirmed the resulting video was excellent.
 - I2V remains a separate path selected when an image is supplied. The established T2V path remains unchanged.
 - These are user-run local results. Do not represent the GTX 1650 runs as independently reproduced in the remote development environment.
+
+
+## LoRA implementation — reusable pipeline API (2026-12-14)
+
+- User requested LoRA support in the reusable T2V/I2V pipeline API, not a legacy CLI fallback.
+- The configured local adapter path is `management.settings.LORA` (`models/loras/sulphur_experimental_lora_v1_r1024_fro0.9.safetensors`). The adapter bytes are local to the user's Windows machine and are not accessible in the remote GitHub editing environment.
+- The generation path streams each GGUF projection independently through `pipelines.runtime.video_attn1.linear_from_gguf`; video attention, audio attention, bidirectional AV attention, and both FFN projections use this helper. `execute_block` is shared by T2V and I2V. This is the correct integration point for a bounded-memory LoRA delta, provided the adapter's actual names/shapes are inspected first.
+- Do not guess the adapter naming convention or assume every adapter tensor targets a supported projection. Inspect the actual safetensors key/shape inventory before implementation.
+- Added `debugging/inspect_lora.py`: reads only safetensors metadata and tensor shapes (does not materialize tensor payloads, import Torch, or allocate CUDA memory); default path comes from `management.settings.LORA`; output is one compact JSON object.
+- First local handoff: run `python debugging\\inspect_lora.py` and provide the compact JSON. Then implement exact key mapping and shape validation. Keep LoRA disabled by default and preserve the existing no-LoRA execution path.
+- GTX 1650 4GB constraint remains central: adapter matrices should be CPU-resident and only the active projection's A/B factors should be staged for the projection operation, then released. Do not merge adapters into the GGUF or load all adapter weights onto CUDA.
+- `demo_app.py` must continue to reject LoRA until the reusable API and real-adapter tests pass; remove the rejection only after validation.
