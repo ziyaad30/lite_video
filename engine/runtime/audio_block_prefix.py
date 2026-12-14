@@ -19,7 +19,7 @@ import torch
 import torch.nn.functional as F
 from gguf import GGUFReader
 
-from engine.runtime.test_gguf_video_attn1 import (
+from engine.runtime.video_attn1 import (
     DEFAULT_GGUF, cpu_values, index_block, linear_from_gguf, progress, snapshot,
 )
 
