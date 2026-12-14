@@ -896,3 +896,11 @@ The future reusable `video_pipeline` must preserve the strict five-stage non-ove
 - Next isolated gate: convert the original image to RGB; resize the complete image with `scalerack_magic_kernel_sharp(version=2021)` using an aspect-ratio-preserving cover scale; center-crop to the exact requested width and height; then encode that final crop with the Video VAE.
 - Keep resize, crop, and encode as separately inspectable stages. Do not stretch, letterbox, crop before resize, or change the working T2V path.
 - The Scalerack implementation/import source must be identified in the current project environment before writing the test; do not silently substitute another resampler.
+
+### 2026-12-14 — I2V Scalerack resize/crop/encode diagnostic added
+
+- Confirmed the package API from Scalerack's PyPI documentation: `import scalerack`, then `scalerack.magic_kernel_sharp(image, width=..., height=..., version=2021)`. The package preserves Pillow image input/output formats. Dependency is isolated in `requirements-debug-i2v.txt` (`scalerack>=0.3.1,<0.4.0`).
+- Added `debugging/test_i2v_resize_crop_encode.py`. It opens the supplied source image, converts to RGB, computes integer cover dimensions without stretching, resizes the full image with Magic Kernel Sharp 2021, center-crops to the requested exact dimensions, converts the crop to the Video VAE's B,H,W,C float32 [0,1] input, and encodes with the existing standalone Video VAE.
+- The test requires width and height to be multiples of 32 so the VAE's internal 32-pixel input crop cannot silently alter the requested image geometry. It checks the encoded [1,128,1,H/32,W/32] latent geometry, finite values, and encoder CPU offload, then closes the VAE.
+- No crop image or latent intermediates are written to disk. No T2V or production engine files are changed.
+- Local execution is pending. Run from the repository root: `python debugging\\test_i2v_resize_crop_encode.py "C:\\path\\to\\reference.png" --width 512 --height 288`.
