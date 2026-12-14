@@ -64,7 +64,24 @@ for(const id of persistedInputs){
 }
 loraEnabled.addEventListener("change",saveUiSettings);
 
-preview.addEventListener("loadedmetadata",()=>{$("empty").hidden=true;$("output-state").textContent="COMPLETE";$("meta").textContent=preview.videoWidth+" × "+preview.videoHeight+" · "+preview.duration.toFixed(2)+" sec · video + audio";});
+function renderVideoMeta(seed){
+ $("meta").textContent=preview.videoWidth+" × "+preview.videoHeight+" · "+preview.duration.toFixed(2)+" sec · video + audio";
+ if(seed===undefined||seed===null)return;
+ $("meta").append(document.createTextNode(" · "));
+ const seedButton=document.createElement("button");
+ seedButton.type="button";seedButton.className="seed-copy";seedButton.textContent="SEED "+String(seed);
+ seedButton.title="Click to copy seed";
+ seedButton.addEventListener("click",async()=>{
+  try{
+   await navigator.clipboard.writeText(String(seed));
+   seedButton.textContent="COPIED ✓";
+   setTimeout(()=>{seedButton.textContent="SEED "+String(seed);},1400);
+  }catch(_error){seedButton.textContent="COPY UNAVAILABLE";}
+ });
+ $("meta").append(seedButton);
+}
+preview.addEventListener("loadedmetadata",()=>{$("empty").hidden=true;$("output-state").textContent="COMPLETE";if(window.completedSeed!==undefined)renderVideoMeta(window.completedSeed);});
+
 form.addEventListener("submit",async e=>{
  e.preventDefault();$("notice").hidden=true;
  const width=Number($("width").value),height=Number($("height").value),frames=Number($("frames").value),steps=Number($("steps").value),seed=Number($("seed").value);
@@ -74,7 +91,7 @@ form.addEventListener("submit",async e=>{
  try{const payload={prompt:prompt.value.trim(),width,height,frames,steps,seed,lora_enabled:loraEnabled.checked,lora_strength:loraEnabled.checked?loraStrengthValue:1.0};if(referenceFile){payload.image_base64=await fileAsBase64(referenceFile);}const r=await fetch("/api/run",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});const data=await r.json();if(!r.ok)throw new Error(data.error||"Could not start generation.");activeJob=data.job_id;$("cancel").disabled=false;$("cancel").textContent="CANCEL GENERATION";poll();}
  catch(err){fail(err.message);}
 });
-async function poll(){if(!activeJob)return;try{const r=await fetch("/api/jobs/"+activeJob);const j=await r.json();setProgress(j.progress||0,j.stage||"Generating");if(j.status==="complete"){$("cancel").disabled=true;$("cancel").textContent="CANCEL GENERATION";preview.src=j.video_url;$("download").href=j.video_url+"/download";$("download").hidden=false;$("state").textContent="COMPLETE";$("output-state").textContent="COMPLETE";$("generate").disabled=false;$("generate").innerHTML="<span>↻</span> GENERATE ANOTHER";clearInterval(clockHandle);currentProgress=1;updateTimer();activeJob=null;return;}if(j.status==="error"){fail(j.error||"Generation failed.");return;}if(j.status==="cancelled"){fail("Generation cancelled.");return;}pollHandle=setTimeout(poll,1000);}catch(err){fail(err.message);}}
+async function poll(){if(!activeJob)return;try{const r=await fetch("/api/jobs/"+activeJob);const j=await r.json();setProgress(j.progress||0,j.stage||"Generating");if(j.status==="complete"){$("cancel").disabled=true;$("cancel").textContent="CANCEL GENERATION";window.completedSeed=j.seed;preview.src=j.video_url;$("download").href=j.video_url+"/download";if(preview.readyState>=1)renderVideoMeta(j.seed);$("download").hidden=false;$("state").textContent="COMPLETE";$("output-state").textContent="COMPLETE";$("generate").disabled=false;$("generate").innerHTML="<span>↻</span> GENERATE ANOTHER";clearInterval(clockHandle);currentProgress=1;updateTimer();activeJob=null;return;}if(j.status==="error"){fail(j.error||"Generation failed.");return;}if(j.status==="cancelled"){fail("Generation cancelled.");return;}pollHandle=setTimeout(poll,1000);}catch(err){fail(err.message);}}
 function fail(message){$("cancel").disabled=true;$("cancel").textContent="CANCEL GENERATION";clearTimeout(pollHandle);clearInterval(clockHandle);$("notice").textContent=message;$("notice").hidden=false;$("state").textContent="ERROR";$("output-state").textContent="ERROR";$("stage").textContent="Generation failed";$("generate").disabled=false;$("generate").innerHTML="<span>↻</span> TRY AGAIN";activeJob=null;}
 
 $("cancel").addEventListener("click",async()=>{if(!activeJob)return;const job=activeJob;$("cancel").disabled=true;$("cancel").textContent="CANCELLING…";try{const r=await fetch("/api/jobs/"+job+"/cancel",{method:"POST"});const data=await r.json();if(!r.ok)throw new Error(data.error||"Could not cancel generation.");clearTimeout(pollHandle);clearInterval(clockHandle);activeJob=null;$("cancel").disabled=true;$("cancel").textContent="CANCEL GENERATION";$("state").textContent="CANCELLED";$("output-state").textContent="CANCELLED";$("stage").textContent="Generation cancelled";$("generate").disabled=false;$("generate").innerHTML="<span>↻</span> GENERATE VIDEO";}catch(err){$("cancel").disabled=false;$("cancel").textContent="CANCEL GENERATION";$("notice").textContent=err.message;$("notice").hidden=false;}});
