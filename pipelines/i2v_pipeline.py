@@ -16,14 +16,15 @@ from management.settings import (
 )
 from pipelines.runtime.generation import DEFAULT_BLOCKS
 from pipelines.runtime.i2v_core import run as _run
-from pipelines.runtime.session import GPU_EXECUTION_LOCK
+from pipelines.runtime.session import GPU_EXECUTION_LOCK, PipelineCancelledError
 
 
 class _ProgressCapture(io.StringIO):
     """Parse compact JSON progress events emitted by the internal runtime."""
-    def __init__(self, callback):
+    def __init__(self, callback, cancel_callback=None):
         super().__init__()
         self.callback = callback
+        self.cancel_callback = cancel_callback
         self.pending = ""
 
     def write(self, value):
@@ -34,8 +35,12 @@ class _ProgressCapture(io.StringIO):
                 event = json.loads(line)
             except (ValueError, TypeError):
                 continue
-            if self.callback and isinstance(event, dict):
+            if not isinstance(event, dict):
+                continue
+            if self.callback:
                 self.callback(event)
+            if self.cancel_callback and self.cancel_callback():
+                raise PipelineCancelledError("generation_cancelled")
         return len(value)
 
 
@@ -86,6 +91,7 @@ class I2VPipeline:
         output_type="np",
         return_dict=True,
         progress_callback=None,
+        cancel_callback=None,
     ):
         if not isinstance(prompt, str) or not prompt.strip():
             raise ValueError("prompt_must_be_non_empty")
@@ -141,12 +147,14 @@ class I2VPipeline:
             audio_vae=Path(c.audio_vae),
             output=output,
         )
-        capture = _ProgressCapture(progress_callback)
+        capture = _ProgressCapture(progress_callback, cancel_callback)
         try:
             with GPU_EXECUTION_LOCK:
                 with contextlib.redirect_stderr(capture):
                     status, result, video, audio, sample_rate = _run(args)
             if status != 0 or result.get("status") != "ok":
+                if result.get("error_type") == "PipelineCancelledError":
+                    raise PipelineCancelledError(result.get("error", "generation_cancelled"))
                 raise RuntimeError(result.get("error", "I2V generation failed"))
             if output_type == "np":
                 video, audio = video.numpy(), audio.numpy()
