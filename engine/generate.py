@@ -144,7 +144,14 @@ def run_conditioning_isolated(prompt, gemma_path, projection_path, gguf_path,
     _, context_array, mask_array, info = message
     if "llama_cpp" in sys.modules or "conditioning.conditioning_v23" in sys.modules:
         raise RuntimeError("conditioning_runtime_imported_in_transformer_process")
-    save_conditioning(key, context_array, mask_array)
+    try:
+        save_conditioning(key, context_array, mask_array)
+        print("[prompt-cache] Saved final prepared conditioning.", file=sys.stderr, flush=True)
+    except Exception as exc:
+        # Cache persistence is an optimization; a disk/cache error must not
+        # prevent an otherwise valid generation from proceeding.
+        print(f"[prompt-cache] WARNING: cache save skipped: {type(exc).__name__}: {str(exc)[:160]}",
+              file=sys.stderr, flush=True)
     info["cache_hit"] = False
     return context_array, mask_array, info
 
