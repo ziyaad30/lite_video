@@ -40,6 +40,26 @@ class ProjectionTensors(dict):
         self.lora_prefix = lora_prefix
 
 
+class GGUFNameIndex:
+    """One-pass index of GGUF tensor references by full name and block module."""
+    def __init__(self, reader):
+        self.by_name = {}
+        self.by_module = {}
+        for tensor in reader.tensors:
+            name = str(tensor.name)
+            self.by_name[name] = tensor
+            parts = name.split(".")
+            if len(parts) >= 4 and parts[0] == "transformer_blocks":
+                prefix = ".".join(parts[:3]) + "."
+                self.by_module.setdefault(prefix, {})[name[len(prefix):]] = tensor
+
+    def module(self, block_id: int, module: str) -> dict:
+        return self.by_module.get(f"transformer_blocks.{block_id}.{module}.", {})
+
+    def get(self, name: str):
+        return self.by_name.get(name)
+
+
 def progress(stage: str, **values) -> None:
     print(json.dumps({"event":"progress","stage":stage,**values},separators=(",",":")),file=sys.stderr,flush=True)
 
@@ -52,13 +72,16 @@ def snapshot() -> dict:
             "free_bytes":int(free),"total_bytes":int(total)}
 
 
-def index_block(reader, block_id: int, module: str) -> dict:
+def index_block(reader, block_id: int, module: str, tensor_index=None) -> dict:
     prefix=f"transformer_blocks.{block_id}.{module}."
-    found={}
-    for tensor in reader.tensors:
-        name=str(tensor.name)
-        if name.startswith(prefix):
-            found[name[len(prefix):]]=tensor
+    if tensor_index is not None:
+        found=dict(tensor_index.module(block_id, module))
+    else:
+        found={}
+        for tensor in reader.tensors:
+            name=str(tensor.name)
+            if name.startswith(prefix):
+                found[name[len(prefix):]]=tensor
     required=("to_q.weight","to_q.bias","to_k.weight","to_k.bias",
               "to_v.weight","to_v.bias","q_norm.weight","k_norm.weight",
               "to_out.0.weight","to_out.0.bias")
