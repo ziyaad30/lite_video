@@ -55,6 +55,8 @@ class T2VPipelineConfig:
     safety_free_mib: int = 512
     blocks: str = DEFAULT_BLOCKS
     output_dir: Path = Path("outputs/generated")
+    lora_path: Path | None = None
+    lora_scale: float = 1.0
 
 class _ProgressCapture(io.StringIO):
     def __init__(self, callback, cancel_callback=None):
@@ -89,7 +91,8 @@ class T2VPipeline:
     def __call__(self, prompt: str, *, width=None, height=None, num_frames=None,
                  frame_rate=None, num_inference_steps=None, seed=None,
                  output_path=None, output_type="np", return_dict=True,
-                 progress_callback=None, cancel_callback=None):
+                 progress_callback=None, cancel_callback=None,
+                 lora_path=None, lora_scale=None):
         if not isinstance(prompt, str) or not prompt.strip():
             raise ValueError("prompt_must_be_non_empty")
         if output_type not in {"np", "pt", "path"}:
@@ -109,11 +112,14 @@ class T2VPipeline:
         if min(values["width"],values["height"],values["frames"]) <= 0 or values["fps"] <= 0:
             raise ValueError("video_geometry_must_be_positive")
         output = Path(output_path) if output_path else (Path(c.output_dir) / "t2v.mp4" if output_type == "path" else None)
+        selected_lora = c.lora_path if lora_path is None else lora_path
+        selected_lora_scale = c.lora_scale if lora_scale is None else lora_scale
         args=SimpleNamespace(prompt=prompt,gemma=str(c.gemma),projection=str(c.connector),
             gguf=str(c.transformer),gpu_layers=c.gpu_layers,safety_free_mib=c.safety_free_mib,
             seed=values["seed"],width=values["width"],height=values["height"],
             frames=values["frames"],fps=values["fps"],steps=values["steps"],
-            blocks=c.blocks,output=str(output) if output is not None else None,video_vae=str(c.video_vae),audio_vae=str(c.audio_vae))
+            blocks=c.blocks,output=str(output) if output is not None else None,video_vae=str(c.video_vae),audio_vae=str(c.audio_vae),
+            lora_path=str(selected_lora) if selected_lora else None,lora_scale=float(selected_lora_scale))
         capture=_ProgressCapture(progress_callback, cancel_callback)
         with GPU_EXECUTION_LOCK:
             with contextlib.redirect_stderr(capture):
@@ -147,8 +153,12 @@ def _execute(args, progress_callback=None):
         raise ValueError("width_and_height_must_be_multiples_of_32")
     started = time.perf_counter()
     reader = None
+    lora_store = None
     print(json.dumps({"event":"stage","stage":"conditioning","progress":0.02}),file=sys.stderr,flush=True)
     try:
+        if args.lora_path:
+            from pipelines.runtime.lora import LoRAStore
+            lora_store = LoRAStore(args.lora_path, args.lora_scale)
         ffmpeg_path = None
         if args.output is not None:
             ffmpeg_path = _ffmpeg_executable()
@@ -316,6 +326,7 @@ def _execute(args, progress_callback=None):
                     v_t, a_t, v_av_scale_t, a_av_scale_t, v_av_gate_t, a_av_gate_t,
                     video_grid, audio_rope, video_cross_rope, device, dtype, safety_bytes,
                     v_prompt_t=outputs["video_prompt"], a_prompt_t=outputs["audio_prompt"],
+                    lora_store=lora_store,
                 )
                 torch.cuda.synchronize(device)
                 max_peak_allocated = max(max_peak_allocated, int(torch.cuda.max_memory_allocated(device)))
@@ -470,6 +481,8 @@ def _execute(args, progress_callback=None):
     finally:
         if reader is not None:
             del reader
+        if lora_store is not None:
+            lora_store.close()
         adaln.DEVICE, adaln.DTYPE = previous_device, previous_dtype
         gc.collect()
         if torch.cuda.is_available():
