@@ -538,5 +538,7 @@
 - [x] User-confirmed standalone Video VAE reference-image encode → decode roundtrip works.
 - [x] Identify the installed Scalerack package API: `import scalerack`; call `scalerack.magic_kernel_sharp(image, width=..., height=..., version=2021)`.
 - [x] Add `debugging/test_i2v_resize_crop_encode.py`: RGB conversion → full-image Scalerack cover resize → center crop → standalone Video VAE encode. The script reports original/resized/cropped dimensions and checks latent shape, finiteness, and encoder CPU offload.
-- [ ] Run `python debugging\\test_i2v_resize_crop_encode.py "C:\\path\\to\\reference.png" --width 512 --height 288` in the configured environment and inspect the compact JSON result.
-- [ ] Keep the existing T2V generation path unchanged. Do not integrate I2V transformer conditioning until this preprocessing gate passes.
+- [x] User-run `debugging/test_i2v_resize_crop_encode.py` passed on `start_frame.png`: Scalerack cover resize 512x293, center crop 512x288, latent `[1,128,1,9,16]`, finite values, encoder CPU offload.
+- [x] Verify official LTX image replacement semantics: `VideoConditionByLatentIndex(latent_idx=0, strength=1.0)`, first-latent denoise mask 0, per-token timestep 0, clean-latent post-processing.
+- [x] Add `debugging/test_i2v_conditioning_sampler.py` for isolated real Gemma context + real GGUF blocks + I2V sampler checks; no `app.py` or production changes.
+- [ ] Run the standalone I2V conditioning/sampler diagnostic locally with the real reference image and inspect compact JSON. T2V remains untouched.
