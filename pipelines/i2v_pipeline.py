@@ -4,6 +4,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import sys
 import tempfile
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -34,6 +35,8 @@ class _ProgressCapture(io.StringIO):
             try:
                 event = json.loads(line)
             except (ValueError, TypeError):
+                sys.__stderr__.write(line + "\n")
+                sys.__stderr__.flush()
                 continue
             if not isinstance(event, dict):
                 continue
