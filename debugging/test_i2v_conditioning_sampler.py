@@ -206,32 +206,15 @@ def run(args):
         if not finite(video_sample, audio_sample, image_latent):
             raise RuntimeError("initial_i2v_latents_non_finite")
 
-        video_tokens_in = video_sample.permute(0, 2, 3, 4, 1).reshape(1, video_tokens, 128)
-        audio_tokens_in = audio_sample.permute(0, 2, 1, 3).reshape(1, audio_tokens, 128)
+        video_sample = torch.randn(video_shape, device=device, dtype=dtype)
+        video_sample[:, :, :1] = image_latent
+        audio_sample = torch.randn(audio_shape, device=device, dtype=dtype)
         input_tensors = {
             name: tensors[name] for name in (
                 "patchify_proj.weight", "patchify_proj.bias",
                 "audio_patchify_proj.weight", "audio_patchify_proj.bias",
             )
         }
-        video = project(video_tokens_in, input_tensors["patchify_proj.weight"],
-                        input_tensors["patchify_proj.bias"], device)
-        audio = project(audio_tokens_in, input_tensors["audio_patchify_proj.weight"],
-                        input_tensors["audio_patchify_proj.bias"], device)
-        del video_tokens_in, audio_tokens_in, video_sample, audio_sample
-        video_sample = clean_video.clone()
-        # Rebuild the actual noisy target sample; clean_video only stores the pinned image.
-        video_sample = torch.randn(video_shape, device=device, dtype=dtype)
-        video_sample[:, :, :1] = image_latent
-        audio_sample = torch.randn(audio_shape, device=device, dtype=dtype)
-        del video, audio
-        video_tokens_in = video_sample.permute(0, 2, 3, 4, 1).reshape(1, video_tokens, 128)
-        audio_tokens_in = audio_sample.permute(0, 2, 1, 3).reshape(1, audio_tokens, 128)
-        video = project(video_tokens_in, input_tensors["patchify_proj.weight"],
-                        input_tensors["patchify_proj.bias"], device)
-        audio = project(audio_tokens_in, input_tensors["audio_patchify_proj.weight"],
-                        input_tensors["audio_patchify_proj.bias"], device)
-        del video_tokens_in, audio_tokens_in
 
         video_grid = make_video_patch_position_grid(
             video_shape[2], latent_h, latent_w, fps=args.fps,
@@ -424,7 +407,7 @@ def run(args):
                 "audio": list(audio_sample.shape),
             },
             "sampler": {
-                "steps": args.steps,
+                "step_count": args.steps,
                 "sigma_schedule": list(sigmas),
                 "first_latent_exact_after_every_step": True,
                 "steps": step_summaries,
