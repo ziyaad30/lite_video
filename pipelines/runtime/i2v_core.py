@@ -116,14 +116,22 @@ def decode_i2v_latents_and_mux(video_latent, audio_latent, args):
         torch.cuda.synchronize()
 
         # Reuse the already-tested mux implementation, supplying this run's FPS.
-        mux_info = _write_joined_media(
-            frames, waveform, sample_rate, args.output, float(args.fps)
+        video_cpu = frames.detach().to(device="cpu", dtype=torch.float32).contiguous()
+        audio_cpu = waveform.detach().to(device="cpu", dtype=torch.float32).contiguous()
+        mux_info = (
+            _write_joined_media(
+                video_cpu, audio_cpu, sample_rate, args.output, float(args.fps)
+            )
+            if args.output is not None else None
         )
         return {
             "video_vae": {"status": "ok", "shape": expected_video},
             "audio_vae": {"status": "ok", "shape": audio_shape,
                           "sample_rate": int(sample_rate)},
             "mux": mux_info,
+            "video": video_cpu,
+            "audio": audio_cpu,
+            "sample_rate": int(sample_rate),
         }
     finally:
         if video_vae is not None:
@@ -463,7 +471,9 @@ def run(args):
         result = {
             "status": "ok",
             "pipeline": "i2v",
-            "media": media_result,
+            "media": media_result["mux"],
+            "video_vae": media_result["video_vae"],
+            "audio_vae": media_result["audio_vae"],
             "output_latent_shapes": output_shapes,
             "official_conditioning": {
                 "binding": "VideoConditionByLatentIndex",
@@ -507,20 +517,18 @@ def run(args):
             "ram": ram_snapshot(),
             "elapsed_seconds": round(time.perf_counter() - started, 2),
         }
-        print(json.dumps(result, separators=(",", ":")))
-        return 0
+        return 0, result, media_result["video"], media_result["audio"], media_result["sample_rate"]
 
     except Exception as exc:
         import traceback
         traceback.print_exc(file=sys.stderr)
-        print(json.dumps({
+        return 1, {
             "status": "error",
             "pipeline": "i2v",
             "error_type": type(exc).__name__,
             "error": str(exc)[:240],
             "elapsed_seconds": round(time.perf_counter() - started, 2),
-        }, separators=(",", ":")))
-        return 1
+        }, None, None, None
     finally:
         if reader is not None:
             del reader
