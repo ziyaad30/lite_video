@@ -10,6 +10,9 @@ MODEL_ROOT = Path(r"C:\Users\User\PycharmProjects\pythonProject\models")
 GEMMA_GGUF = MODEL_ROOT / "clip" / "gemma-3-12b-it-Q3_K_S.gguf"
 CONNECTOR_PROJECTION = MODEL_ROOT / "clip" / "ltx-2.3-22b-distilled_embeddings_connectors.safetensors"
 
+# LoRA adapter under test.
+LORA = MODEL_ROOT / "loras" / "sulphur_experimental_lora_v1_r1024_fro0.9.safetensors"
+
 # Main distilled transformer.
 LTX_GGUF = MODEL_ROOT / "diffusion_models" / "LTX-2.3-22B-distilled-1.1-Q4_K_M.gguf"
 
