@@ -281,8 +281,6 @@ def _execute(args, progress_callback=None):
                 if not finite(video, audio):
                     raise RuntimeError(f"block_output_non_finite:step={step_index},block={block}")
                 completed_pairs += 1
-                if progress_callback is not None:
-                    progress_callback({"event":"block_progress","step":step_index,"steps":steps,"block":block,"completed_pairs":completed_pairs,"total_pairs":total_pairs,"elapsed_seconds":round(time.perf_counter()-started,3)})
                 if not trim_working_set() and sys.platform == "win32":
                     raise RuntimeError("working_set_trim_failed")
                 # Emit progress after every completed transformer block.
