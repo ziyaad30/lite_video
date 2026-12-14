@@ -239,6 +239,108 @@ def inspect(path: Path, gguf_path: Path, limit: int) -> dict:
         del raw, base_array, base_weight, x, a, b
         del base_output, low_rank, delta, adapted_output
 
+    # Exercise every adapter in one complete transformer block against its
+    # corresponding real GGUF projection. Materialize and release one base
+    # matrix at a time so memory use stays bounded.
+    block_test = {
+        "block_index": 14,
+        "expected_adapter_count": 22,
+        "tested_adapter_count": 0,
+        "passed": False,
+        "cpu_only": True,
+        "failures": [],
+        "modules": [],
+    }
+    block_stems = sorted(
+        stem for stem, parts in modules.items()
+        if re.search(r"transformer_blocks\\.14\\.", stem)
+        and "A" in parts and "B" in parts
+    )
+    block_test["found_adapter_count"] = len(block_stems)
+    if len(block_stems) != block_test["expected_adapter_count"]:
+        block_test["failures"].append(
+            f"expected_22_adapters_found_{len(block_stems)}"
+        )
+    tensor_by_name = {str(tensor.name): tensor for tensor in reader.tensors}
+    with safe_open(str(path), framework="pt", device="cpu") as handle:
+        for block_stem in block_stems:
+            base_name = block_stem.removeprefix("diffusion_model.") + ".weight"
+            base_tensor = tensor_by_name.get(base_name)
+            if base_tensor is None:
+                block_test["failures"].append("missing_gguf:" + base_name)
+                continue
+            try:
+                raw = base_tensor.data
+                if str(base_tensor.tensor_type.name) == "F32":
+                    base_array = np.asarray(raw)
+                else:
+                    base_array = dequantize(raw, base_tensor.tensor_type)
+                expected_shape = tuple(reversed(
+                    [int(x) for x in base_tensor.shape]
+                ))
+                if int(np.asarray(base_array).size) != int(base_tensor.n_elements):
+                    raise RuntimeError("dequantized_payload_size_mismatch")
+                base_array = np.asarray(base_array).reshape(expected_shape)
+                if not np.isfinite(base_array).all():
+                    raise RuntimeError("base_weight_non_finite")
+                if not base_array.flags.writeable:
+                    base_array = np.array(base_array, copy=True)
+                base_weight = torch.from_numpy(base_array)
+                a = handle.get_tensor(block_stem + A_SUFFIX)
+                b = handle.get_tensor(block_stem + B_SUFFIX)
+                if tuple(base_weight.shape) != (b.shape[0], a.shape[1]):
+                    raise RuntimeError("base_adapter_shape_mismatch")
+                alpha = alphas.get(block_stem)
+                if alpha is None:
+                    raise RuntimeError("adapter_alpha_missing")
+                rank = int(a.shape[0])
+                scale = alpha / rank
+                x = torch.linspace(
+                    -1.0, 1.0, steps=2 * a.shape[1],
+                    dtype=a.dtype, device="cpu"
+                ).reshape(2, a.shape[1])
+                base_output = F.linear(
+                    x.to(dtype=base_weight.dtype), base_weight
+                )
+                delta = F.linear(F.linear(x, a), b) * scale
+                adapted_output = base_output + delta.to(base_output.dtype)
+                if not (bool(torch.isfinite(base_output).all())
+                        and bool(torch.isfinite(delta).all())
+                        and bool(torch.isfinite(adapted_output).all())):
+                    raise RuntimeError("projection_output_non_finite")
+                difference = float(torch.linalg.vector_norm(
+                    (adapted_output - base_output).float()
+                ).item())
+                block_test["modules"].append({
+                    "target": base_name,
+                    "quant_type": str(base_tensor.tensor_type.name),
+                    "rank": rank,
+                    "alpha": alpha,
+                    "scale": round(scale, 8),
+                    "output_shape": list(adapted_output.shape),
+                    "difference_norm": round(difference, 6),
+                    "finite": True,
+                })
+                block_test["tested_adapter_count"] += 1
+                del raw, base_array, base_weight, a, b, x
+                del base_output, delta, adapted_output
+            except Exception as exc:
+                block_test["failures"].append(
+                    base_name + ":" + type(exc).__name__ + ":" + str(exc)[:120]
+                )
+                for name in (
+                    "raw", "base_array", "base_weight", "a", "b", "x",
+                    "base_output", "delta", "adapted_output",
+                ):
+                    if name in locals():
+                        del locals()[name]
+    block_test["passed"] = (
+        block_test["found_adapter_count"] == 22
+        and block_test["tested_adapter_count"] == 22
+        and not block_test["failures"]
+    )
+    block_test["modules"] = block_test["modules"][:22]
+
     alpha_values = list(alphas.values())
     alpha_summary = None
     if alpha_values:
@@ -277,7 +379,7 @@ def inspect(path: Path, gguf_path: Path, limit: int) -> dict:
         "gguf_shape_mismatch_sample": shape_mismatches,
         "sample_adapter_loads": loaded_samples,
         "sample_adapter_load_count": len(loaded_samples),
-        "real_gguf_projection_test": real_projection_test,
+        "real_gguf_projection_test": real_projection_test,\n        "real_transformer_block_test": block_test,
         "transformer_block_count": len(block_ids),
         "transformer_block_range": [block_ids[0], block_ids[-1]] if block_ids else None,
         "adapter_modules_per_block": dict(sorted(block_counts.items())),
