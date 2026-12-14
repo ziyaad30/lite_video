@@ -1,9 +1,9 @@
 #!/usr/bin/env python
-"""Reusable, low-memory LTX-2.3 LoRA compatibility and sample-load diagnostic.
+"""Reusable, low-memory LTX-2.3 LoRA compatibility and real-projection diagnostic.
 
-Checks all adapter mappings against GGUF metadata, then loads only three
-representative A/B pairs (minimum, median and maximum rank) on CPU. No base
-GGUF tensor payloads are loaded and CUDA is never used.
+Checks all adapter mappings against GGUF metadata, loads three representative
+A/B pairs, then applies the median-rank pair to its actual dequantized GGUF
+projection on CPU. No full base model is loaded and CUDA is never used.
 """
 from __future__ import annotations
 
