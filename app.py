@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import base64
+import binascii
+import io
 import json
 import os
 import secrets
@@ -10,10 +13,14 @@ import time
 from pathlib import Path
 
 from flask import Flask, abort, jsonify, render_template, request, send_file
+from PIL import Image
 
 ROOT = Path(__file__).resolve().parent
 OUTPUTS = ROOT / "outputs" / "generated"
 ENGINE = ROOT / "engine" / "generate.py"
+I2V_ENGINE = ROOT / "engine" / "i2v_pipeline.py"
+UPLOADS = ROOT / "outputs" / "uploads"
+app.config["MAX_CONTENT_LENGTH"] = 24 * 1024 * 1024
 app = Flask(__name__)
 _jobs: dict[str, dict] = {}
 _lock = threading.RLock()
@@ -22,8 +29,10 @@ _lock = threading.RLock()
 def _worker(job_id: str, payload: dict) -> None:
     output = OUTPUTS / f"{job_id}.mp4"
     OUTPUTS.mkdir(parents=True, exist_ok=True)
+    image_path = Path(payload["image_path"]) if payload.get("image_path") else None
+    engine = I2V_ENGINE if image_path else ENGINE
     command = [
-        sys.executable, str(ENGINE),
+        sys.executable, str(engine),
         "--prompt", payload["prompt"],
         "--width", str(payload["width"]),
         "--height", str(payload["height"]),
@@ -33,6 +42,8 @@ def _worker(job_id: str, payload: dict) -> None:
         "--seed", str(payload.get("seed", secrets.randbelow(2**31))),
         "--output", str(output),
     ]
+    if image_path:
+        command.extend(["--image", str(image_path)])
     with _lock:
         _jobs[job_id].update(status="generating", stage="Starting", progress=0.01, started=time.time())
     try:
@@ -76,7 +87,11 @@ def _worker(job_id: str, payload: dict) -> None:
                             return
                         job["stage"] = {
                             "conditioning": "Preparing prompt",
+                            "text_conditioning": "Preparing prompt",
+                            "image_encode": "Preparing reference image",
+                            "i2v_sampling": "Generating video",
                             "sampling": "Generating video",
+                            "video_audio_decode": "Rendering video and audio",
                             "decoding": "Rendering video and audio",
                         }.get(stage, "Generating")
                         job["progress"] = max(job["progress"], progress)
@@ -112,6 +127,11 @@ def _worker(job_id: str, payload: dict) -> None:
             if job and job["status"] != "cancelled":
                 job.update(status="error", stage="Generation failed", error=str(exc)[:240])
     finally:
+        if image_path:
+            try:
+                image_path.unlink(missing_ok=True)
+            except OSError:
+                app.logger.warning("Could not remove temporary reference image: %s", image_path)
         with _lock:
             job = _jobs.get(job_id)
             if job:
@@ -148,7 +168,29 @@ def run():
         return jsonify(error="Frames must be 9 + 8k: 9, 17, 25, …, 481 (up to 20 seconds at 24 FPS)."), 400
     if width % 32 or height % 32:
         return jsonify(error="Width and height must be multiples of 32."), 400
+    image_path = None
+    encoded_image = data.get("image_base64")
+    if encoded_image:
+        if not I2V_ENGINE.is_file():
+            return jsonify(error="The I2V generation pipeline is missing."), 503
+        try:
+            raw_image = base64.b64decode(encoded_image, validate=True)
+            if not raw_image or len(raw_image) > 16 * 1024 * 1024:
+                return jsonify(error="Reference image must be 16 MB or smaller."), 400
+            with Image.open(io.BytesIO(raw_image)) as check:
+                check.verify()
+                image_format = check.format
+            extensions = {"PNG": ".png", "JPEG": ".jpg", "WEBP": ".webp"}
+            if image_format not in extensions:
+                return jsonify(error="Upload a PNG, JPEG or WebP reference image."), 400
+            UPLOADS.mkdir(parents=True, exist_ok=True)
+            image_path = UPLOADS / f"{secrets.token_urlsafe(16)}{extensions[image_format]}"
+            image_path.write_bytes(raw_image)
+        except (binascii.Error, ValueError, OSError) as exc:
+            return jsonify(error=f"Invalid reference image: {str(exc)[:120]}"), 400
     if not ENGINE.is_file():
+        if image_path:
+            image_path.unlink(missing_ok=True)
         return jsonify(error="The production generation engine is missing."), 503
     with _lock:
         if any(j["status"] in ("queued", "generating") for j in _jobs.values()):
@@ -156,6 +198,8 @@ def run():
         job_id = secrets.token_urlsafe(12)
         _jobs[job_id] = {"id": job_id, "status": "queued", "stage": "Queued", "progress": 0.0, "created": time.time()}
     payload = {"prompt": prompt, "width": width, "height": height, "frames": frames, "fps": fps, "steps": steps}
+    if image_path:
+        payload["image_path"] = str(image_path)
     threading.Thread(target=_worker, args=(job_id, payload), daemon=True).start()
     return jsonify({"job_id": job_id, "status": "queued"}), 202
 
