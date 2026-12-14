@@ -29,7 +29,7 @@ class _ProgressCapture(io.StringIO):
     def write(self, value):
         self.pending += value
         while "\n" in self.pending:
-            line, self.pending = self.pending.split("\\n", 1)
+            line, self.pending = self.pending.split("\n", 1)
             try:
                 event = json.loads(line)
             except (ValueError, TypeError):
@@ -89,6 +89,8 @@ class I2VPipeline:
     ):
         if not isinstance(prompt, str) or not prompt.strip():
             raise ValueError("prompt_must_be_non_empty")
+        if output_type != "path":
+            raise ValueError("output_type_must_be_path")
         c = self.config
         values = {
             "width": c.width if width is None else width,
@@ -98,7 +100,11 @@ class I2VPipeline:
             "steps": c.num_inference_steps if num_inference_steps is None else num_inference_steps,
             "seed": c.seed if seed is None else seed,
         }
-        if isinstance(values["steps"], bool) or int(values["steps"]) != values["steps"] or values["steps"] <= 0:
+        for key in ("width", "height", "frames", "steps"):
+            value = values[key]
+            if isinstance(value, bool) or int(value) != value:
+                raise ValueError(f"{key}_must_be_an_integer")
+        if values["steps"] <= 0:
             raise ValueError("num_inference_steps_must_be_positive_integer")
         if min(values["width"], values["height"], values["frames"]) <= 0 or values["fps"] <= 0:
             raise ValueError("video_geometry_must_be_positive")
@@ -147,8 +153,6 @@ class I2VPipeline:
             }
             if status != 0 or result.get("status") != "ok":
                 raise RuntimeError(result.get("error", "I2V generation failed"))
-            if output_type != "path":
-                raise ValueError("This pipeline currently returns a muxed MP4; output_type must be path.")
             return result if return_dict else (str(output), result.get("media"))
         finally:
             if temporary_image is not None:
