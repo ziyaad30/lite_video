@@ -904,3 +904,12 @@ The future reusable `video_pipeline` must preserve the strict five-stage non-ove
 - The test requires width and height to be multiples of 32 so the VAE's internal 32-pixel input crop cannot silently alter the requested image geometry. It checks the encoded [1,128,1,H/32,W/32] latent geometry, finite values, and encoder CPU offload, then closes the VAE.
 - No crop image or latent intermediates are written to disk. No T2V or production engine files are changed.
 - Local execution is pending. Run from the repository root: `python debugging\\test_i2v_resize_crop_encode.py "C:\\path\\to\\reference.png" --width 512 --height 288`.
+
+
+### 2026-12-14 — I2V official conditioning + sampler diagnostic added
+
+- Checked the official Lightricks LTX-2 pipeline and core sources. A frame-0 still uses `VideoConditionByLatentIndex(latent_idx=0, strength=1.0)`; the image latent is written into the clean latent sequence and its denoise mask is set to zero. The denoising mask produces per-token timestep zero for the conditioned tokens and the active sigma for generated tokens. The official sampler converts velocity to x0 with per-token sigma, then applies `post_process_latent(denoised, denoise_mask, clean_latent)` before the Euler update.
+- Added `debugging/test_i2v_conditioning_sampler.py`. It reuses the verified Scalerack/center-crop/Video-VAE encode path, then runs the real Gemma + connector conditioning in an isolated child process and the actual GGUF paired video/audio transformer blocks. Video main AdaLN, AV cross scale/shift AdaLN, and output-head timestep embeddings use zero timestep for the first latent's tokens; prompt AdaLN and cross-modal gates retain modality-level sigma, matching the official preprocessors. The first latent is checked for exact equality with the encoded image after every sampler step.
+- Defaults: 512x288, 73 frames, 24 FPS, 2 steps, all 48 GGUF blocks. Progress is emitted per block to stderr; final result is compact JSON. It does not decode media or write intermediate images/latents.
+- This is strictly a debugging diagnostic. No `app.py`, production engine, or T2V sampler files were changed. Local GPU execution remains pending.
+- Run from repository root: `python debugging\\test_i2v_conditioning_sampler.py "C:\\Users\\User\\PycharmProjects\\WAN_VIDEO\\frames\\Testing\\start_frame.png" --width 512 --height 288 --frames 73 --fps 24 --steps 2`.
