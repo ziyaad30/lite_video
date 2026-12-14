@@ -16,12 +16,15 @@ from pathlib import Path
 from flask import Flask, abort, jsonify, render_template, request, send_file
 from PIL import Image
 
+from management.settings import LORA
+
 logging.getLogger("werkzeug").setLevel(logging.ERROR)
 
 ROOT = Path(__file__).resolve().parent
 OUTPUTS = ROOT / "outputs" / "generated"
 ENGINE = ROOT / "engine" / "t2v_pipeline.py
 I2V_ENGINE = ROOT / "engine" / "i2v_pipeline.py"
+LORA_ENGINE = ROOT / "engine" / "lora_pipeline.py"
 UPLOADS = ROOT / "outputs" / "uploads"
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 24 * 1024 * 1024
@@ -33,7 +36,8 @@ def _worker(job_id: str, payload: dict) -> None:
     output = OUTPUTS / f"{job_id}.mp4"
     OUTPUTS.mkdir(parents=True, exist_ok=True)
     image_path = Path(payload["image_path"]) if payload.get("image_path") else None
-    engine = I2V_ENGINE if image_path else ENGINE
+    engine = (LORA_ENGINE if payload.get("lora_enabled") else
+              (I2V_ENGINE if image_path else ENGINE))
     command = [
         sys.executable, str(engine),
         "--prompt", payload["prompt"],
@@ -45,6 +49,12 @@ def _worker(job_id: str, payload: dict) -> None:
         "--seed", str(payload.get("seed", secrets.randbelow(2**31))),
         "--output", str(output),
     ]
+    if payload.get("lora_enabled"):
+        command.extend([
+            "--pipeline", "i2v" if image_path else "t2v",
+            "--lora", str(LORA),
+            "--lora-strength", str(payload["lora_strength"]),
+        ])
     if image_path:
         command.insert(2, str(image_path))
     with _lock:
@@ -172,6 +182,15 @@ def run():
         return jsonify(error="Frames must be 9 + 8k: 9, 17, 25, …, 481 (up to 20 seconds at 24 FPS)."), 400
     if width % 32 or height % 32:
         return jsonify(error="Width and height must be multiples of 32."), 400
+    lora_enabled = data.get("lora_enabled") is True
+    try:
+        lora_strength = float(data.get("lora_strength", 1.0))
+    except (TypeError, ValueError, OverflowError):
+        return jsonify(error="Invalid LoRA strength."), 400
+    if lora_enabled and (not __import__("math").isfinite(lora_strength)):
+        return jsonify(error="LoRA strength must be a finite number."), 400
+    if lora_enabled and not LORA.is_file():
+        return jsonify(error="Configured LoRA file is missing: " + str(LORA)), 503
     image_path = None
     encoded_image = data.get("image_base64")
     if encoded_image:
@@ -204,7 +223,7 @@ def run():
         job_id = secrets.token_urlsafe(12)
         _jobs[job_id] = {"id": job_id, "status": "queued", "stage": "Queued", "progress": 0.0, "created": time.time()}
     resolved_seed = secrets.randbelow(2**31) if seed == -1 else seed
-    payload = {"prompt": prompt, "width": width, "height": height, "frames": frames, "fps": fps, "steps": steps, "seed": resolved_seed}
+    payload = {"prompt": prompt, "width": width, "height": height, "frames": frames, "fps": fps, "steps": steps, "seed": resolved_seed, "lora_enabled": lora_enabled, "lora_strength": lora_strength}
     if image_path:
         payload["image_path"] = str(image_path)
     threading.Thread(target=_worker, args=(job_id, payload), daemon=True).start()
