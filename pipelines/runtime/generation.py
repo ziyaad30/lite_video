@@ -1,21 +1,16 @@
-#!/usr/bin/env python
-"""End-to-end LTX-2.3 T2V diagnostic: real conditioning, sampling, both VAEs, and MP4 mux.
+"""Shared conditioning, scheduling, output-head, and media helpers.
 
-Gemma runs in an isolated child. Transformer sampling completes and unloads
-before the Video VAE is loaded; the Video VAE closes before Audio VAE loading.
-The final MP4 is verified to contain both video and audio streams.
+The T2V and I2V public pipelines use these components directly. This module
+contains no CLI entry point and has no dependency on the engine package.
 """
 from __future__ import annotations
 
 import gc
 import io
-import json
-import os
 import multiprocessing as mp
-import sys
-import time
 import shutil
 import subprocess
+import sys
 import tempfile
 import wave
 from contextlib import redirect_stdout, redirect_stderr
@@ -23,31 +18,12 @@ from pathlib import Path
 
 import numpy as np
 import torch
-from gguf import GGUFReader
 
-ROOT = Path(__file__).resolve().parents[2]
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
-
-from management.settings import (
-    LTX_GGUF, GEMMA_GGUF, CONNECTOR_PROJECTION, VIDEO_VAE, AUDIO_VAE,
-)
-from pipelines.runtime.inspect_t2v_latent_geometry import build_geometry, checkpoint_config
-from pipelines.runtime.transformer_input_projection import read_config, project
 import pipelines.runtime.adaln_timestep as adaln
-from pipelines.runtime.adaln_timestep import index_tensors, run_adaln
-from pipelines.runtime.ltx_video_rope import make_video_patch_position_grid, video_split_rope_frequencies
-from pipelines.runtime.audio_block_prefix import audio_position_bounds, audio_split_rope
-from pipelines.runtime.bidirectional_av_cross_attention import temporal_bounds
-from pipelines.runtime.sequential_paired_stream import (
-    DEFAULT_GGUF, VIDEO_WIDTH, AUDIO_WIDTH, execute_block,
-    snapshot, finite, ram_snapshot, trim_working_set,
-)
+from pipelines.runtime.sequential_paired_stream import finite
 
-FRAMES, FPS, WIDTH, HEIGHT = 73, 24.0, 512, 288
-OUTPUT_DIR = ROOT / "outputs" / "debugging"
-# Edit this value to choose a diagnostic run from 2 through 8 steps.
-TEST_STEPS = 2
+BASE_SIGMAS = (1.0, 0.99375, 0.9875, 0.98125, 0.975, 0.909375, 0.725, 0.421875, 0.0)
+DEFAULT_BLOCKS = ",".join(str(i) for i in range(48))
 BASE_SIGMAS = (1.0, 0.99375, 0.9875, 0.98125, 0.975, 0.909375, 0.725, 0.421875, 0.0)
 DEFAULT_BLOCKS = ",".join(str(i) for i in range(48))
 
