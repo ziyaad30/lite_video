@@ -4,13 +4,40 @@ The implementation reuses the validated low-VRAM runtime primitives while
 exposing a normal Python call interface (no CLI or subprocess wrapper).
 """
 from __future__ import annotations
-import contextlib, io, json, time
+import contextlib
+import gc
+import io
+import json
+import subprocess
+import sys
+import threading
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from types import SimpleNamespace
-import engine.t2v_pipeline as _core
-from engine.t2v_pipeline import *
+
+import numpy as np
+import torch
+from gguf import GGUFReader
+
 from management.settings import LTX_GGUF, GEMMA_GGUF, CONNECTOR_PROJECTION, VIDEO_VAE, AUDIO_VAE
+from pipelines.runtime.generation import (
+    DEFAULT_BLOCKS, _ffmpeg_executable, run_conditioning_isolated,
+    parse_blocks, make_sigma_schedule, output_timestep_embedding,
+    output_head, decode_latents_and_mux,
+)
+from pipelines.runtime.inspect_t2v_latent_geometry import build_geometry, checkpoint_config
+from pipelines.runtime.transformer_input_projection import read_config, project
+import pipelines.runtime.adaln_timestep as adaln
+from pipelines.runtime.adaln_timestep import index_tensors, run_adaln
+from pipelines.runtime.ltx_video_rope import make_video_patch_position_grid, video_split_rope_frequencies
+from pipelines.runtime.audio_block_prefix import audio_position_bounds, audio_split_rope
+from pipelines.runtime.bidirectional_av_cross_attention import temporal_bounds
+from pipelines.runtime.sequential_paired_stream import (
+    VIDEO_WIDTH, AUDIO_WIDTH, execute_block, snapshot, finite, ram_snapshot, trim_working_set,
+)
+
+_PIPELINE_EXECUTION_LOCK = threading.RLock()
 
 @dataclass
 class T2VPipelineConfig:
@@ -82,20 +109,18 @@ class T2VPipeline:
         return result if return_dict else (str(output), result.get("media"))
 
 def _execute(args, progress_callback=None):
-    global FRAMES, FPS, WIDTH, HEIGHT
-    FRAMES, FPS, WIDTH, HEIGHT = int(args.frames), float(args.fps), int(args.width), int(args.height)
-    global VIDEO_VAE, AUDIO_VAE
-    VIDEO_VAE, AUDIO_VAE = Path(args.video_vae), Path(args.audio_vae)
-    _core.FRAMES, _core.FPS, _core.WIDTH, _core.HEIGHT = FRAMES, FPS, WIDTH, HEIGHT
-    _core.VIDEO_VAE, _core.AUDIO_VAE = VIDEO_VAE, AUDIO_VAE
+    frames_count, fps = int(args.frames), float(args.fps)
+    width, height = int(args.width), int(args.height)
+    video_vae_path, audio_vae_path = Path(args.video_vae), Path(args.audio_vae)
+    previous_device, previous_dtype = adaln.DEVICE, adaln.DTYPE
     steps = int(args.steps)
     if steps <= 0:
         raise ValueError("steps_must_be_positive")
-    if min(FRAMES, WIDTH, HEIGHT) <= 0 or FPS <= 0:
+    if min(frames_count, width, height) <= 0 or fps <= 0:
         raise ValueError("video_geometry_must_be_positive")
-    if FRAMES < 9 or FRAMES > 481 or (FRAMES - 9) % 8:
+    if frames_count < 9 or frames_count > 481 or (frames_count - 9) % 8:
         raise ValueError("frames_must_be_9_plus_8k_between_9_and_481")
-    if WIDTH % 32 or HEIGHT % 32:
+    if width % 32 or height % 32:
         raise ValueError("width_and_height_must_be_multiples_of_32")
     started = time.perf_counter()
     reader = None
@@ -144,9 +169,9 @@ def _execute(args, progress_callback=None):
         if str(config.get("rope_type", "split")) != "split":
             raise RuntimeError("unsupported_checkpoint_rope_type")
 
-        video_cfg = checkpoint_config(VIDEO_VAE, "video")
-        audio_cfg = checkpoint_config(AUDIO_VAE, "audio")
-        geometry = build_geometry(FRAMES, FPS, WIDTH, HEIGHT, video_cfg, audio_cfg)
+        video_cfg = checkpoint_config(video_vae_path, "video")
+        audio_cfg = checkpoint_config(audio_vae_path, "audio")
+        geometry = build_geometry(frames_count, fps, width, height, video_cfg, audio_cfg)
         video_shape = tuple(geometry["video"]["latent_shape"])
         audio_shape = tuple(geometry["audio"]["latent_shape"])
         video_tokens = int(geometry["video"]["transformer_tokens"])
@@ -171,7 +196,7 @@ def _execute(args, progress_callback=None):
             raise RuntimeError("input_projection_non_finite")
 
         video_grid = make_video_patch_position_grid(
-            video_shape[2], video_shape[3], video_shape[4], fps=FPS,
+            video_shape[2], video_shape[3], video_shape[4], fps=fps,
             device=device, scale_factors=(8, 32, 32), causal_fix=True,
         )
         video_rope = video_split_rope_frequencies(
@@ -180,7 +205,7 @@ def _execute(args, progress_callback=None):
         )
         audio_bounds = audio_position_bounds(audio_tokens, device)
         audio_rope = audio_split_rope(audio_bounds, dtype)
-        video_cross_bounds = temporal_bounds(video_shape[2], device, FPS).repeat_interleave(
+        video_cross_bounds = temporal_bounds(video_shape[2], device, fps).repeat_interleave(
             video_shape[3] * video_shape[4], dim=2
         )
         video_cross_rope = audio_split_rope(video_cross_bounds, dtype)
@@ -349,7 +374,7 @@ def _execute(args, progress_callback=None):
         torch.cuda.synchronize(device)
         cleanup = snapshot()
         print(json.dumps({"event":"stage","stage":"decoding","progress":0.88}),file=sys.stderr,flush=True)
-        media_result = decode_latents_and_mux(video_latent_cpu, audio_latent_cpu, args.output)
+        media_result = decode_latents_and_mux(video_latent_cpu, audio_latent_cpu, args.output, video_vae_path=video_vae_path, audio_vae_path=audio_vae_path, frames_count=frames_count, width=width, height=height, fps=fps)
         del video_latent_cpu, audio_latent_cpu
         gc.collect()
         torch.cuda.empty_cache()
@@ -370,7 +395,7 @@ def _execute(args, progress_callback=None):
                 "video_latent": list(video_shape), "video_tokens": video_tokens,
                 "audio_latent": list(audio_shape), "audio_tokens": audio_tokens,
                 "video_latent_final": output_shapes[0], "audio_latent_final": output_shapes[1],
-                "fps": FPS, "width": WIDTH, "height": HEIGHT,
+                "fps": fps, "width": width, "height": height,
             },
             "real_inputs": [
                 "gaussian_video_audio_latents", "video_audio_input_projections",
@@ -419,6 +444,7 @@ def _execute(args, progress_callback=None):
     finally:
         if reader is not None:
             del reader
+        adaln.DEVICE, adaln.DTYPE = previous_device, previous_dtype
         gc.collect()
         if torch.cuda.is_available():
             torch.cuda.empty_cache()
