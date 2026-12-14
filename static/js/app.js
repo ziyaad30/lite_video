@@ -4,6 +4,33 @@ let activeJob=null,pollHandle=null,startedAt=0,clockHandle=null,currentProgress=
 const formatClock=seconds=>{const n=Math.max(0,Math.floor(seconds));return [Math.floor(n/3600),Math.floor(n%3600/60),n%60].map(v=>String(v).padStart(2,"0")).join(":");};
 const setProgress=(value,label)=>{currentProgress=Math.max(0,Math.min(1,Number(value)||0));$("fill").style.width=Math.round(currentProgress*100)+"%";$("percent").textContent=Math.round(currentProgress*100)+"%";if(label)$("stage").textContent=label;updateTimer();};
 function updateTimer(){const running=startedAt?Math.floor((Date.now()-startedAt)/1000):0;const remaining=currentProgress>=1?0:(currentProgress>=.03?running*(1-currentProgress)/currentProgress:0);const eta=currentProgress>=.03||currentProgress>=1?formatClock(remaining):"00:00:00";$("elapsed").textContent=formatClock(running)+" / "+eta;}
+
+let referenceFile=null,referenceObjectUrl=null;
+const upload=$("image-upload"),fileInput=$("reference-file"),referencePreview=$("reference-preview");
+function clearReference(){
+ referenceFile=null;fileInput.value="";
+ if(referenceObjectUrl)URL.revokeObjectURL(referenceObjectUrl);
+ referenceObjectUrl=null;$("reference-image").removeAttribute("src");
+ referencePreview.hidden=true;$("upload-placeholder").hidden=false;upload.classList.remove("has-image");
+}
+function setReference(file){
+ if(!file)return;
+ if(!["image/png","image/jpeg","image/webp"].includes(file.type)){showNotice("Choose a PNG, JPEG or WebP image.");return;}
+ if(file.size>16*1024*1024){showNotice("Reference image must be 16 MB or smaller.");return;}
+ clearReference();referenceFile=file;referenceObjectUrl=URL.createObjectURL(file);
+ $("reference-image").src=referenceObjectUrl;referencePreview.hidden=false;
+ $("upload-placeholder").hidden=true;upload.classList.add("has-image");$("notice").hidden=true;
+}
+function showNotice(message){$("notice").textContent=message;$("notice").hidden=false;}
+upload.addEventListener("click",e=>{if(e.target.closest("#remove-reference"))return;fileInput.click();});
+upload.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();fileInput.click();}});
+fileInput.addEventListener("change",()=>setReference(fileInput.files[0]));
+for(const eventName of ["dragenter","dragover"]){upload.addEventListener(eventName,e=>{e.preventDefault();upload.classList.add("drag-over");});}
+for(const eventName of ["dragleave","drop"]){upload.addEventListener(eventName,e=>{e.preventDefault();upload.classList.remove("drag-over");});}
+upload.addEventListener("drop",e=>setReference(e.dataTransfer.files[0]));
+$("remove-reference").addEventListener("click",e=>{e.stopPropagation();clearReference();});
+async function fileAsBase64(file){return await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(",",2)[1]);reader.onerror=()=>reject(new Error("Could not read the reference image."));reader.readAsDataURL(file);});}
+
 prompt.addEventListener("input",()=>$("count").textContent=prompt.value.length+" / 10000");
 preview.addEventListener("loadedmetadata",()=>{$("empty").hidden=true;$("output-state").textContent="COMPLETE";$("meta").textContent=preview.videoWidth+" × "+preview.videoHeight+" · "+preview.duration.toFixed(2)+" sec · video + audio";});
 form.addEventListener("submit",async e=>{
@@ -11,7 +38,7 @@ form.addEventListener("submit",async e=>{
  const width=Number($("width").value),height=Number($("height").value),frames=Number($("frames").value),steps=Number($("steps").value);
  if(!prompt.value.trim()||!Number.isInteger(width)||!Number.isInteger(height)||width<=0||height<=0||!Number.isInteger(frames)||frames<9||frames>481||(frames-9)%8!==0||!Number.isInteger(steps)||steps<=0||width%32||height%32){$("notice").textContent="Enter a prompt, valid dimensions (multiples of 32), and a frame count of 9, 17, 25, …, 481 and a positive whole-number step count.";$("notice").hidden=false;return;}
  $("generate").disabled=true;$("generate").textContent="STARTING…";$("cancel").hidden=false;$("cancel").disabled=true;$("cancel").textContent="STARTING…";$("output-state").textContent="GENERATING";$("state").textContent="GENERATING";setProgress(.01,"Starting generation");startedAt=Date.now();currentProgress=.01;updateTimer();clockHandle=setInterval(updateTimer,500);
- try{const r=await fetch("/api/run",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt:prompt.value.trim(),width,height,frames,steps})});const data=await r.json();if(!r.ok)throw new Error(data.error||"Could not start generation.");activeJob=data.job_id;$("cancel").disabled=false;$("cancel").textContent="CANCEL GENERATION";poll();}
+ try{const payload={prompt:prompt.value.trim(),width,height,frames,steps};if(referenceFile){payload.image_base64=await fileAsBase64(referenceFile);}const r=await fetch("/api/run",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});const data=await r.json();if(!r.ok)throw new Error(data.error||"Could not start generation.");activeJob=data.job_id;$("cancel").disabled=false;$("cancel").textContent="CANCEL GENERATION";poll();}
  catch(err){fail(err.message);}
 });
 async function poll(){if(!activeJob)return;try{const r=await fetch("/api/jobs/"+activeJob);const j=await r.json();setProgress(j.progress||0,j.stage||"Generating");if(j.status==="complete"){$("cancel").disabled=true;$("cancel").textContent="CANCEL GENERATION";preview.src=j.video_url;$("download").href=j.video_url+"/download";$("download").hidden=false;$("state").textContent="COMPLETE";$("output-state").textContent="COMPLETE";$("generate").disabled=false;$("generate").innerHTML="<span>↻</span> GENERATE ANOTHER";clearInterval(clockHandle);currentProgress=1;updateTimer();activeJob=null;return;}if(j.status==="error"){fail(j.error||"Generation failed.");return;}if(j.status==="cancelled"){fail("Generation cancelled.");return;}pollHandle=setTimeout(poll,1000);}catch(err){fail(err.message);}}
