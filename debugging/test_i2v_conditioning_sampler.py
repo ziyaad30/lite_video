@@ -247,6 +247,8 @@ def run(args):
             raise RuntimeError("cuda_unavailable")
         if args.steps <= 0:
             raise ValueError("steps_must_be_positive")
+        if not np.isfinite(args.lora_strength):
+            raise ValueError("lora_strength_must_be_finite")
         if args.frames < 9 or args.frames > 481 or (args.frames - 9) % 8:
             raise ValueError("frames_must_be_9_plus_8k_between_9_and_481")
         if args.width < 32 or args.height < 32 or args.width % 32 or args.height % 32:
@@ -610,7 +612,7 @@ def run(args):
             "elapsed_seconds": round(time.perf_counter() - started, 2),
         }
         print(json.dumps(result, separators=(",", ":")))
-        return 0
+        return 0 if result["status"] == "ok" else 1
 
     except Exception as exc:
         import traceback
