@@ -85,7 +85,7 @@ class _ProgressCapture(io.StringIO):
                 try:
                     total = max(1, int(event.get("total_pairs", 1)))
                     completed = min(total, max(0, int(event.get("completed_pairs", 0))))
-                    percent = int(round(8 + 78 * completed / total))
+                    percent = int(round(100 * completed / total))
                     if percent != self.last_console_percent:
                         print(f"[T2V] Sampling: {percent}%", file=sys.__stderr__, flush=True)
                         self.last_console_percent = percent
@@ -175,7 +175,7 @@ def _execute(args, progress_callback=None):
     started = time.perf_counter()
     reader = None
     lora_store = None
-    print(json.dumps({"event":"stage","stage":"conditioning","progress":0.02}),file=sys.stderr,flush=True)
+    print(json.dumps({"event":"stage","stage":"conditioning","progress":0.00}),file=sys.stderr,flush=True)
     try:
         ffmpeg_path = None
         if args.output is not None:
@@ -202,7 +202,7 @@ def _execute(args, progress_callback=None):
         if not np.isfinite(context_array).all() or not bool(mask_array.all()):
             raise RuntimeError("cpu_conditioning_boundary_data_invalid")
         conditioning_process_exited = True
-        print(json.dumps({"event":"stage","stage":"sampling","progress":0.08}),file=sys.stderr,flush=True)
+        print(json.dumps({"event":"stage","stage":"sampling","progress":0.00}),file=sys.stderr,flush=True)
         if args.lora_path:
             print(f"[LoRA] Loading adapter: {args.lora_path}", file=sys.stderr, flush=True)
             from pipelines.runtime.lora import LoRAStore
@@ -434,7 +434,7 @@ def _execute(args, progress_callback=None):
         torch.cuda.empty_cache()
         torch.cuda.synchronize(device)
         cleanup = snapshot()
-        print(json.dumps({"event":"stage","stage":"decoding","progress":0.88}),file=sys.stderr,flush=True)
+        print(json.dumps({"event":"stage","stage":"decoding","progress":0.00}),file=sys.stderr,flush=True)
         decoded = decode_latents(video_latent_cpu, audio_latent_cpu, args.output, video_vae_path=video_vae_path, audio_vae_path=audio_vae_path, frames_count=frames_count, width=width, height=height, fps=fps)
         media_result = {"video_vae": decoded["video_vae"], "audio_vae": decoded["audio_vae"], "mux": decoded["mux"]}
         del video_latent_cpu, audio_latent_cpu
