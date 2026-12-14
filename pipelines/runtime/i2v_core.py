@@ -179,9 +179,6 @@ def run(args):
             raise ValueError("width_height_must_be_multiples_of_32")
         if args.fps <= 0:
             raise ValueError("fps_must_be_positive")
-        if args.lora_path:
-            from pipelines.runtime.lora import LoRAStore
-            lora_store = LoRAStore(args.lora_path, args.lora_scale)
         for path in (args.image, args.vae, args.audio_vae, args.gguf,
                      args.gemma, args.projection):
             if not path.is_file():
@@ -205,6 +202,9 @@ def run(args):
             args.prompt, str(args.gemma), str(args.projection),
             str(args.gguf), args.gpu_layers,
         )
+        if args.lora_path:
+            from pipelines.runtime.lora import LoRAStore
+            lora_store = LoRAStore(args.lora_path, args.lora_scale)
         if (context_array.shape != (1, 1024, 6144)
                 or mask_array.shape != (1, 1024)
                 or not np.isfinite(context_array).all()
@@ -488,6 +488,9 @@ def run(args):
                 "real_gemma_connector_context": True,
             },
             "real_gguf_weights": True,
+            "lora": {"enabled": lora_store is not None,
+                     "scale": float(args.lora_scale) if lora_store is not None else 0.0,
+                     "adapter_modules": lora_store.module_count if lora_store is not None else 0},
             "blocks": list(blocks),
             "block_step_pairs_completed": completed_pairs,
             "block_step_pairs_total": total_pairs,
