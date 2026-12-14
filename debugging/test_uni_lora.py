@@ -223,10 +223,15 @@ def main():
             unsupported = sorted(
                 key for key in keys
                 if any(marker in key.lower() for marker in (
-                    ".hada_", ".lokr_", ".oft_", ".boft_", ".dora_scale"
+                    ".hada_", ".lokr_", ".oft_", ".boft_", ".dora_scale",
+                    ".lora_mid.weight", ".reshape_weight"
                 ))
             )
             has_dora = any(".dora_scale" in key.lower() for key in unsupported)
+            unpaired = sorted(
+                key for key in keys
+                if "lora" in key.lower() and key not in consumed
+            )
             numeric = None
             numeric_skipped_reason = None
             if not args.skip_numeric and not has_dora:
@@ -279,6 +284,8 @@ def main():
                 "numeric_test_skipped_reason": numeric_skipped_reason,
                 "unsupported_adapter_marker_count": len(unsupported),
                 "unsupported_adapter_markers": unsupported[:args.max_report],
+                "unpaired_lora_key_count": len(unpaired),
+                "unpaired_lora_key_examples": unpaired[:args.max_report],
                 "unmatched_examples": unmatched[:args.max_report],
                 "shape_mismatch_examples": mismatches[:args.max_report],
                 "matched_examples": [
