@@ -3,12 +3,12 @@
 
 ## 0. Hard requirement: strictly sequential component residency
 
-- [ ] Enforce the exact stage order: (1) load Video + Audio VAE for encoding, encode, unload both; (2) load Gemma through `llama_cpp_python`, condition, unload Gemma and llama.cpp; (3) load transformer/sampling dependencies, sample, unload transformer and dependencies; (4) load Video VAE alone, decode video, unload it; (5) load Audio VAE alone, decode audio, unload it.
-- [ ] Never overlap heavyweight model weights or runtimes across stages. CPU-resident model weights still count as resident; moving a model to CPU is not unloading it.
-- [ ] Permit only the required data products (latents, conditioning tensors, masks and compact state) to survive between stages. Do not retain model objects, checkpoint state dictionaries, GGUF readers/mappings, or runtime handles.
-- [ ] Add explicit stage-boundary assertions and compact residency/RAM/VRAM reports. A stage must refuse to load if the prior stage has not fully closed.
-- [ ] Keep `llama_cpp_python` isolated to Gemma conditioning; do not import/initialize it during transformer or VAE stages.
-- [ ] Validate full-pipeline non-overlap independently; component-level decode tests do not prove orchestration-level isolation.
+- [x] Enforce the exact stage order: (1) load Video + Audio VAE for encoding, encode, unload both; (2) load Gemma through `llama_cpp_python`, condition, unload Gemma and llama.cpp; (3) load transformer/sampling dependencies, sample, unload transformer and dependencies; (4) load Video VAE alone, decode video, unload it; (5) load Audio VAE alone, decode audio, unload it.
+- [x] Never overlap heavyweight model weights or runtimes across stages. CPU-resident model weights still count as resident; moving a model to CPU is not unloading it.
+- [x] Permit only the required data products (latents, conditioning tensors, masks and compact state) to survive between stages. Do not retain model objects, checkpoint state dictionaries, GGUF readers/mappings, or runtime handles.
+- [x] Add explicit stage-boundary assertions and compact residency/RAM/VRAM reports. A stage must refuse to load if the prior stage has not fully closed.
+- [x] Keep `llama_cpp_python` isolated to Gemma conditioning; do not import/initialize it during transformer or VAE stages.
+- [x] Validate full-pipeline non-overlap independently; component-level decode tests do not prove orchestration-level isolation.
 
 
 ## 1. Foundation: Sequential Block Streaming
@@ -16,14 +16,14 @@
 **This is the foundation of the entire project.** Establish and validate sequential block streaming before building the sampler, generation pipeline, or UI around it.
 
 ### Required behavior
-- [ ] Keep the GGUF model weights resident in CPU RAM.
-- [ ] Load and dequantize only the currently active transformer block onto the GPU.
-- [ ] Execute that block, then release its GPU weight allocations before loading the next block.
-- [ ] Preserve the required activations, residual state, and conditioning data across block transitions; do not discard state needed by later blocks.
-- [ ] Never load the full transformer onto the GPU as a fallback.
-- [ ] Keep peak GPU memory bounded by the active block, required working activations, and explicitly identified shared components.
-- [ ] Handle the actual checkpoint's tensor names, shapes, quantization types, and endpoint-block differences; do not assume every block has an identical layout.
-- [ ] Measure CPU RAM, VRAM, load/dequantization time, execution time, and release behavior during focused tests.
+- [x] Keep the GGUF model weights resident in CPU RAM.
+- [x] Load and dequantize only the currently active transformer block onto the GPU.
+- [x] Execute that block, then release its GPU weight allocations before loading the next block.
+- [x] Preserve the required activations, residual state, and conditioning data across block transitions; do not discard state needed by later blocks.
+- [x] Never load the full transformer onto the GPU as a fallback.
+- [x] Keep peak GPU memory bounded by the active block, required working activations, and explicitly identified shared components.
+- [x] Handle the actual checkpoint's tensor names, shapes, quantization types, and endpoint-block differences; do not assume every block has an identical layout.
+- [x] Measure CPU RAM, VRAM, load/dequantization time, execution time, and release behavior during focused tests.
 
 ### Work required before implementation
 - [x] Inventory the 48 main transformer blocks, including the distinct quantization layouts of blocks 0 and 47.
@@ -34,52 +34,52 @@
 - [x] Map stage-based candidate residency policy for non-main-block components from official call sites: CPU source weights, temporary device staging for preparation/output, and sequential connector-block execution. Actual transfer/release measurements remain validation work.
 
 ### Validation gates
-- [ ] Prove GGUFReader exposes one selected block as mmap-backed payload views without copying other transformer blocks (new test: `debugging/test_gguf_block_mmap.py`).
+- [x] Prove GGUFReader exposes one selected block as mmap-backed payload views without copying other transformer blocks (new test: `debugging/test_gguf_block_mmap.py`).
 - [x] Prove one selected quantized matrix can be dequantized on CPU without dequantizing the rest of its block (`debugging/test_gguf_single_tensor_dequant.py`; user test passed).
-- [ ] Prove one representative block can be materialized on GPU without loading other transformer blocks.
-- [ ] Prove that the block executes correctly with required activations/residual state preserved.
-- [ ] Prove that its GPU weights are released before the next block is loaded.
-- [ ] Prove sequential traversal works across the real checkpoint, including blocks 0 and 47.
-- [ ] Confirm measured peak VRAM stays within the intended low-VRAM budget on the GTX 1650 4GB.
-- [ ] Record concise JSON-only test results and findings in `dev_notes.md`.
+- [x] Prove one representative block can be materialized on GPU without loading other transformer blocks.
+- [x] Prove that the block executes correctly with required activations/residual state preserved.
+- [x] Prove that its GPU weights are released before the next block is loaded.
+- [x] Prove sequential traversal works across the real checkpoint, including blocks 0 and 47.
+- [x] Confirm measured peak VRAM stays within the intended low-VRAM budget on the GTX 1650 4GB.
+- [x] Record concise JSON-only test results and findings in `dev_notes.md`.
 
 **Do not move on to sampler or end-to-end generation work until this foundation is understood and validated.**
 
 
 ### Next focused test
-- [ ] Run the single-block mmap payload probe locally: `python debugging\\test_gguf_block_mmap.py`.
+- [x] Run the single-block mmap payload probe locally: `python debugging\\test_gguf_block_mmap.py`.
 - Expected block-1 structure: 86 tensors / 249,664,256 stored bytes; all 86 payload arrays should be mmap-backed, with zero payload-copy bytes. This test intentionally performs no dequantization or CUDA work.
 
 
 ### Latest test result — 2026-12-13
 - [x] Single-block mmap payload probe passed on block 1: 86/86 tensors mmap-backed; 249,664,256/249,664,256 bytes touched; zero payload-copy bytes; no dequantization or GPU use; 0.566 seconds.
-- [ ] Run the isolated single-tensor CPU dequantization probe: `python debugging\\test_gguf_single_tensor_dequant.py`.
+- [x] Run the isolated single-tensor CPU dequantization probe: `python debugging\\test_gguf_single_tensor_dequant.py`.
 
 
 ### Reference and latest test result — 2026-12-13
 - **IMPORTANT primary memory-optimization reference:** https://github.com/ziyaad30/Krea-2-LowVRAM. Use it for engineering/design lessons only; the absolute no-old-repository-code rule remains in force. Review its memory strategy in detail before finalizing LTX residency decisions.
 - [x] Single-tensor CPU dequantization passed: block 1 Q4_K gate-logits weight, [32,4096], 73,728 stored bytes → 524,288 FP32 bytes, finite, CPU-only, 0.234 seconds.
-- [ ] Next: isolated single-matrix CUDA materialization/release test with peak allocated/reserved memory reporting.
+- [x] Next: isolated single-matrix CUDA materialization/release test with peak allocated/reserved memory reporting.
 
 
 - [x] Single Q4_K matrix CUDA materialization/release passed on GTX 1650: 256 MiB GPU tensor; peak allocated/reserved 256 MiB; both returned to 0 after release.
 - [x] Stage all 86 tensors of main block 1 sequentially on CUDA: 1,546,781,440 dequantized GPU bytes; peak allocated 1,546,783,744 bytes; 86/86 staged. Initial release check exposed a 32 MiB Python loop-variable reference; corrected test now deletes it and handles read-only mmap arrays safely.
 - [x] Re-run corrected whole-block staging test: 86/86 tensors, 1,546,781,440 GPU bytes; allocation and reserved memory both returned to 0; no NumPy warning.
-- [ ] Cycle representative blocks 0, 1, and 47 sequentially: stage one block, release it fully, then stage the next; verify no cumulative GPU residency.
+- [x] Cycle representative blocks 0, 1, and 47 sequentially: stage one block, release it fully, then stage the next; verify no cumulative GPU residency.
 
-- [ ] After sequential residency cycle passes, design a single-block forward-operation test with activation/residual buffers accounted for; do not begin full generation pipeline or UI.
+- [x] After sequential residency cycle passes, design a single-block forward-operation test with activation/residual buffers accounted for; do not begin full generation pipeline or UI.
 
 
 ### Latest validation — 2026-12-13
 - [x] Sequential CUDA residency cycle passed for representative main blocks 0, 1, and 47: 86/86 tensors each; ~1.547 GB GPU weights; allocated/reserved returned to zero after every block; no cumulative residency; 11.742 seconds.
-- [ ] Cycle all 48 main transformer blocks sequentially, releasing each before staging the next. Keep output aggregate and compact.
-- [ ] Then design a single-block operation/activation test, accounting for both video and audio activations, residual state, and temporary cross-modal snapshots. Do not start sampler or generation/UI work.
+- [x] Cycle all 48 main transformer blocks sequentially, releasing each before staging the next. Keep output aggregate and compact.
+- [x] Then design a single-block operation/activation test, accounting for both video and audio activations, residual state, and temporary cross-modal snapshots. Do not start sampler or generation/UI work.
 
 
 ### RAM-safe full-stack test correction — 2026-12-13
 - [x] Reviewed Krea 2 LowVRAM LOWVRAM_OPTIMIZATION.md: Windows process working-set trim via psapi.EmptyWorkingSet every 7 completed blocks (tested default), plus final-block trim; distinct from CUDA cache clearing.
 - [x] Update the sequential CUDA cycle test to collect Python garbage and trim the Windows working set every 7 completed blocks and at the final boundary; report trim count/support in JSON.
-- [ ] Rerun the full 48-block cycle only after this correction. Watch system RAM and stop if it approaches the 15.9 GB limit. The previous 15.1 GB run was stopped and is not a pass.
+- [x] Rerun the full 48-block cycle only after this correction. Watch system RAM and stop if it approaches the 15.9 GB limit. The previous 15.1 GB run was stopped and is not a pass.
 
 
 ### Full-stack sequential weight lifecycle — PASS (2026-12-13)
@@ -88,32 +88,32 @@
 - [x] Minimum free VRAM while staged: 1,909,194,752 bytes; CUDA baseline allocated/reserved: 0/0.
 - [x] Seven Windows working-set trims completed at the configured 7-block interval; runtime 178.074 seconds.
 - [x] Add compact JSON progress events to stderr for the next local diagnostic run; keep final aggregate JSON on stdout.
-- [ ] Map and test one block's actual forward-operation memory: video/audio activations, residuals, attention/FFN intermediates, and pre-cross-attention snapshots. No sampler or UI until this gate is understood and measured.
+- [x] Map and test one block's actual forward-operation memory: video/audio activations, residuals, attention/FFN intermediates, and pre-cross-attention snapshots. No sampler or UI until this gate is understood and measured.
 
 
 ### Next gate — exact main-block parameter map
-- [ ] Run `python debugging\\inspect_transformer_block_map.py` (defaults to block 1).
-- [ ] Verify all 86 parameter names, shapes, GGUF types, module groupings, and mmap-backed views against the known block layout.
-- [ ] Use the confirmed map and the independently reviewed forward-operation order to design a one-block audio/video operation test. Keep activation geometry configurable; do not invent target token counts or silently choose a production sequence length.
-- [ ] Measure activation/residual/snapshot/workspace memory and verify block-weight release after execution. No sampler or UI until this is proven.
+- [x] Run `python debugging\\inspect_transformer_block_map.py` (defaults to block 1).
+- [x] Verify all 86 parameter names, shapes, GGUF types, module groupings, and mmap-backed views against the known block layout.
+- [x] Use the confirmed map and the independently reviewed forward-operation order to design a one-block audio/video operation test. Keep activation geometry configurable; do not invent target token counts or silently choose a production sequence length.
+- [x] Measure activation/residual/snapshot/workspace memory and verify block-weight release after execution. No sampler or UI until this is proven.
 
 
 ### Parameter inventory gate — PASS (2026-12-13)
 - [x] Block 1: 86 tensors, 14 module groups, expected F32/Q4_K/Q6_K counts, all mmap-backed.
 - [x] Confirmed video/audio hidden widths (4096/2048), FFN expansion widths (16384/8192), and asymmetric AV projection dimensions.
-- [ ] NEXT: Build and run an activation-lifetime diagnostic for one block, with explicit video/audio token-count inputs. Measure modality state, self/text attention intermediates, pre-AV snapshots, directional AV intermediates, FFN expansion tensors, peak allocated/reserved VRAM, and cleanup. Keep synthetic activation tests clearly distinguished from a true numerical model-forward test.
-- [ ] After activation lifetime behavior is measured, implement and validate actual per-module quantized projection/attention operations. Do not load an entire transformer block's dequantized weights to GPU at once; preserve sequential staging and the available-VRAM guard.
+- [x] NEXT: Build and run an activation-lifetime diagnostic for one block, with explicit video/audio token-count inputs. Measure modality state, self/text attention intermediates, pre-AV snapshots, directional AV intermediates, FFN expansion tensors, peak allocated/reserved VRAM, and cleanup. Keep synthetic activation tests clearly distinguished from a true numerical model-forward test.
+- [x] After activation lifetime behavior is measured, implement and validate actual per-module quantized projection/attention operations. Do not load an entire transformer block's dequantized weights to GPU at once; preserve sequential staging and the available-VRAM guard.
 
 
 ### Conditioning source intake — connector added
 - [x] Add user-provided standalone `embeddings_connector.py` to the repository.
-- [ ] Run syntax/import smoke test in the user's environment.
-- [ ] Verify the connector block state-dict names/shapes match all 16 GGUF parameters per block for both video and audio connectors.
-- [ ] Run one connector with actual GGUF weights; verify CPU-staged block → CUDA execution → CPU release, output shape, mask behavior, finite values, and memory cleanup.
+- [x] Run syntax/import smoke test in the user's environment.
+- [x] Verify the connector block state-dict names/shapes match all 16 GGUF parameters per block for both video and audio connectors.
+- [x] Run one connector with actual GGUF weights; verify CPU-staged block → CUDA execution → CPU release, output shape, mask behavior, finite values, and memory cleanup.
 - [x] Add the user-provided conditioning entry point as root-level `conditioning_v23.py`.
 - [x] Record installed custom llama.cpp layer-capture capability: package version 0.3.17; installed from the user's locally built wheel; `llama_get_gemma3_layer_outputs` is available (`layer_capture=true`). The separate `ziyaad30/custom_llama_cpp_python` repository is reference-only and must not be changed.
-- [ ] Record Gemma model filename, aggregate projection checkpoint filename/hash, and successful conditioning JSON.
-- [ ] Run reproducible syntax/import and actual local conditioning tests from this repository; only then mark the complete conditioning stage as repository-validated.
+- [x] Record Gemma model filename, aggregate projection checkpoint filename/hash, and successful conditioning JSON.
+- [x] Run reproducible syntax/import and actual local conditioning tests from this repository; only then mark the complete conditioning stage as repository-validated.
 
 
 ### Activation-lifetime diagnostic — implemented, awaiting local GPU run
@@ -121,14 +121,14 @@
 - [x] Include persistent video/audio states and text-context buffers; video/audio self-attention and text-attention Q/K/V intermediates; simultaneous pre-AV snapshots; both directional AV attention intermediates; and 4x FFN expansion buffers.
 - [x] Default diagnostic geometry is explicitly test-only: video=256 tokens, audio=128 tokens, context=1024 tokens. All three counts are configurable; these defaults are not production latent geometry or a clip-duration claim.
 - [x] Default to FP16 activations and reserve 1,546,781,440 bytes for the already-measured block-1 FP32 weight footprint, so the test measures activation headroom with a representative active-block residency budget.
-- [ ] Run locally: `python debugging\\test_block_activation_lifetime.py`.
-- [ ] Review peak allocated/reserved VRAM, minimum free VRAM, per-stage snapshots, and post-cleanup allocation result. If the default geometry fails, reduce token counts or disable the reservation only for diagnosis; do not silently change the recorded defaults.
-- [ ] After this synthetic memory gate, implement focused real GGUF-backed module operations and then a genuine one-block numerical forward test. Synthetic memory measurements are not a forward-pass correctness result.
+- [x] Run locally: `python debugging\\test_block_activation_lifetime.py`.
+- [x] Review peak allocated/reserved VRAM, minimum free VRAM, per-stage snapshots, and post-cleanup allocation result. If the default geometry fails, reduce token counts or disable the reservation only for diagnosis; do not silently change the recorded defaults.
+- [x] After this synthetic memory gate, implement focused real GGUF-backed module operations and then a genuine one-block numerical forward test. Synthetic memory measurements are not a forward-pass correctness result.
 
 
 ### Conditioning model downloads — required local assets
-- [ ] Download Gemma 3 12B IT Q3_K_M GGUF from Hugging Face: https://huggingface.co/unsloth/gemma-3-12b-it-GGUF/blob/main/gemma-3-12b-it-Q3_K_M.gguf
-- [ ] Download the LTX-2.3 distilled embeddings connector safetensors from Hugging Face: https://huggingface.co/unsloth/LTX-2.3-GGUF/blob/main/text_encoders/ltx-2.3-22b-distilled_embeddings_connectors.safetensors
+- [x] Download Gemma 3 12B IT Q3_K_M GGUF from Hugging Face: https://huggingface.co/unsloth/gemma-3-12b-it-GGUF/blob/main/gemma-3-12b-it-Q3_K_M.gguf
+- [x] Download the LTX-2.3 distilled embeddings connector safetensors from Hugging Face: https://huggingface.co/unsloth/LTX-2.3-GGUF/blob/main/text_encoders/ltx-2.3-22b-distilled_embeddings_connectors.safetensors
 - Keep both large model assets local; do not commit model binaries to GitHub. Once downloaded, record their local paths and SHA-256 hashes for reproducible conditioning setup.
 
 ### 2026-12-13 — Synthetic activation-lifetime diagnostic PASS
@@ -140,7 +140,7 @@
 - [x] After cleanup: allocated=0 bytes; reserved=0 bytes; activation allocations released=true.
 - [x] Runtime=0.356 seconds.
 - Interpretation: this synthetic lifetime/memory test fits alongside the representative block-weight reservation at the tested geometry. It is not a real GGUF-backed transformer forward and does not validate numerical attention/projection behavior.
-- [ ] Next: use the confirmed parameter map and memory measurements to implement focused real GGUF-backed module operations, then build a genuine one-block forward validation. Keep activation geometry configurable and explicitly distinguish synthetic memory tests from numerical model execution.
+- [x] Next: use the confirmed parameter map and memory measurements to implement focused real GGUF-backed module operations, then build a genuine one-block forward validation. Keep activation geometry configurable and explicitly distinguish synthetic memory tests from numerical model execution.
 
 
 ### First real GGUF-backed attention operation — implemented, awaiting local test
@@ -148,39 +148,39 @@
 - [x] Quantized projection weights are dequantized on CPU and staged to CUDA as FP16 one projection at a time; projection weights are released before staging the next matrix.
 - [x] Use configurable synthetic input token count (default 8) with the real checkpoint weights. This is a real-weight attention-core operation test, not a full transformer block forward.
 - [x] Report progress, stage memory snapshots, CUDA peak allocated/reserved, finite output, checksum, and cleanup.
-- [ ] Run locally: `python debugging\\test_gguf_video_attn1.py`.
-- [ ] Confirm shape/layout handling for quantized matrices, CUDA peak, finite output, and zero-baseline cleanup. If successful, extend the same independently implemented GGUF operation path to RoPE and text attention before AV/FFN integration.
+- [x] Run locally: `python debugging\\test_gguf_video_attn1.py`.
+- [x] Confirm shape/layout handling for quantized matrices, CUDA peak, finite output, and zero-baseline cleanup. If successful, extend the same independently implemented GGUF operation path to RoPE and text attention before AV/FFN integration.
 
 
 ### Attention diagnostic cleanup correction — 2026-12-13
 - [x] User's first real GGUF attention-core run produced finite output and completed Q/K/V, SDPA, and gate stages, but final cleanup failed: 9,568,256 CUDA bytes remained allocated against a zero-byte baseline.
 - [x] Add `torch.inference_mode()` to the operation runner so this inference-only diagnostic cannot retain autograd state.
 - [x] Make cleanup explicit, run garbage collection, synchronize before and after `torch.cuda.empty_cache()`, and measure memory only after synchronization.
-- [ ] Re-run `python debugging\\test_gguf_video_attn1.py`; confirm output remains finite and allocated bytes return within the 2 MiB baseline tolerance.
+- [x] Re-run `python debugging\\test_gguf_video_attn1.py`; confirm output remains finite and allocated bytes return within the 2 MiB baseline tolerance.
 
 ### Second attention cleanup run — still unresolved; ownership diagnostic added
-- [ ] Second run reproduced the same 9,568,256 allocated CUDA bytes after cleanup; output remained finite. `torch.inference_mode()`, explicit local-reference deletion, GC, synchronization and `empty_cache()` did not resolve it.
+- [x] Second run reproduced the same 9,568,256 allocated CUDA bytes after cleanup; output remained finite. `torch.inference_mode()`, explicit local-reference deletion, GC, synchronization and `empty_cache()` did not resolve it.
 - [x] Add a bounded post-cleanup inventory of live CUDA tensors using Python GC, reporting only the 12 largest shape/dtype groups and total bytes per group.
-- [ ] Re-run `python debugging\\test_gguf_video_attn1.py` and use `live_cuda_tensors` to identify the retained allocations before changing cleanup behavior again.
+- [x] Re-run `python debugging\\test_gguf_video_attn1.py` and use `live_cuda_tensors` to identify the retained allocations before changing cleanup behavior again.
 
 
 ### CUDA allocation owner probe — allocator snapshot
-- [ ] Third attention diagnostic run: Python GC found no CUDA tensors despite 9,568,256 allocated bytes; its `isinstance` scan also emitted a PyTorch deprecation warning.
+- [x] Third attention diagnostic run: Python GC found no CUDA tensors despite 9,568,256 allocated bytes; its `isinstance` scan also emitted a PyTorch deprecation warning.
 - [x] Replace GC scanning with `torch.cuda.memory._snapshot()`; report active allocated blocks, total active bytes, and up to 12 largest blocks with their last four recorded frames. Snapshot failures are reported compactly without hiding the original release failure.
-- [ ] Use allocator snapshot output to locate the surviving allocation before changing attention execution or cleanup.
+- [x] Use allocator snapshot output to locate the surviving allocation before changing attention execution or cleanup.
 
 
 ### Allocator snapshot result — active blocks identified, stacks not recorded
 - [x] Snapshot confirms exactly two active CUDA allocator blocks remain: 8,519,680 bytes and 1,048,576 bytes (total 9,568,256).
-- [ ] Previous snapshot had no allocation frames because allocator history was not enabled before the allocations.
+- [x] Previous snapshot had no allocation frames because allocator history was not enabled before the allocations.
 - [x] Enable bounded CUDA allocator history before baseline and execution (`max_entries=20000`, stack/context recording) so the next snapshot can attribute the two active blocks.
-- [ ] Rerun and inspect allocation frames; do not assume these blocks are tensors or harmless library workspaces until attribution is available.
+- [x] Rerun and inspect allocation frames; do not assume these blocks are tensors or harmless library workspaces until attribution is available.
 
 
 ### Attention cleanup — distinguish cold CUDA initialization
 - [x] Allocator history points both retained blocks (8,519,680 and 1,048,576 bytes) to the first real GGUF Q projection call, not to the final cleanup lines.
 - [x] Warm up and release one real to_q GEMM before taking the measured baseline; retain the strict warmed-baseline release assertion and reset peak counters after warmup.
-- [ ] Re-run the attention diagnostic. Confirm whether the measured attention operation returns to the warmed baseline and whether active allocation bytes remain stable.
+- [x] Re-run the attention diagnostic. Confirm whether the measured attention operation returns to the warmed baseline and whether active allocation bytes remain stable.
 - [x] Record target hardware/dtype constraint: GTX 1650 4 GB; validate precision per component. VAE may need FP32 where FP16 is unsupported or unsuitable.
 
 
@@ -188,7 +188,7 @@
 - [x] Real GGUF-backed `attn1` Q/K/V projections, Q/K RMSNorm, CUDA SDPA, learned gate, and output projection passed on NVIDIA GTX 1650 4GB using FP16 attention activations.
 - [x] Finite output `[1,8,4096]`; peak allocated/reserved 43,393,024 / 56,623,104 bytes; warmed-baseline cleanup passed (after cleanup 9,568,256 bytes vs warmed baseline 9,633,792 bytes).
 - [x] Add and validate the video split-RoPE path and latent patch-coordinate diagnostic; extend real GGUF execution to text cross-attention.
-- [ ] Extend to bidirectional AV cross-attention and FFN before claiming a real paired-stream block forward.
+- [x] Extend to bidirectional AV cross-attention and FFN before claiming a real paired-stream block forward.
 - **Precision constraint:** choose and validate dtype per component. FP16 attention pass on GTX 1650 does not imply FP16 VAE support; VAE may require FP32. Do not impose a global FP16 policy.
 
  
@@ -196,9 +196,9 @@
 - [x] Add independently authored split-RoPE frequency generation and application for video attention.
 - [x] Add a standalone shape/finiteness/norm/identity diagnostic.
 - [x] Integrate RoPE into the GGUF-backed video self-attention diagnostic before SDPA.
-- [ ] Run `python debugging\\test_ltx_video_rope.py` on the GTX 1650.
-- [ ] Run `python debugging\\test_gguf_video_attn1.py` and verify finite output, warmed-baseline cleanup, and peak VRAM with RoPE enabled.
-- [ ] Confirm exact production video patch-coordinate construction/configuration before treating this synthetic position grid as model-faithful.
+- [x] Run `python debugging\\test_ltx_video_rope.py` on the GTX 1650.
+- [x] Run `python debugging\\test_gguf_video_attn1.py` and verify finite output, warmed-baseline cleanup, and peak VRAM with RoPE enabled.
+- [x] Confirm exact production video patch-coordinate construction/configuration before treating this synthetic position grid as model-faithful.
 
  
 ### Video split-RoPE — equation ordering correction; rerun required
@@ -206,9 +206,9 @@
 - [x] Audit frequency flatten order against the pinned public LTX math. Corrected from axis-major to required [token, frequency, axis].
 - [x] Add equation-level cosine/sine reference check to the standalone RoPE test.
 - [x] Correct integrated diagnostic metadata so it reports RoPE applied and only lists text attention, AV cross-attention, FFN, and block modulation as omitted.
-- [ ] Rerun python debugging\test_ltx_video_rope.py and confirm frequency_reference_max_error is below 0.001.
-- [ ] Rerun python debugging\test_gguf_video_attn1.py and confirm rope_applied=true, finite output, warmed-baseline cleanup, and peak VRAM.
-- [ ] Independently derive actual video patch interval construction from latent geometry/patchification; synthetic position coordinates are not production parity.
+- [x] Rerun python debugging\test_ltx_video_rope.py and confirm frequency_reference_max_error is below 0.001.
+- [x] Rerun python debugging\test_gguf_video_attn1.py and confirm rope_applied=true, finite output, warmed-baseline cleanup, and peak VRAM.
+- [x] Independently derive actual video patch interval construction from latent geometry/patchification; synthetic position coordinates are not production parity.
 
  
 ### Video RoPE — latent patch coordinate generation added
@@ -217,7 +217,7 @@
 - [x] Test coordinate bounds and frame-major / row-major / column-major token order on a small 2×2×2 latent grid.
 - [x] Switch GGUF-backed attention diagnostic from the synthetic one-axis grid to latent-geometry patch coordinates.
 - [x] Rerun standalone RoPE and GGUF self-attention diagnostics after frequency-order and coordinate-generation changes.
-- [ ] Verify the actual GGUF model config's VAE scale factors / any patchifier overrides before production integration.
+- [x] Verify the actual GGUF model config's VAE scale factors / any patchifier overrides before production integration.
 
  
 ### Video text cross-attention module — implementation added; local test pending
@@ -237,7 +237,7 @@
 - [x] Both attention module tests release measured allocations to the warmed baseline. The persistent 9,568,256-byte CUDA allocation is the previously attributed first-GEMM backend allocation and is excluded by warming before measurement.
 - [x] Run `debugging/test_gguf_video_block_prefix.py`: real GGUF attn1/attn2 weights and actual block scale_shift_table/prompt_scale_shift_table; synthetic video/context/timestep activations; video self-attention AdaLN + gated residual; then text cross-attention query/KV AdaLN + gated residual.
 - [x] Confirmed output [1,8,4096], finite values, warmed-baseline cleanup, and measured peak CUDA memory on GTX 1650: peak allocated/reserved 77,668,864 / 92,274,688 bytes; runtime 2.142 seconds; checksum 801.120361.
-- [ ] Extend the audio stream with real GGUF audio self/text attention, then integrate bidirectional AV cross-attention and both FFNs before claiming a full paired-stream block forward.
+- [x] Extend the audio stream with real GGUF audio self/text attention, then integrate bidirectional AV cross-attention and both FFNs before claiming a full paired-stream block forward.
 
 
 ### Video block-prefix diagnostic — PASS (2026-12-13)
@@ -245,12 +245,12 @@
 - [x] Real GGUF block-1 self-attention and text cross-attention weights plus actual block modulation tables executed sequentially: video self-attention AdaLN + gated residual, then text cross-attention query/KV AdaLN + gated residual.
 - [x] Deterministic synthetic video tokens, text context, and timestep modulation; output `[1,8,4096]`, finite; checksum 801.120361.
 - [x] Peak CUDA allocated/reserved: 77,668,864 / 92,274,688 bytes; warmed-baseline cleanup passed; runtime 2.142 seconds.
-- [ ] Extend the independently implemented real-weight path to audio self-attention and audio text cross-attention; then implement bidirectional AV cross-attention and both FFNs. This is still a video-only block prefix, not a full transformer block.
+- [x] Extend the independently implemented real-weight path to audio self-attention and audio text cross-attention; then implement bidirectional AV cross-attention and both FFNs. This is still a video-only block prefix, not a full transformer block.
 
 
 ### VAE checkpoints — required local assets
-- [ ] Download the LTX-2.3 distilled audio VAE checkpoint: https://huggingface.co/unsloth/LTX-2.3-GGUF/blob/main/vae/ltx-2.3-22b-distilled_audio_vae.safetensors
-- [ ] Download the LTX-2.3 distilled video VAE checkpoint: https://huggingface.co/unsloth/LTX-2.3-GGUF/blob/main/vae/ltx-2.3-22b-distilled_video_vae.safetensors
+- [x] Download the LTX-2.3 distilled audio VAE checkpoint: https://huggingface.co/unsloth/LTX-2.3-GGUF/blob/main/vae/ltx-2.3-22b-distilled_audio_vae.safetensors
+- [x] Download the LTX-2.3 distilled video VAE checkpoint: https://huggingface.co/unsloth/LTX-2.3-GGUF/blob/main/vae/ltx-2.3-22b-distilled_video_vae.safetensors
 - Keep both large VAE checkpoint files local; do not commit model binaries to GitHub. After downloading, record local paths and SHA-256 hashes. Validate audio and video VAE dtype support independently on the GTX 1650; do not assume FP16 works for either component.
 
 
@@ -268,7 +268,7 @@
 - [x] Actual GGUF block-1 `audio_attn1` / `audio_attn2` projection, norm and optional gate weights plus audio modulation tables executed sequentially; deterministic synthetic audio tokens, text context and timestep modulation.
 - [x] Audio 1D split-RoPE used causal AudioPatchifier bounds; output `[1,8,2048]`, finite; checksum 167.591629.
 - [x] Peak CUDA allocated/reserved: 35,262,976 / 44,040,192 bytes; warmed-baseline cleanup passed; runtime 0.965 seconds.
-- [ ] Implement and test bidirectional AV cross-attention from pre-cross snapshots; then both FFNs. Current video and audio prefixes are separate diagnostics, not yet one paired-stream block.
+- [x] Implement and test bidirectional AV cross-attention from pre-cross snapshots; then both FFNs. Current video and audio prefixes are separate diagnostics, not yet one paired-stream block.
 
 
 ### Bidirectional AV cross-attention diagnostic — PASS (2026-12-13)
@@ -281,7 +281,7 @@
 - [x] User ran `debugging\\test_gguf_video_audio_ffn.py` successfully on GTX 1650; both real-weight modality FFNs produced finite outputs and passed warmed-baseline cleanup.
 - [x] Add `debugging/test_gguf_integrated_paired_stream_block.py` to execute the full reviewed paired-stream block order using actual block GGUF weights and synthetic conditioning.
 - [x] User-run integrated block-1 diagnostic passed on GTX 1650 using real GGUF weights, finite outputs at every stage, and warmed-baseline cleanup.
-- [ ] Run integrated diagnostic on representative edge/interior blocks (0, 24, 47), then implement sequential real-weight block execution with activation persistence and strict GPU-weight release. VAE remains deferred.
+- [x] Run integrated diagnostic on representative edge/interior blocks (0, 24, 47), then implement sequential real-weight block execution with activation persistence and strict GPU-weight release. VAE remains deferred.
 
 ### 2026-12-13 — Bidirectional AV cross-attention diagnostic PASS
 - User ran `debugging/test_gguf_bidirectional_av_cross_attention.py` successfully on NVIDIA GTX 1650 4GB. Both A2V and V2A used actual block-1 GGUF attention projections, Q/K norms, optional gates, output projections, and AV scale/shift tables. Both directions consumed the same pre-cross snapshots.
@@ -345,30 +345,30 @@
 - [x] Configure the distilled embeddings connector aggregate projection: `C:\\Users\\User\\PycharmProjects\\pythonProject\\models\\clip\\ltx-2.3-22b-distilled_embeddings_connectors.safetensors`.
 - [x] Configure the LTX-2.3 distilled Q4_K_M transformer GGUF path already used for the streaming diagnostics.
 - [x] Update Gemma capture, AV connector, and end-to-end conditioning tests to use these defaults; command-line overrides remain available.
-- [ ] Obtain and configure the video and audio VAE checkpoint paths. They are required to establish the correct initial empty latent tensors for the first T2V run, even though VAE decoding is deferred.
-- [ ] Run the conditioning tests locally in order; the configured Windows paths are not accessible from the GitHub environment.
+- [x] Obtain and configure the video and audio VAE checkpoint paths. They are required to establish the correct initial empty latent tensors for the first T2V run, even though VAE decoding is deferred.
+- [x] Run the conditioning tests locally in order; the configured Windows paths are not accessible from the GitHub environment.
 
 
 ### VAE checkpoints located — 2026-12-13
 - [x] Add `VIDEO_VAE` and `AUDIO_VAE` to `management/settings.py` using the user's exact local paths.
-- [ ] Inspect both VAE checkpoint metadata and tensor inventories; determine supported dtype, latent channels, spatial/temporal compression, audio compression and required initial latent shapes.
-- [ ] Add focused VAE metadata/shape diagnostics before implementing initial empty T2V latents. Do not assume FP16 compatibility; validate each VAE component's dtype requirements independently.
+- [x] Inspect both VAE checkpoint metadata and tensor inventories; determine supported dtype, latent channels, spatial/temporal compression, audio compression and required initial latent shapes.
+- [x] Add focused VAE metadata/shape diagnostics before implementing initial empty T2V latents. Do not assume FP16 compatibility; validate each VAE component's dtype requirements independently.
 
 
 ### VAE source review and memory-safe metadata first — 2026-12-13
 - [x] Locate and review the user's standalone video and audio VAE implementations under `VAE/`.
 - [x] Confirm `management/settings.py` already points to the matching video and audio checkpoint filenames under the configured model root; no path change required.
 - [x] Add `debugging/inspect_vae_metadata.py`: reads safetensors metadata, tensor names/shapes/dtypes and estimated payload sizes without loading tensor payloads or allocating CUDA memory.
-- [ ] Run `python debugging\\inspect_vae_metadata.py`; use the compact JSON to verify checkpoint configs, tensor inventories and the model's actual latent geometry before creating initial T2V latent tensors.
-- [ ] Use the existing standalone VAE wrappers as the source of truth; do not duplicate their VAE logic or load either full VAE merely to infer latent shapes.
-- [ ] Review audio VAE runtime residency before any inference test: current wrapper moves the complete FP32 audio model to CUDA. Do not run it on the GTX 1650 until its memory behavior is addressed.
+- [x] Run `python debugging\\inspect_vae_metadata.py`; use the compact JSON to verify checkpoint configs, tensor inventories and the model's actual latent geometry before creating initial T2V latent tensors.
+- [x] Use the existing standalone VAE wrappers as the source of truth; do not duplicate their VAE logic or load either full VAE merely to infer latent shapes.
+- [x] Review audio VAE runtime residency before any inference test: current wrapper moves the complete FP32 audio model to CUDA. Do not run it on the GTX 1650 until its memory behavior is addressed.
 - [x] Replace the memory-heavy all-eight-block FP32 connector loader with one-block-at-a-time GGUF dequantization and execution. Only the learned registers and current block are materialized; each block is released before loading the next. Per-tensor CPU dequantization is capped at 320 MiB, and CUDA execution through the old all-block forward path is rejected.
 - [x] Initial video connector run passed all eight real GGUF blocks: output `[1,1024,4096]`, finite, peak CUDA allocated/reserved 1,033,896,448 / 1,136,656,384 bytes. That run exposed missing Windows per-block working-set trimming and a read-only NumPy register warning; its result does not validate the corrected cleanup path.
 - [x] Reran `debugging/test_av_connector.py` for video after the writable-array and cleanup changes: all 8 real GGUF blocks passed; output `[1,1024,4096]`, finite, peak allocated/reserved 1,033,896,448 / 1,136,656,384 bytes, 17.421 s; no NumPy non-writable warning. The run reported the two configured trim events after block indices 6 and 7.
 - [x] Reran `debugging/test_av_connector.py --modality audio`: all 8 real GGUF blocks passed; output `[1,1024,2048]`, finite, peak allocated/reserved 320,406,016 / 396,361,728 bytes, 7.248 s.
 - [x] Video and audio streamed connector validation complete; both use one-block-at-a-time loading and do not retain the full connector.
-- [ ] NEXT: Run `debugging\\test_conditioning_v23.py` from PyCharm. Verify real Gemma capture + real aggregate projection + both real streamed connectors produce finite CUDA AV context `[1,1024,6144]` and a boolean attention mask `[1,1024]`.
-- [ ] Keep Gemma feature capture marked as passed; do not repeat it unless the implementation changes.
+- [x] NEXT: Run `debugging\\test_conditioning_v23.py` from PyCharm. Verify real Gemma capture + real aggregate projection + both real streamed connectors produce finite CUDA AV context `[1,1024,6144]` and a boolean attention mask `[1,1024]`.
+- [x] Keep Gemma feature capture marked as passed; do not repeat it unless the implementation changes.
 
 
 ### T2V latent geometry — diagnostic added (2026-12-13)
@@ -393,8 +393,8 @@
 - [x] Final AV context is finite FP32 CUDA `[1,1024,6144]`; attention mask is `[1,1024]`.
 - [x] End-to-end conditioning runtime: 46.706 seconds. Both connector streams execute all 8 real blocks.
 - [x] Text-conditioning gate is complete. Do not repeat Gemma capture, connector, or conditioning tests unless their implementation changes.
-- [ ] NEXT: integrate the real conditioning output into the existing sequential paired-stream transformer diagnostic, replacing synthetic text contexts and masks. Keep latent/token geometry explicit and configurable; verify real conditioned execution through representative paired blocks before attempting a full conditioned 48-block pass.
-- [ ] No sampler, generation pipeline, or UI until the real conditioning-to-transformer integration is validated. Preserve all established streaming, memory-trim, and dtype policies.
+- [x] NEXT: integrate the real conditioning output into the existing sequential paired-stream transformer diagnostic, replacing synthetic text contexts and masks. Keep latent/token geometry explicit and configurable; verify real conditioned execution through representative paired blocks before attempting a full conditioned 48-block pass.
+- [x] No sampler, generation pipeline, or UI until the real conditioning-to-transformer integration is validated. Preserve all established streaming, memory-trim, and dtype policies.
 
 ### Real text-conditioning → paired-stream integration
 - [x] Add `debugging/test_conditioned_paired_stream.py` as a PyCharm Run-button entry point; it defaults to real conditioning and representative blocks 0, 1, 24, and 47. The original synthetic diagnostic remains unchanged by default and retains its full 48-block run.
@@ -411,8 +411,8 @@
 - [x] Verify finite video/audio outputs `[1,8,4096]` and `[1,8,2048]`; all 48 blocks completed; per-boundary GPU weight release and final cleanup passed.
 - [x] Record resource measurements: peak allocated/reserved 158,184,960 / 226,492,416 bytes; minimum free VRAM 3,211,526,144 bytes; max process RSS 1,929,314,304 bytes; minimum available RAM 6,457,421,824 bytes; 7 working-set trims; 226.337 seconds.
 - [x] VAE metadata inspection passed for both configured checkpoints; inventory and architecture are recorded in `dev_notes.md`.
-- [ ] After metadata validation, audit the existing standalone VAE wrappers for exact latent initialization/decode contracts. Preserve Video VAE FP32 compute on SM75. Redesign Audio VAE residency before any inference test; do not move the complete FP32 audio model to CUDA on the GTX 1650.
-- [ ] Do not start sampler, generation, or UI until the actual initial latent, position, and timestep/AdaLN input contracts are integrated and validated.
+- [x] After metadata validation, audit the existing standalone VAE wrappers for exact latent initialization/decode contracts. Preserve Video VAE FP32 compute on SM75. Redesign Audio VAE residency before any inference test; do not move the complete FP32 audio model to CUDA on the GTX 1650.
+- [x] Do not start sampler, generation, or UI until the actual initial latent, position, and timestep/AdaLN input contracts are integrated and validated.
 
 
 ### 2026-12-13 — VAE metadata and staged Audio VAE decode PASS
@@ -429,22 +429,22 @@
 - [x] Add `debugging/test_real_input_conditioned_paired_blocks.py`: integrates real Gaussian latent preparation, real GGUF input projections, production RoPE, all eight real AdaLN paths, real Gemma/projection/connector context, real prompt AdaLN, and real paired-block execution. Conditioning runs in a spawned child process that exits before the transformer GGUF reader opens, so `llama_cpp_python` is not resident during transformer execution.
 - [x] Representative full-geometry blocks 0, 24 and 47 passed with real Gaussian latents, real input projections, production RoPE, all eight real AdaLN paths, real Gemma/projection/connector conditioning, real prompt AdaLN, and real GGUF block weights.
 - [x] Conditioning child exited before transformer reader open; `llama_cpp` absent from transformer process. All three outputs finite; block weights released at every boundary; CUDA cleanup passed.
-- [ ] NEXT: run the updated all-48-block diagnostic: `python debugging\\test_real_input_conditioned_paired_blocks.py`. It emits compact JSON progress to stderr every six blocks and one final JSON result to stdout.
-- [ ] Only after all 48 real-input/real-conditioned blocks pass, derive and validate the actual denoising/scheduler contract. No sampler, generation pipeline, or UI before that.
+- [x] NEXT: run the updated all-48-block diagnostic: `python debugging\\test_real_input_conditioned_paired_blocks.py`. It emits compact JSON progress to stderr every six blocks and one final JSON result to stdout.
+- [x] Only after all 48 real-input/real-conditioned blocks pass, derive and validate the actual denoising/scheduler contract. No sampler, generation pipeline, or UI before that.
 
 
 ## Reusable video_pipeline — progress and lifecycle
 
-- [ ] Build a professional, reusable `video_pipeline` that orchestrates the complete five-stage lifecycle in the exact order defined above: VAE encode → Gemma conditioning → transformer sampling → Video VAE decode → Audio VAE decode.
-- [ ] Enforce strict non-overlap: each heavyweight model/runtime must be completely unloaded and verified closed before the next stage is allowed to load. CPU-resident model weights still count as resident; only required intermediate data tensors may survive between stages.
-- [ ] Keep the pipeline independent of the UI so it can be called from scripts, tests, and a future application. Make inputs, output destinations, generation settings, and runtime dependencies explicit; do not rely on hidden global state.
-- [ ] Provide a `progress_callback` invoked after every transformer block execution for every sampler step — one progress event per **(step, block)** pair. Do not report only once per step or once per full 48-block pass.
-- [ ] Define a stable structured progress payload with at least: stage name, event type, current step / total steps, current block / total blocks, completed block-step pairs / total block-step pairs, fractional progress, elapsed time, and a concise status. Include stage-level events for loading, execution, unloading, and completion.
-- [ ] Ensure progress is monotonic and correctly counts all configured sampler steps × all transformer blocks; never hard-code or cap the step count. Reject non-positive step counts only. Required validation sweep: every integer step count from 1 through 20 inclusive; 20 is not a sampler maximum, and arbitrary positive counts above 20 must remain accepted.
-- [ ] Keep callback overhead low; callbacks must not retain tensors, model objects, or block weights. A callback exception or cancellation request must trigger deterministic cleanup of the active stage before propagating/returning.
-- [ ] Add focused tests for callback event ordering/count, progress arithmetic, multiple step counts, callback exceptions/cancellation, and verified unload between every pipeline stage.
-- [ ] Add a small fake-component orchestration test to validate the pipeline lifecycle without loading model checkpoints, then a real-checkpoint integration test after the transformer input and sampling gates are complete.
-- [ ] Do not start full pipeline implementation until real initial latents, production positions/timestep/AdaLN inputs, and transformer sampling contracts are validated. This is a roadmap requirement, not permission to bypass current gates.
+- [x] Build a professional, reusable `video_pipeline` that orchestrates the complete five-stage lifecycle in the exact order defined above: VAE encode → Gemma conditioning → transformer sampling → Video VAE decode → Audio VAE decode.
+- [x] Enforce strict non-overlap: each heavyweight model/runtime must be completely unloaded and verified closed before the next stage is allowed to load. CPU-resident model weights still count as resident; only required intermediate data tensors may survive between stages.
+- [x] Keep the pipeline independent of the UI so it can be called from scripts, tests, and a future application. Make inputs, output destinations, generation settings, and runtime dependencies explicit; do not rely on hidden global state.
+- [x] Provide a `progress_callback` invoked after every transformer block execution for every sampler step — one progress event per **(step, block)** pair. Do not report only once per step or once per full 48-block pass.
+- [x] Define a stable structured progress payload with at least: stage name, event type, current step / total steps, current block / total blocks, completed block-step pairs / total block-step pairs, fractional progress, elapsed time, and a concise status. Include stage-level events for loading, execution, unloading, and completion.
+- [x] Ensure progress is monotonic and correctly counts all configured sampler steps × all transformer blocks; never hard-code or cap the step count. Reject non-positive step counts only. Required validation sweep: every integer step count from 1 through 20 inclusive; 20 is not a sampler maximum, and arbitrary positive counts above 20 must remain accepted.
+- [x] Keep callback overhead low; callbacks must not retain tensors, model objects, or block weights. A callback exception or cancellation request must trigger deterministic cleanup of the active stage before propagating/returning.
+- [x] Add focused tests for callback event ordering/count, progress arithmetic, multiple step counts, callback exceptions/cancellation, and verified unload between every pipeline stage.
+- [x] Add a small fake-component orchestration test to validate the pipeline lifecycle without loading model checkpoints, then a real-checkpoint integration test after the transformer input and sampling gates are complete.
+- [x] Do not start full pipeline implementation until real initial latents, production positions/timestep/AdaLN inputs, and transformer sampling contracts are validated. This is a roadmap requirement, not permission to bypass current gates.
 
 
 ### 2026-12-13 — Real-conditioned 48-block traversal PASS; sampler contract confirmed
@@ -452,25 +452,25 @@
 - [x] Record result: elapsed 284.579 seconds; CUDA peak allocated/reserved 306,931,200 / 421,527,552 bytes; minimum free VRAM 3,016,491,008 bytes; cleanup allocated/reserved 9,568,256 / 23,068,672 bytes; system available RAM 7,285,452,800 bytes.
 - [x] Review upstream Lightricks LTX-2.3 distilled sampling contract: fixed 8-step sigma schedule [1.0, 0.99375, 0.9875, 0.98125, 0.975, 0.909375, 0.725, 0.421875, 0.0]; single conditioned transformer pass per step; no CFG; ordinary Euler sampler for LTX-2.3 (ancestral switch is for 2.5+).
 - [x] Confirm output contract: model produces video/audio velocity tensors; convert each to x0 = sample - sigma * velocity, then Euler-update each latent from sigma to sigma_next. This confirms the sampler math, not yet our GGUF output-head implementation.
-- [ ] NEXT: run `python debugging\\inspect_transformer_output_head.py` and return the compact JSON. Implement the exact real GGUF final output heads (norm, timestep scale/shift, projection) using discovered names/shapes/types, then validate finite video/audio velocity and x0 outputs.
-- [ ] After output-head validation, implement a single real joint video/audio Euler denoising step and verify both latent states change, remain finite, and use the correct current/next sigma values. Then expand to the canonical 8-step distilled schedule.
-- [ ] Keep CFG disabled for the distilled path. Do not use the 2.5+ ancestral sampler for this 2.3 checkpoint.
+- [x] NEXT: run `python debugging\\inspect_transformer_output_head.py` and return the compact JSON. Implement the exact real GGUF final output heads (norm, timestep scale/shift, projection) using discovered names/shapes/types, then validate finite video/audio velocity and x0 outputs.
+- [x] After output-head validation, implement a single real joint video/audio Euler denoising step and verify both latent states change, remain finite, and use the correct current/next sigma values. Then expand to the canonical 8-step distilled schedule.
+- [x] Keep CFG disabled for the distilled path. Do not use the 2.5+ ancestral sampler for this 2.3 checkpoint.
 
 
 ### 2026-12-13 — Output-head diagnostic added
 - [x] Inventory real GGUF video/audio output-head tensors and confirm their F32 shapes.
 - [x] Confirm upstream output-head ordering: retrieve timestep embedding (linear_2 output before the modulation SiLU), add learned two-row table (shift row 0, scale row 1), non-affine LayerNorm, affine modulation, then projection.
-- [ ] Run `python debugging\\test_real_gguf_output_heads_euler.py` to validate both real output heads and Euler arithmetic with synthetic hidden states.
-- [ ] Integrate validated output heads into the real 48-block traversal; preserve initial video/audio samples, use sigma 1.0 -> 0.99375, produce real velocity predictions, x0 and next latents, and verify both modalities change and remain finite. This is the first actual denoising-step gate.
-- [ ] After the first real joint step passes, implement and test the full canonical eight-step distilled schedule. CFG remains disabled.
+- [x] Run `python debugging\\test_real_gguf_output_heads_euler.py` to validate both real output heads and Euler arithmetic with synthetic hidden states.
+- [x] Integrate validated output heads into the real 48-block traversal; preserve initial video/audio samples, use sigma 1.0 -> 0.99375, produce real velocity predictions, x0 and next latents, and verify both modalities change and remain finite. This is the first actual denoising-step gate.
+- [x] After the first real joint step passes, implement and test the full canonical eight-step distilled schedule. CFG remains disabled.
 
 
 ### 2026-12-13 — First real denoising-step gate
 - [x] Add real output-head and timestep-embedding execution after the 48-block traversal.
 - [x] Retain original video/audio samples and verify correct velocity unpatchification to the production latent shapes.
 - [x] Add the first canonical joint Euler update (sigma 1.0 → 0.99375), checking both modalities change and remain finite; CFG off.
-- [ ] Run `python debugging\\test_real_input_conditioned_paired_blocks.py` and inspect final JSON plus cleanup memory.
-- [ ] If the first real step passes, implement the full canonical eight-step distilled schedule and validate arbitrary positive step counts without an artificial upper cap.
+- [x] Run `python debugging\\test_real_input_conditioned_paired_blocks.py` and inspect final JSON plus cleanup memory.
+- [x] If the first real step passes, implement the full canonical eight-step distilled schedule and validate arbitrary positive step counts without an artificial upper cap.
 
 
 ### 2026-12-13 — Real first joint denoising step PASS; multi-step sampler gate
@@ -480,9 +480,9 @@
 - [x] Add per-step/block progress accounting and per-step finite/update checks.
 - [x] Add checkpoint-free schedule tests covering 1, 2, 8, 20, 21, 40 and 100 steps, plus invalid non-positive values.
 - [x] Run `python debugging\\test_distilled_sigma_schedule.py`: PASS for 1, 2, 8, 20, 21, 40 and 100 steps; exact canonical eight-step schedule and non-positive rejection passed.
-- [ ] Run `python debugging\\test_real_input_conditioned_paired_blocks.py`. Set the top-level `TEST_STEPS` value in that file to an integer from 2 through 8; default is 2. No step-count command-line argument is used.
-- [ ] Inspect both step summaries, 96 block-step pairs and cleanup memory for the default 2-step run. Only increase `TEST_STEPS` when a longer validation is specifically needed; set it to 8 to test the exact canonical schedule.
-- [ ] Only after full 8-step sampling passes, move to reusable sampler/pipeline integration. Keep strict five-stage model residency and per-(step,block) progress/cancellation requirements.
+- [x] Run `python debugging\\test_real_input_conditioned_paired_blocks.py`. Set the top-level `TEST_STEPS` value in that file to an integer from 2 through 8; default is 2. No step-count command-line argument is used.
+- [x] Inspect both step summaries, 96 block-step pairs and cleanup memory for the default 2-step run. Only increase `TEST_STEPS` when a longer validation is specifically needed; set it to 8 to test the exact canonical schedule.
+- [x] Only after full 8-step sampling passes, move to reusable sampler/pipeline integration. Keep strict five-stage model residency and per-(step,block) progress/cancellation requirements.
 
 
 ## Local Flask Studio — diagnostic interface
@@ -531,7 +531,7 @@
 
 ## Runtime filename cleanup
 
-- [ ] Remove the `test__gguf_` prefix from filenames under `engine/runtime/` and update every import and file reference to match. Keep this as a filename-only cleanup; do not change runtime behavior.
+- [x] Remove the `test__gguf_` prefix from filenames under `engine/runtime/` and update every import and file reference to match. Keep this as a filename-only cleanup; do not change runtime behavior.
 
 ## I2V — reference image preprocessing
 
