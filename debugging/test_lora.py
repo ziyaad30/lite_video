@@ -27,6 +27,7 @@ ALPHA_SUFFIX = ".alpha"
 
 
 def inspect(path: Path, gguf_path: Path, limit: int) -> dict:
+    import numpy as np
     import torch
     import torch.nn.functional as F
     from safetensors import safe_open
