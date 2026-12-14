@@ -72,6 +72,8 @@ class _ProgressCapture(io.StringIO):
             try:
                 event = json.loads(line)
             except (ValueError, TypeError):
+                sys.__stderr__.write(line + "\n")
+                sys.__stderr__.flush()
                 continue
             if not isinstance(event, dict):
                 continue
@@ -183,8 +185,12 @@ def _execute(args, progress_callback=None):
         conditioning_process_exited = True
         print(json.dumps({"event":"stage","stage":"sampling","progress":0.08}),file=sys.stderr,flush=True)
         if args.lora_path:
+            print(f"[LoRA] Loading adapter: {args.lora_path}", file=sys.stderr, flush=True)
             from pipelines.runtime.lora import LoRAStore
             lora_store = LoRAStore(args.lora_path, args.lora_scale)
+            print(f"[LoRA] Loaded {lora_store.module_count} modules; strength={args.lora_scale:g}", file=sys.stderr, flush=True)
+        else:
+            print("[LoRA] Disabled for this T2V run.", file=sys.stderr, flush=True)
 
         # Initialize the transformer-stage CUDA context only after the
         # conditioning child (and its llama_cpp/CUDA runtime) has exited.
