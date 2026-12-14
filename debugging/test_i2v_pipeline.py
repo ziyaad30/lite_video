@@ -1,20 +1,22 @@
 """End-to-end smoke test for the reusable I2V API (requires model assets/GPU)."""
 import json
-from io import BytesIO
 from pathlib import Path
-from urllib.request import urlopen
 
-from PIL import Image
+from PIL import Image, ImageDraw
 
 from pipelines.i2v_pipeline import I2VPipeline, I2VPipelineConfig
 
-IMAGE_URL = "https://raw.githubusercontent.com/ziyaad30/Krea-2-LowVRAM/main/images/krea_t2i_1797069305_1280x720_8steps.png"
-PROMPT = "The woman says 'Wow, this pipeline actually works.'"
+
+PROMPT = "A small paper boat drifts across a calm lake at sunrise."
 
 
 def main():
-    with urlopen(IMAGE_URL, timeout=60) as response:
-        image = Image.open(BytesIO(response.read())).convert("RGB")
+    image = Image.new("RGB", (640, 360), (42, 76, 108))
+    draw = ImageDraw.Draw(image)
+    draw.ellipse((380, 55, 570, 245), fill=(244, 190, 105))
+    draw.polygon(((0, 270), (210, 205), (420, 280), (640, 220), (640, 360), (0, 360)),
+                 fill=(35, 112, 128))
+    draw.polygon(((260, 265), (350, 265), (310, 220)), fill=(226, 226, 213))
     events = []
     pipe = I2VPipeline(I2VPipelineConfig(num_inference_steps=2))
     result = pipe(
