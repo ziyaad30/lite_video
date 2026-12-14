@@ -1,27 +1,34 @@
-"""End-to-end I2V smoke test using a user-supplied reference image."""
-import argparse
+"""End-to-end I2V smoke test using the supplied Krea reference image."""
 import json
+from io import BytesIO
 from pathlib import Path
+from urllib.request import Request, urlopen
 
 from PIL import Image
 
 from pipelines.i2v_pipeline import I2VPipeline, I2VPipelineConfig
 
 
+REFERENCE_IMAGE_URL = (
+    "https://raw.githubusercontent.com/ziyaad30/Krea-2-LowVRAM/main/"
+    "images/krea_t2i_1797069305_1280x720_8steps.png"
+)
 PROMPT = "Animate the scene naturally while preserving the reference image's subject and composition."
 
 
+def load_reference_image():
+    request = Request(
+        REFERENCE_IMAGE_URL,
+        headers={"User-Agent": "lite_video-i2v-smoke-test"},
+    )
+    with urlopen(request, timeout=30) as response:
+        image_bytes = response.read()
+    with Image.open(BytesIO(image_bytes)) as source:
+        return source.convert("RGB")
+
+
 def main():
-    parser = argparse.ArgumentParser(description="Run an actual I2V generation using your reference image.")
-    parser.add_argument("--image", required=True, type=Path, help="Path to the reference image.")
-    args = parser.parse_args()
-
-    if not args.image.is_file():
-        parser.error(f"Reference image does not exist: {args.image}")
-
-    with Image.open(args.image) as source:
-        image = source.convert("RGB")
-
+    image = load_reference_image()
     events = []
     pipe = I2VPipeline(I2VPipelineConfig(num_inference_steps=2))
     result = pipe(
