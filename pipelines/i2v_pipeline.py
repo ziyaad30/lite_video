@@ -61,6 +61,8 @@ class I2VPipelineConfig:
     safety_free_mib: int = 512
     blocks: str = DEFAULT_BLOCKS
     output_dir: Path = Path("outputs/generated")
+    lora_path: Path | None = None
+    lora_scale: float = 1.0
 
 
 class I2VPipeline:
@@ -92,6 +94,8 @@ class I2VPipeline:
         return_dict=True,
         progress_callback=None,
         cancel_callback=None,
+        lora_path=None,
+        lora_scale=None,
     ):
         if not isinstance(prompt, str) or not prompt.strip():
             raise ValueError("prompt_must_be_non_empty")
@@ -128,6 +132,8 @@ class I2VPipeline:
                 raise FileNotFoundError(str(image_path))
 
         output = Path(output_path) if output_path else (Path(c.output_dir) / "i2v.mp4" if output_type == "path" else None)
+        selected_lora = c.lora_path if lora_path is None else lora_path
+        selected_lora_scale = c.lora_scale if lora_scale is None else lora_scale
         args = SimpleNamespace(
             image=image_path,
             prompt=prompt,
@@ -146,6 +152,8 @@ class I2VPipeline:
             vae=Path(c.video_vae),
             audio_vae=Path(c.audio_vae),
             output=output,
+            lora_path=str(selected_lora) if selected_lora else None,
+            lora_scale=float(selected_lora_scale),
         )
         capture = _ProgressCapture(progress_callback, cancel_callback)
         try:
