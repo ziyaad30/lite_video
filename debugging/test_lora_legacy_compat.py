@@ -60,7 +60,7 @@ def main() -> None:
         path = write_adapter(root, "valid_alpha.safetensors", {
             TARGET + ".lora_A.weight": a,
             TARGET + ".lora_B.weight": b,
-            TARGET + ".alpha": torch.tensor(4.0),
+            TARGET + ".alpha": torch.tensor([4.0]),
         })
         with LoRAStore(path, 1.0) as store:
             output = store.apply(x, base, TARGET, (2, 2))
