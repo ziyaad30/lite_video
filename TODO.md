@@ -531,7 +531,7 @@
 
 ## Runtime filename cleanup
 
-- [x] Remove the `test__gguf_` prefix from filenames under `engine/runtime/` and update every import and file reference to match. Keep this as a filename-only cleanup; do not change runtime behavior.
+- [ ] Remove the `test__gguf_` prefix from filenames under `engine/runtime/` and update every import and file reference to match. Keep this as a filename-only cleanup; do not change runtime behavior.
 
 ## I2V — reference image preprocessing
 
