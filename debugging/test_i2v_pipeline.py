@@ -1,22 +1,27 @@
-"""End-to-end smoke test for the reusable I2V API (requires model assets/GPU)."""
+"""End-to-end I2V smoke test using a user-supplied reference image."""
+import argparse
 import json
 from pathlib import Path
 
-from PIL import Image, ImageDraw
+from PIL import Image
 
 from pipelines.i2v_pipeline import I2VPipeline, I2VPipelineConfig
 
 
-PROMPT = "A small paper boat drifts across a calm lake at sunrise."
+PROMPT = "Animate the scene naturally while preserving the reference image's subject and composition."
 
 
 def main():
-    image = Image.new("RGB", (640, 360), (42, 76, 108))
-    draw = ImageDraw.Draw(image)
-    draw.ellipse((380, 55, 570, 245), fill=(244, 190, 105))
-    draw.polygon(((0, 270), (210, 205), (420, 280), (640, 220), (640, 360), (0, 360)),
-                 fill=(35, 112, 128))
-    draw.polygon(((260, 265), (350, 265), (310, 220)), fill=(226, 226, 213))
+    parser = argparse.ArgumentParser(description="Run an actual I2V generation using your reference image.")
+    parser.add_argument("--image", required=True, type=Path, help="Path to the reference image.")
+    args = parser.parse_args()
+
+    if not args.image.is_file():
+        parser.error(f"Reference image does not exist: {args.image}")
+
+    with Image.open(args.image) as source:
+        image = source.convert("RGB")
+
     events = []
     pipe = I2VPipeline(I2VPipelineConfig(num_inference_steps=2))
     result = pipe(
