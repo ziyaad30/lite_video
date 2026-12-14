@@ -6,6 +6,11 @@ from pathlib import Path
 
 MODEL_ROOT = Path(r"C:\Users\User\PycharmProjects\pythonProject\models")
 
+# Gemma runtime settings. Keep encoder tuning centralized here.
+GEMMA_N_BATCH = 256
+GEMMA_N_CTX = 8192
+GEMMA_N_GPU_LAYERS = 15
+
 # Text encoder and LTX-2.3 conditioning assets.
 GEMMA_GGUF = MODEL_ROOT / "clip" / "gemma-3-12b-it-Q3_K_S.gguf"
 CONNECTOR_PROJECTION = MODEL_ROOT / "clip" / "ltx-2.3-22b-distilled_embeddings_connectors.safetensors"
