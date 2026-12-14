@@ -279,7 +279,7 @@ def _write_joined_media(frames, waveform, sample_rate, output_path, fps: float):
     }
 
 
-def decode_latents_and_mux(video_latent, audio_latent, output_path, *, video_vae_path, audio_vae_path, frames_count, width, height, fps):
+def decode_latents(video_latent, audio_latent, output_path=None, *, video_vae_path, audio_vae_path, frames_count, width, height, fps):
     from VAE.standalone_video_vae.runtime import StandaloneVideoVAE
     from VAE.standalone_audio_vae.runtime import StandaloneAudioVAE
     video_vae = audio_vae = frames = waveform = None
@@ -310,11 +310,19 @@ def decode_latents_and_mux(video_latent, audio_latent, output_path, *, video_vae
         gc.collect()
         torch.cuda.empty_cache()
         torch.cuda.synchronize()
-        mux_info = _write_joined_media(frames, waveform, sample_rate, output_path, fps)
+        video_cpu = frames.detach().to(device="cpu", dtype=torch.float32).contiguous()
+        audio_cpu = waveform.detach().to(device="cpu", dtype=torch.float32).contiguous()
+        mux_info = (
+            _write_joined_media(video_cpu, audio_cpu, sample_rate, output_path, fps)
+            if output_path is not None else None
+        )
         return {
             "video_vae": {"status": "ok", "shape": video_shape},
             "audio_vae": {"status": "ok", "shape": audio_shape, "sample_rate": sample_rate},
             "mux": mux_info,
+            "video": video_cpu,
+            "audio": audio_cpu,
+            "sample_rate": int(sample_rate),
         }
     finally:
         if video_vae is not None:
