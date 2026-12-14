@@ -36,7 +36,7 @@ from pipelines.runtime.sequential_paired_stream import (
     VIDEO_WIDTH, AUDIO_WIDTH, execute_block, snapshot, finite, ram_snapshot, trim_working_set,
 )
 
-from pipelines.runtime.session import GPU_EXECUTION_LOCK
+from pipelines.runtime.session import GPU_EXECUTION_LOCK, PipelineCancelledError
 
 @dataclass
 class T2VPipelineConfig:
@@ -57,16 +57,26 @@ class T2VPipelineConfig:
     output_dir: Path = Path("outputs/generated")
 
 class _ProgressCapture(io.StringIO):
-    def __init__(self, callback):
-        super().__init__(); self.callback=callback; self.pending=""
+    def __init__(self, callback, cancel_callback=None):
+        super().__init__()
+        self.callback = callback
+        self.cancel_callback = cancel_callback
+        self.pending = ""
+
     def write(self, value):
         self.pending += value
         while "\n" in self.pending:
-            line,self.pending=self.pending.split("\n",1)
+            line, self.pending = self.pending.split("\n", 1)
             try:
-                event=json.loads(line)
-                if self.callback and isinstance(event,dict): self.callback(event)
-            except (ValueError,TypeError): pass
+                event = json.loads(line)
+            except (ValueError, TypeError):
+                continue
+            if not isinstance(event, dict):
+                continue
+            if self.callback:
+                self.callback(event)
+            if self.cancel_callback and self.cancel_callback():
+                raise PipelineCancelledError("generation_cancelled")
         return len(value)
 
 class T2VPipeline:
@@ -79,7 +89,7 @@ class T2VPipeline:
     def __call__(self, prompt: str, *, width=None, height=None, num_frames=None,
                  frame_rate=None, num_inference_steps=None, seed=None,
                  output_path=None, output_type="np", return_dict=True,
-                 progress_callback=None):
+                 progress_callback=None, cancel_callback=None):
         if not isinstance(prompt, str) or not prompt.strip():
             raise ValueError("prompt_must_be_non_empty")
         if output_type not in {"np", "pt", "path"}:
@@ -104,11 +114,13 @@ class T2VPipeline:
             seed=values["seed"],width=values["width"],height=values["height"],
             frames=values["frames"],fps=values["fps"],steps=values["steps"],
             blocks=c.blocks,output=str(output) if output is not None else None,video_vae=str(c.video_vae),audio_vae=str(c.audio_vae))
-        capture=_ProgressCapture(progress_callback)
+        capture=_ProgressCapture(progress_callback, cancel_callback)
         with GPU_EXECUTION_LOCK:
             with contextlib.redirect_stderr(capture):
                 status, result, video, audio, sample_rate = _execute(args, progress_callback)
         if status != 0 or result.get("status") != "ok":
+            if result.get("error_type") == "PipelineCancelledError":
+                raise PipelineCancelledError(result.get("error", "generation_cancelled"))
             raise RuntimeError(result.get("error", "T2V generation failed"))
         if output_type == "np":
             video, audio = video.numpy(), audio.numpy()
