@@ -1,7 +1,7 @@
 #!/usr/bin/env python
-"""T2V conditioning/sampler diagnostic using the existing engine.generate path.
+"""T2V conditioning/sampler diagnostic using the existing engine.t2v_pipeline path.
 
-This wrapper leaves engine/generate.py untouched. Without --lora it delegates
+This wrapper leaves engine/t2v_pipeline.py untouched. Without --lora it delegates
 directly to that T2V path. With --lora it instruments the same paired-stream
 linear projections used by the I2V diagnostic, then validates adapter coverage.
 """
@@ -153,7 +153,7 @@ def main():
     if lora_args.lora is None:
         if lora_args.lora_strength != 1.0:
             raise ValueError("--lora-strength_requires_--lora")
-        import engine.generate as generation
+        import engine.t2v_pipeline as generation
         sys.argv = [sys.argv[0], *engine_argv]
         return generation.main()
 
@@ -166,7 +166,7 @@ def main():
     if step_args.steps <= 0:
         raise ValueError("steps_must_be_positive")
 
-    import engine.generate as generation
+    import engine.t2v_pipeline as generation
     blocks_parser = argparse.ArgumentParser(add_help=False)
     blocks_parser.add_argument("--blocks", default=generation.DEFAULT_BLOCKS)
     blocks_args, _ = blocks_parser.parse_known_args(engine_argv)
