@@ -1,8 +1,9 @@
 #!/usr/bin/env python
-"""Reusable, low-memory LTX-2.3 LoRA inventory and GGUF compatibility check.
+"""Reusable, low-memory LTX-2.3 LoRA compatibility and sample-load diagnostic.
 
-Reads LoRA tensor headers/shapes and scalar alpha values only. It does not
-materialize A/B matrices, load base GGUF payloads, or use CUDA.
+Checks all adapter mappings against GGUF metadata, then loads only three
+representative A/B pairs (minimum, median and maximum rank) on CPU. No base
+GGUF tensor payloads are loaded and CUDA is never used.
 """
 from __future__ import annotations
 
@@ -26,6 +27,8 @@ ALPHA_SUFFIX = ".alpha"
 
 
 def inspect(path: Path, gguf_path: Path, limit: int) -> dict:
+    import torch
+    import torch.nn.functional as F
     from safetensors import safe_open
     from gguf import GGUFReader
 
@@ -112,6 +115,56 @@ def inspect(path: Path, gguf_path: Path, limit: int) -> dict:
                 "A": a, "B": b,
             })
 
+    # Choose actual adapter pairs at the low, median and high ends of rank.
+    candidates = []
+    for stem, parts in modules.items():
+        a, b = parts.get("A"), parts.get("B")
+        if a and b and len(a) == 2 and len(b) == 2 and a[0] == b[1]:
+            candidates.append((a[0], stem, a, b))
+    candidates.sort(key=lambda item: (item[0], item[1]))
+    selected = []
+    if candidates:
+        for label, index in (
+            ("min_rank", 0),
+            ("median_rank", (len(candidates) - 1) // 2),
+            ("max_rank", len(candidates) - 1),
+        ):
+            item = candidates[index]
+            if all(existing[1] != item[1] for existing in selected):
+                selected.append((label, *item))
+
+    loaded_samples = []
+    with safe_open(str(path), framework="pt", device="cpu") as handle:
+        for label, rank, stem, a_shape, b_shape in selected:
+            a = handle.get_tensor(stem + A_SUFFIX)
+            b = handle.get_tensor(stem + B_SUFFIX)
+            if list(a.shape) != a_shape or list(b.shape) != b_shape:
+                raise RuntimeError("loaded_adapter_shape_changed:" + stem)
+            if not bool(torch.isfinite(a).all()) or not bool(torch.isfinite(b).all()):
+                raise RuntimeError("non_finite_adapter_tensor:" + stem)
+            alpha = alphas.get(stem)
+            if alpha is None:
+                raise RuntimeError("adapter_alpha_missing:" + stem)
+            scale = alpha / rank
+            x = torch.randn((2, a.shape[1]), dtype=a.dtype, device="cpu")
+            hidden = F.linear(x, a)
+            delta = F.linear(hidden, b) * scale
+            if not bool(torch.isfinite(delta).all()):
+                raise RuntimeError("non_finite_adapter_delta:" + stem)
+            loaded_samples.append({
+                "selection": label,
+                "module": stem,
+                "rank": rank,
+                "alpha": alpha,
+                "scale": scale,
+                "A_shape": list(a.shape),
+                "B_shape": list(b.shape),
+                "dtype": str(a.dtype),
+                "delta_shape": list(delta.shape),
+                "delta_finite": True,
+            })
+            del x, hidden, delta, a, b
+
     alpha_values = list(alphas.values())
     alpha_summary = None
     if alpha_values:
@@ -120,13 +173,17 @@ def inspect(path: Path, gguf_path: Path, limit: int) -> dict:
             "min": min(alpha_values),
             "median": median(alpha_values),
             "max": max(alpha_values),
-            "distinct": dict(sorted(Counter(alpha_values).items())),
+            "all_alpha_equal_rank": all(
+                alphas.get(stem) == parts["A"][0]
+                for stem, parts in modules.items()
+                if "A" in parts and "B" in parts
+            ),
         }
 
     block_ids = sorted(block_counts)
     return {
         "status": "ok",
-        "test": "lora_gguf_compatibility",
+        "test": "lora_gguf_compatibility_and_sample_load",
         "lora_path": str(path),
         "gguf_path": str(gguf_path),
         "lora_file_bytes": path.stat().st_size,
@@ -144,6 +201,8 @@ def inspect(path: Path, gguf_path: Path, limit: int) -> dict:
         "gguf_shape_matches": shape_matched,
         "gguf_targets_missing_sample": missing_targets,
         "gguf_shape_mismatch_sample": shape_mismatches,
+        "sample_adapter_loads": loaded_samples,
+        "sample_adapter_load_count": len(loaded_samples),
         "transformer_block_count": len(block_ids),
         "transformer_block_range": [block_ids[0], block_ids[-1]] if block_ids else None,
         "adapter_modules_per_block": dict(sorted(block_counts.items())),
@@ -152,7 +211,8 @@ def inspect(path: Path, gguf_path: Path, limit: int) -> dict:
         "dtype_counts": dict(dtypes),
         "key_prefix_counts": dict(prefixes),
         "sample": sample,
-        "adapter_matrices_loaded": False,
+        "sample_adapter_matrices_loaded": True,
+        "all_adapter_matrices_loaded": False,
         "base_gguf_weights_loaded": False,
         "cuda_used": False,
     }
@@ -173,7 +233,7 @@ def main() -> int:
     except Exception as exc:
         print(json.dumps({
             "status": "error",
-            "test": "lora_gguf_compatibility",
+            "test": "lora_gguf_compatibility_and_sample_load",
             "error": type(exc).__name__,
             "detail": str(exc)[:240],
         }, separators=(",", ":")))
