@@ -13,7 +13,7 @@ REFERENCE_IMAGE_URL = (
     "https://raw.githubusercontent.com/ziyaad30/Krea-2-LowVRAM/main/"
     "images/krea_t2i_1797069305_1280x720_8steps.png"
 )
-PROMPT = "Animate the scene naturally while preserving the reference image's subject and composition."
+PROMPT = "The woman smiles, looks at the camera and says 'wow, this is truly amazing... and it works.' Then she shows a thumbs up for the camera."
 
 
 def load_reference_image():
