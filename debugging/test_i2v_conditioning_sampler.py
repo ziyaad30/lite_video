@@ -21,6 +21,8 @@ from pathlib import Path
 import numpy as np
 import torch
 from gguf import GGUFReader
+from safetensors.torch import safe_open
+import torch.nn.functional as F
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
@@ -46,6 +48,74 @@ from engine.runtime.sequential_paired_stream import (
     VIDEO_WIDTH, AUDIO_WIDTH, execute_block, snapshot, finite, ram_snapshot,
     trim_working_set,
 )
+
+
+
+def install_lora_runtime(lora_path: Path, strength: float):
+    """Patch the exact linear entry points used by the proven paired-stream sampler."""
+    from engine.runtime import video_block_prefix as video_block
+    from engine.runtime import audio_block_prefix as audio_block
+    from engine.runtime import bidirectional_av_cross_attention as av_block
+    from engine.runtime import video_audio_ffn as ffn_block
+    from engine.runtime.video_attn1 import linear_from_gguf as base_linear
+
+    handle = safe_open(str(lora_path), framework="pt", device="cpu")
+    handle.__enter__()
+    alpha = {}
+    keys = set(handle.keys())
+    adapter_stems = {key[:-len(".lora_A.weight")] for key in keys
+                     if key.endswith(".lora_A.weight")}
+    for key in keys:
+        if key.endswith(".alpha"):
+            try:
+                alpha[key[:-6]] = float(handle.get_tensor(key).float().item())
+            except Exception:
+                pass
+    loaded, applied = {}, {}
+
+    def lora_linear(x, tensors, stem, device):
+        output = base_linear(x, tensors, stem, device)
+        weight = tensors.get(stem + ".weight")
+        if weight is None:
+            return output
+        target = str(weight.name)
+        if not target.startswith("transformer_blocks."):
+            return output
+        adapter_stem = "diffusion_model." + target.removesuffix(".weight")
+        if adapter_stem not in adapter_stems:
+            return output
+        if adapter_stem not in loaded:
+            a_cpu = handle.get_tensor(adapter_stem + ".lora_A.weight").contiguous()
+            b_cpu = handle.get_tensor(adapter_stem + ".lora_B.weight").contiguous()
+            rank = int(a_cpu.shape[0])
+            scale = alpha.get(adapter_stem, float(rank)) / rank
+            if tuple(b_cpu.shape) != (output.shape[-1], a_cpu.shape[0]):
+                raise RuntimeError("lora_runtime_shape_mismatch:" + adapter_stem)
+            loaded[adapter_stem] = (a_cpu, b_cpu, scale)
+        a_cpu, b_cpu, scale = loaded[adapter_stem]
+        a = a_cpu.to(device=x.device, dtype=x.dtype)
+        b = b_cpu.to(device=x.device, dtype=x.dtype)
+        delta = F.linear(F.linear(x, a), b) * (scale * strength)
+        result = output + delta.to(output.dtype)
+        applied[adapter_stem] = applied.get(adapter_stem, 0) + 1
+        del a, b, delta
+        return result
+
+    modules = (video_block, audio_block, av_block, ffn_block)
+    originals = [(module, module.linear_from_gguf) for module in modules]
+    for module in modules:
+        module.linear_from_gguf = lora_linear
+    return {"handle": handle, "originals": originals, "loaded": loaded,
+            "applied": applied, "adapter_stems": adapter_stems,
+            "strength": float(strength)}
+
+
+def restore_lora_runtime(state):
+    if state is None:
+        return
+    for module, original in state["originals"]:
+        module.linear_from_gguf = original
+    state["handle"].__exit__(None, None, None)
 
 
 def encode_reference(path: Path, width: int, height: int, vae_path: Path):
@@ -217,6 +287,15 @@ def run(args):
 
         # Stage 3: actual GGUF transformer and sampler, with no app.py involvement.
         print(json.dumps({"event": "stage", "stage": "i2v_sampling"}), file=sys.stderr, flush=True)
+        lora_state = None
+        if args.lora is not None:
+            if not args.lora.is_file():
+                raise FileNotFoundError(str(args.lora))
+            lora_state = install_lora_runtime(args.lora, args.lora_strength)
+            print(json.dumps({"event": "lora_enabled", "path": str(args.lora),
+                              "strength": args.lora_strength,
+                              "adapter_targets": len(lora_state["adapter_stems"])}),
+                  file=sys.stderr, flush=True)
         device = torch.device("cuda", torch.cuda.current_device())
         dtype = torch.float16
         torch.manual_seed(args.seed)
@@ -368,12 +447,16 @@ def run(args):
                 completed_pairs += 1
                 if not trim_working_set() and sys.platform == "win32":
                     raise RuntimeError("working_set_trim_failed")
+                progress_ram = ram_snapshot()
                 print(json.dumps({
                     "event": "block_progress", "step": step_index, "steps": args.steps,
                     "completed_pairs": completed_pairs, "total_pairs": total_pairs,
                     "block": block, "allocated_bytes": after["allocated_bytes"],
                     "free_bytes": after["free_bytes"],
                     "elapsed_seconds": round(time.perf_counter() - started, 2),
+                    "process_rss_bytes": progress_ram.get("process_rss_bytes"),
+                    "system_available_bytes": progress_ram.get("system_available_bytes"),
+                    "lora_targets_applied": len(lora_state["applied"]) if lora_state else 0,
                 }, separators=(",", ":")), file=sys.stderr, flush=True)
                 torch.cuda.reset_peak_memory_stats(device)
 
@@ -440,6 +523,22 @@ def run(args):
             del video_next, audio_next
             torch.cuda.synchronize(device)
 
+        lora_summary = None
+        if lora_state is not None:
+            expected = lora_state["adapter_stems"]
+            used = set(lora_state["applied"])
+            lora_summary = {
+                "enabled": True, "strength": lora_state["strength"],
+                "adapter_targets": len(expected), "targets_applied": len(used),
+                "missing_targets": len(expected - used),
+                "repeat_call_mismatches": sum(
+                    1 for count in lora_state["applied"].values() if count != args.steps
+                ),
+                "passed": len(expected) == 1056 and used == expected
+                          and all(count == args.steps for count in lora_state["applied"].values()),
+            }
+            restore_lora_runtime(lora_state)
+            lora_state = None
         output_shapes = [list(video_sample.shape), list(audio_sample.shape)]
         video_latent_cpu = video_sample.detach().to(
             device="cpu", dtype=torch.float32
@@ -483,6 +582,7 @@ def run(args):
                 "clean_latent_post_process": True,
             },
             "image_encode": vae_result,
+            "lora": lora_summary,
             "text_conditioning": {
                 **conditioning_info,
                 "isolated_child_process": True,
@@ -543,6 +643,9 @@ def main():
     parser.add_argument("--frames", type=int, default=73)
     parser.add_argument("--fps", type=float, default=24.0)
     parser.add_argument("--steps", type=int, default=2)
+    parser.add_argument("--lora", type=Path, default=None,
+                        help="Optional LoRA safetensors; omitted means LoRA is disabled.")
+    parser.add_argument("--lora-strength", type=float, default=1.0)
     parser.add_argument("--blocks", default=DEFAULT_BLOCKS)
     parser.add_argument("--seed", type=int, default=1234)
     parser.add_argument("--gpu-layers", type=int, default=15)
