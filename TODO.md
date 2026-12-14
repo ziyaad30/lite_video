@@ -532,3 +532,11 @@
 ## Runtime filename cleanup
 
 - [ ] Remove the `test__gguf_` prefix from filenames under `engine/runtime/` and update every import and file reference to match. Keep this as a filename-only cleanup; do not change runtime behavior.
+
+## I2V — reference image preprocessing
+
+- [x] User-confirmed standalone Video VAE reference-image encode → decode roundtrip works.
+- [ ] Identify the current-project import/package source for `scalerack_magic_kernel_sharp(version=2021)`; do not replace it with a different resampler.
+- [ ] Add an isolated preprocessing test: RGB conversion → full-image Scalerack cover resize with aspect ratio preserved → center crop to exact requested width/height → Video VAE encode.
+- [ ] Report original, resized, and cropped dimensions; verify exact crop dimensions, finite encoded latents, expected latent geometry, and VAE cleanup.
+- [ ] Keep the existing T2V generation path unchanged. Do not integrate I2V transformer conditioning until this preprocessing gate passes.
