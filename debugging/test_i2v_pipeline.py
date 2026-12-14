@@ -16,7 +16,7 @@ def progress(event):
 if __name__ == "__main__":
     with urlopen(IMAGE_URL, timeout=60) as response:
         image=Image.open(BytesIO(response.read())).convert("RGB")
-    pipe=I2VPipeline(I2VPipelineConfig())
+    pipe=I2VPipeline(I2VPipelineConfig(num_inference_steps=2))
     result=pipe(
         PROMPT, image,
         output_path=Path("outputs/generated/reusable_i2v_test.mp4"),
