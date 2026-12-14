@@ -83,14 +83,14 @@ class I2VPipeline:
         num_inference_steps=None,
         seed=None,
         output_path=None,
-        output_type="path",
+        output_type="np",
         return_dict=True,
         progress_callback=None,
     ):
         if not isinstance(prompt, str) or not prompt.strip():
             raise ValueError("prompt_must_be_non_empty")
-        if output_type != "path":
-            raise ValueError("output_type_must_be_path")
+        if output_type not in {"np", "pt", "path"}:
+            raise ValueError("output_type_must_be_one_of_np_pt_path")
         c = self.config
         values = {
             "width": c.width if width is None else width,
@@ -121,7 +121,7 @@ class I2VPipeline:
             if not image_path.is_file():
                 raise FileNotFoundError(str(image_path))
 
-        output = Path(output_path) if output_path else Path(c.output_dir) / "i2v.mp4"
+        output = Path(output_path) if output_path else (Path(c.output_dir) / "i2v.mp4" if output_type == "path" else None)
         args = SimpleNamespace(
             image=image_path,
             prompt=prompt,
@@ -141,19 +141,21 @@ class I2VPipeline:
             audio_vae=Path(c.audio_vae),
             output=output,
         )
-        stdout = io.StringIO()
         capture = _ProgressCapture(progress_callback)
         try:
             with GPU_EXECUTION_LOCK:
-                with contextlib.redirect_stderr(capture), contextlib.redirect_stdout(stdout):
-                    status = _run(args)
-            lines = [line for line in stdout.getvalue().splitlines() if line.strip()]
-            result = json.loads(lines[-1]) if lines else {
-                "status": "error", "error": "pipeline_returned_no_result"
-            }
+                with contextlib.redirect_stderr(capture):
+                    status, result, video, audio, sample_rate = _run(args)
             if status != 0 or result.get("status") != "ok":
                 raise RuntimeError(result.get("error", "I2V generation failed"))
-            return result if return_dict else (str(output), result.get("media"))
+            if output_type == "np":
+                video, audio = video.numpy(), audio.numpy()
+            elif output_type == "path":
+                video = audio = None
+            result["video"] = video
+            result["audio"] = audio
+            result["audio_sample_rate"] = sample_rate
+            return result if return_dict else ((str(output), result.get("media")) if output_type == "path" else (video, audio))
         finally:
             if temporary_image is not None:
                 temporary_image.unlink(missing_ok=True)
