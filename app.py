@@ -133,6 +133,7 @@ def _worker(job_id: str, payload: dict) -> None:
                 status="complete", stage="Complete", progress=1.0,
                 video_url=f"/media/{job_id}", width=payload["width"],
                 height=payload["height"], duration=payload.get("frames", 73) / payload.get("fps", 24),
+                seed=payload["seed"],
             )
     except Exception as exc:
         app.logger.exception("Generation failed for job %s", job_id)
