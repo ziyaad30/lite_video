@@ -75,7 +75,7 @@ def inspect(path: Path, gguf_path: Path, limit: int) -> dict:
     block_counts = Counter()
     projection_counts = Counter()
     for stem, parts in modules.items():
-        match = re.search(r"transformer_blocks\.(\d+)\.", stem)
+                        if re.search(r"transformer_blocks\.\d+\.", stem)
         if match:
             block_counts[int(match.group(1))] += 1
         projection = stem.split("transformer_blocks.", 1)[-1]
