@@ -9,8 +9,10 @@ from __future__ import annotations
 
 import ctypes
 import gc
+import html
 import math
 import os
+import re
 from pathlib import Path
 
 import numpy as np
@@ -20,6 +22,28 @@ from gguf import GGUFReader, dequantize
 from management.settings import GEMMA_N_BATCH, GEMMA_N_CTX
 from llama_cpp import Llama, llama_cpp as binding
 from safetensors import safe_open
+
+try:
+    import ftfy
+except ImportError:
+    ftfy = None
+
+
+def basic_clean(text: str) -> str:
+    text = str(text)
+    if ftfy is not None:
+        text = ftfy.fix_text(text)
+    text = html.unescape(html.unescape(text))
+    return text.strip()
+
+
+def whitespace_clean(text: str) -> str:
+    return re.sub(r"\\s+", " ", text).strip()
+
+
+def prompt_clean(text: str) -> str:
+    return whitespace_clean(basic_clean(text))
+
 
 GEMMA_LAYERS = 49
 GEMMA_WIDTH = 3840
@@ -57,7 +81,8 @@ def _trim_connector_block(block_index: int, blocks_total: int = 8) -> bool:
 
 
 def _capture_gemma_features(prompt: str, gemma_path: str, gpu_layers: int) -> torch.Tensor:
-    if not prompt.strip():
+    prompt = prompt_clean(prompt)
+    if not prompt:
         raise ValueError("Enter a prompt first.")
     if not Path(gemma_path).expanduser().is_file():
         raise FileNotFoundError(f"Gemma GGUF not found: {gemma_path}")
