@@ -493,8 +493,8 @@ def run(args):
             "block_step_pairs_completed": completed_pairs,
             "block_step_pairs_total": total_pairs,
             "latent_shapes": {
-                "video": list(video_sample.shape),
-                "audio": list(audio_sample.shape),
+                "video": output_shapes[0],
+                "audio": output_shapes[1],
             },
             "sampler": {
                 "step_count": args.steps,
