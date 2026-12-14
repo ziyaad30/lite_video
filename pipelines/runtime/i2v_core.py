@@ -1,13 +1,9 @@
 #!/usr/bin/env python
-"""Standalone LTX-2.3 image-to-video generation pipeline.
+"""Independent LTX-2.3 image-conditioned generation core.
 
-Production I2V pipeline. Keeps image conditioning separate from the T2V engine
-and writes only the final video/audio MP4.
-
-The reference image is encoded with the same Scalerack -> center-crop -> VAE
-path already verified by test_i2v_resize_crop_encode.py. The first causal
-video latent is then frozen with a zero denoise mask, zero per-token timestep,
-and clean-latent post-processing, following the official LTX conditioning path.
+The reference image is encoded with Scalerack cover-resize, center-crop, and
+the standalone Video VAE. The first causal video latent remains fixed using
+the zero denoise mask and clean-latent post-processing semantics.
 """
 from __future__ import annotations
 
@@ -21,13 +17,6 @@ import numpy as np
 import torch
 from gguf import GGUFReader
 
-ROOT = Path(__file__).resolve().parents[2]
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
-
-from management.settings import (
-    LTX_GGUF, GEMMA_GGUF, CONNECTOR_PROJECTION, VIDEO_VAE, AUDIO_VAE,
-)
 from pipelines.runtime.i2v_preprocess import preprocess_reference_image
 from VAE.standalone_video_vae.runtime import StandaloneVideoVAE
 from pipelines.runtime.generation import (
