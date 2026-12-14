@@ -5,6 +5,7 @@ import binascii
 import io
 import logging
 import json
+import math
 import os
 import secrets
 import subprocess
@@ -187,7 +188,7 @@ def run():
         lora_strength = float(data.get("lora_strength", 1.0))
     except (TypeError, ValueError, OverflowError):
         return jsonify(error="Invalid LoRA strength."), 400
-    if lora_enabled and (not __import__("math").isfinite(lora_strength)):
+    if lora_enabled and (not math.isfinite(lora_strength)):
         return jsonify(error="LoRA strength must be a finite number."), 400
     if lora_enabled and not LORA.is_file():
         return jsonify(error="Configured LoRA file is missing: " + str(LORA)), 503
