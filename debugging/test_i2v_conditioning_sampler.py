@@ -562,8 +562,8 @@ def run(args):
         torch.cuda.synchronize(device)
 
         result = {
-            "status": "ok",
-            "test": "i2v_conditioning_video_audio",
+            "status": "ok" if lora_summary is None or lora_summary["passed"] else "error",
+            "test": "i2v_conditioning_video_audio_lora" if lora_summary is not None else "i2v_conditioning_video_audio",
             "media": media_result,
             "output_latent_shapes": output_shapes,
             "official_conditioning": {
