@@ -94,6 +94,11 @@ def linear_from_gguf(x: torch.Tensor, tensors: dict, stem: str, device) -> torch
     del weight_cpu,bias_cpu
     y=F.linear(x,weight_gpu,bias_gpu)
     del weight_gpu,bias_gpu
+    lora_store = getattr(tensors, "lora_store", None)
+    lora_prefix = getattr(tensors, "lora_prefix", None)
+    if lora_store is not None and lora_prefix is not None:
+        target = "diffusion_model." + lora_prefix + stem
+        y = lora_store.apply(x, y, target, tuple(int(v) for v in wt.shape)[::-1])
     return y
 
 
