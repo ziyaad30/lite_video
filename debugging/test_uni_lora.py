@@ -18,6 +18,12 @@ import re
 import sys
 from pathlib import Path
 
+# Make the repository root importable when this file is launched directly
+# from any working directory (for example: python debugging\\test_uni_lora.py).
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
 import torch
 import torch.nn.functional as F
 from gguf import GGUFReader
