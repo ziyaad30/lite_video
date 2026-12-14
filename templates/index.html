@@ -31,7 +31,8 @@
 </div><div class="dimensions generation-options">
 <label class="setting"><span>FRAMES</span><input id="frames" type="number" min="9" max="481" step="8" value="73" required></label>
 <label class="setting"><span>STEPS</span><input id="steps" type="number" min="1" step="1" value="2" required></label>
-</div><div class="dimensions seed-options"><label class="setting"><span>SEED</span><input id="seed" type="number" min="-1" step="1" value="-1" required></label></div><p class="hint">Width and height must be multiples of 32. Frames must be 9 + 8k (9–481, 24 FPS; up to 20 seconds). Steps must be a positive whole number. Seed -1 is random; any other integer is used exactly.</p>
+</div><div class="dimensions seed-options"><label class="setting"><span>SEED</span><input id="seed" type="number" min="-1" step="1" value="-1" required></label></div>
+<div class="dimensions lora-options"><label class="lora-toggle"><input id="lora-enabled" type="checkbox"><span>ENABLE LoRA <small>OPTIONAL</small></span></label><label class="setting"><span>STRENGTH</span><input id="lora-strength" type="number" step="0.05" value="1.0" disabled></label></div><p class="hint">Width and height must be multiples of 32. Frames must be 9 + 8k (9–481, 24 FPS; up to 20 seconds). Steps must be a positive whole number. Seed -1 is random; any other integer is used exactly.</p>
 <div class="generation-actions"><button class="generate" id="generate" type="submit"><span>▶</span> GENERATE VIDEO</button><button class="cancel-generate" id="cancel" type="button" disabled>CANCEL GENERATION</button></div>
 <p class="notice" id="notice" hidden></p></form></aside>
 </main><footer><span>LITE VIDEO <b>·</b> LOCAL STUDIO</span><span>MODEL WEIGHTS STAY ON YOUR MACHINE</span></footer>
