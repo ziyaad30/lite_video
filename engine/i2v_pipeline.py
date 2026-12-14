@@ -31,7 +31,7 @@ from management.settings import (
 )
 from engine.i2v_preprocess import preprocess_reference_image
 from VAE.standalone_video_vae.runtime import StandaloneVideoVAE
-from engine.generate import (
+from engine.t2v_pipeline import (
     DEFAULT_BLOCKS, run_conditioning_isolated, parse_blocks, make_sigma_schedule,
     output_timestep_embedding, output_head,
 )
@@ -83,7 +83,7 @@ def encode_reference(path: Path, width: int, height: int, vae_path: Path):
 
 def decode_i2v_latents_and_mux(video_latent, audio_latent, args):
     """Decode both modalities sequentially, then mux and verify one MP4."""
-    import engine.generate as generation
+    import engine.t2v_pipeline as generation
     from VAE.standalone_audio_vae.runtime import StandaloneAudioVAE
 
     video_vae = audio_vae = None
