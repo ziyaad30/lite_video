@@ -15,7 +15,7 @@ def report_progress(event, started):
 
     if event_type == "stage":
         print(
-            f"\\n[t2v] {event.get('stage', 'working')} "
+            f"\n[t2v] {event.get('stage', 'working')} "
             f"({elapsed:.1f}s elapsed)",
             flush=True,
         )
@@ -29,7 +29,7 @@ def report_progress(event, started):
         completed_blocks = event.get("completed_blocks", "?")
         total_blocks = event.get("total_blocks", "?")
         print(
-            f"\\r[t2v] Sampling: {percent:5.1f}% "
+            f"\r[t2v] Sampling: {percent:5.1f}% "
             f"| step {step}/{steps} | block {block} "
             f"({completed_blocks}/{total_blocks}) "
             f"| {completed}/{total} block-step pairs "
