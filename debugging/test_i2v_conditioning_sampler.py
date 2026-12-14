@@ -353,11 +353,20 @@ def run(args):
             if not torch.equal(pinned, image_latent):
                 max_error = float((pinned.float() - image_latent.float()).abs().max().item())
                 raise RuntimeError(f"conditioned_first_latent_drifted:{max_error}")
+            target_video_changed = not torch.equal(
+                video_next[:, :, 1:], video_sample[:, :, 1:]
+            )
+            audio_changed = not torch.equal(audio_next, audio_sample)
+            if not target_video_changed or not audio_changed:
+                raise RuntimeError(
+                    f"sampler_latents_not_updated:step={step_index}:"
+                    f"video={target_video_changed}:audio={audio_changed}"
+                )
             step_summaries.append({
                 "step": step_index, "sigma": sigma, "sigma_next": sigma_next,
                 "finite": True, "first_latent_exact": True,
-                "target_video_changed": not torch.equal(video_next[:, :, 1:], video_sample[:, :, 1:]),
-                "audio_changed": not torch.equal(audio_next, audio_sample),
+                "target_video_changed": target_video_changed,
+                "audio_changed": audio_changed,
             })
             del video, audio, video_velocity_tokens, audio_velocity_tokens
             del video_velocity, audio_velocity, video_x0, audio_x0
@@ -408,7 +417,7 @@ def run(args):
                 "peak_allocated_mb": round(max_peak_allocated / 1024**2, 1),
                 "peak_reserved_mb": round(max_peak_reserved / 1024**2, 1),
                 "minimum_free_mb": round(min_free_bytes / 1024**2, 1),
-                "after_cleanup_allocated_mb": round(snapshot()["allocated_bytes"] / 1024**2, 1),
+                "allocated_mb_at_result": round(snapshot()["allocated_bytes"] / 1024**2, 1),
             },
             "ram": ram_snapshot(),
             "elapsed_seconds": round(time.perf_counter() - started, 2),
