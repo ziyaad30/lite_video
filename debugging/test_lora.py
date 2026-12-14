@@ -165,6 +165,79 @@ def inspect(path: Path, gguf_path: Path, limit: int) -> dict:
             })
             del x, hidden, delta, a, b
 
+    # Apply the median-rank adapter to its actual quantized GGUF base
+    # projection. Only this one base matrix and one A/B pair are materialized.
+    median_sample = next((item for item in selected if item[0] == "median_rank"), None)
+    real_projection_test = None
+    if median_sample is not None:
+        _, rank, stem, a_shape, b_shape = median_sample
+        base_name = stem.removeprefix("diffusion_model.") + ".weight"
+        base_tensor = next(
+            (tensor for tensor in reader.tensors if str(tensor.name) == base_name),
+            None,
+        )
+        if base_tensor is None:
+            raise RuntimeError("real_projection_target_missing:" + base_name)
+        from gguf.quants import dequantize
+        raw = base_tensor.data
+        if str(base_tensor.tensor_type.name) == "F32":
+            base_array = np.asarray(raw)
+        else:
+            base_array = dequantize(raw, base_tensor.tensor_type)
+        base_shape = tuple(reversed([int(x) for x in base_tensor.shape]))
+        if int(base_array.size) != int(base_tensor.n_elements):
+            raise RuntimeError("real_projection_payload_size_mismatch")
+        base_array = np.asarray(base_array).reshape(base_shape)
+        if not np.isfinite(base_array).all():
+            raise RuntimeError("real_projection_base_non_finite")
+        if not base_array.flags.writeable:
+            base_array = np.array(base_array, copy=True)
+        base_weight = torch.from_numpy(base_array)
+        if tuple(base_weight.shape) != (b_shape[0], a_shape[1]):
+            raise RuntimeError("real_projection_base_shape_mismatch")
+        with safe_open(str(path), framework="pt", device="cpu") as handle:
+            a = handle.get_tensor(stem + A_SUFFIX)
+            b = handle.get_tensor(stem + B_SUFFIX)
+        x = torch.linspace(
+            -1.0, 1.0, steps=2 * a.shape[1], dtype=a.dtype, device="cpu"
+        ).reshape(2, a.shape[1])
+        base_output = F.linear(x.to(dtype=base_weight.dtype), base_weight)
+        low_rank = F.linear(F.linear(x, a), b)
+        alpha = alphas.get(stem)
+        if alpha is None:
+            raise RuntimeError("real_projection_alpha_missing")
+        scale = alpha / rank
+        delta = low_rank * scale
+        adapted_output = base_output + delta.to(dtype=base_output.dtype)
+        if not (bool(torch.isfinite(base_output).all())
+                and bool(torch.isfinite(delta).all())
+                and bool(torch.isfinite(adapted_output).all())):
+            raise RuntimeError("real_projection_output_non_finite")
+        base_norm = float(torch.linalg.vector_norm(base_output.float()).item())
+        delta_norm = float(torch.linalg.vector_norm(delta.float()).item())
+        output_difference = float(torch.linalg.vector_norm(
+            (adapted_output - base_output).float()
+        ).item())
+        real_projection_test = {
+            "target": base_name,
+            "gguf_quant_type": str(base_tensor.tensor_type.name),
+            "base_weight_shape": list(base_weight.shape),
+            "input_shape": list(x.shape),
+            "rank": rank,
+            "alpha": alpha,
+            "scale": scale,
+            "base_output_shape": list(base_output.shape),
+            "base_output_finite": True,
+            "lora_delta_finite": True,
+            "adapted_output_finite": True,
+            "base_output_norm": round(base_norm, 6),
+            "lora_delta_norm": round(delta_norm, 6),
+            "output_difference_norm": round(output_difference, 6),
+            "cpu_only": True,
+        }
+        del raw, base_array, base_weight, x, a, b
+        del base_output, low_rank, delta, adapted_output
+
     alpha_values = list(alphas.values())
     alpha_summary = None
     if alpha_values:
@@ -203,6 +276,7 @@ def inspect(path: Path, gguf_path: Path, limit: int) -> dict:
         "gguf_shape_mismatch_sample": shape_mismatches,
         "sample_adapter_loads": loaded_samples,
         "sample_adapter_load_count": len(loaded_samples),
+        "real_gguf_projection_test": real_projection_test,
         "transformer_block_count": len(block_ids),
         "transformer_block_range": [block_ids[0], block_ids[-1]] if block_ids else None,
         "adapter_modules_per_block": dict(sorted(block_counts.items())),
