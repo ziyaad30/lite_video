@@ -542,3 +542,14 @@
 - [x] Verify official LTX image replacement semantics: `VideoConditionByLatentIndex(latent_idx=0, strength=1.0)`, first-latent denoise mask 0, per-token timestep 0, clean-latent post-processing.
 - [x] Add `debugging/test_i2v_conditioning_sampler.py` for isolated real Gemma context + real GGUF blocks + I2V sampler checks; no `app.py` or production changes.
 - [x] Run and validate the standalone I2V conditioning/sampler path with the real reference image; preserve the existing T2V path.
+
+
+## Reusable pipeline LoRA support
+
+- [ ] Inspect the configured local LoRA safetensors structure with `python debugging\\inspect_lora.py`; use actual key names and matrix shapes, not guessed Diffusers/PEFT conventions.
+- [ ] Map adapter A/B matrices to the exact GGUF projection names used by the streamed video, audio, and AV modules.
+- [ ] Apply the LoRA delta inside the one-projection-at-a-time GGUF linear path; do not merge or stage the full transformer or adapter on GPU.
+- [ ] Expose optional adapter path and scale through both `T2VPipelineConfig` / `I2VPipelineConfig` and per-call overrides.
+- [ ] Keep T2V and I2V on the same LoRA-aware block executor; preserve the no-LoRA path exactly.
+- [ ] Add CPU-only mapping/shape/scale tests and local real-adapter CUDA tests for finite output, correct projection targeting, and GPU allocation release.
+- [ ] Wire the reusable API into `demo_app.py`; remove the current HTTP 501 rejection only after the adapter test passes.
