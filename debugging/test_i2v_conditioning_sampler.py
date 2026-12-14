@@ -71,7 +71,7 @@ def install_lora_runtime(lora_path: Path, strength: float):
                 alpha[key[:-6]] = float(handle.get_tensor(key).float().item())
             except Exception:
                 pass
-    loaded, applied = {}, {}
+    applied = {}
 
     def lora_linear(x, tensors, stem, device):
         output = base_linear(x, tensors, stem, device)
@@ -84,21 +84,18 @@ def install_lora_runtime(lora_path: Path, strength: float):
         adapter_stem = "diffusion_model." + target.removesuffix(".weight")
         if adapter_stem not in adapter_stems:
             return output
-        if adapter_stem not in loaded:
-            a_cpu = handle.get_tensor(adapter_stem + ".lora_A.weight").contiguous()
-            b_cpu = handle.get_tensor(adapter_stem + ".lora_B.weight").contiguous()
-            rank = int(a_cpu.shape[0])
-            scale = alpha.get(adapter_stem, float(rank)) / rank
-            if tuple(b_cpu.shape) != (output.shape[-1], a_cpu.shape[0]):
-                raise RuntimeError("lora_runtime_shape_mismatch:" + adapter_stem)
-            loaded[adapter_stem] = (a_cpu, b_cpu, scale)
-        a_cpu, b_cpu, scale = loaded[adapter_stem]
+        a_cpu = handle.get_tensor(adapter_stem + ".lora_A.weight")
+        b_cpu = handle.get_tensor(adapter_stem + ".lora_B.weight")
+        rank = int(a_cpu.shape[0])
+        scale = alpha.get(adapter_stem, float(rank)) / rank
+        if tuple(b_cpu.shape) != (output.shape[-1], a_cpu.shape[0]):
+            raise RuntimeError("lora_runtime_shape_mismatch:" + adapter_stem)
         a = a_cpu.to(device=x.device, dtype=x.dtype)
         b = b_cpu.to(device=x.device, dtype=x.dtype)
         delta = F.linear(F.linear(x, a), b) * (scale * strength)
         result = output + delta.to(output.dtype)
         applied[adapter_stem] = applied.get(adapter_stem, 0) + 1
-        del a, b, delta
+        del a_cpu, b_cpu, a, b, delta
         return result
 
     modules = (video_block, audio_block, av_block, ffn_block)
