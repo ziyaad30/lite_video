@@ -877,3 +877,10 @@ This confirms that real Gemma capture, projection, and Sulphur connector conditi
 - Corrected the ComfyUI node dropdown, model resolver, and cache fingerprint lookup to discover Gemma from the `clip` model directory, not `text_encoders`.
 - The earlier batch-size diagnosis was not established by the reported path failure and is not the cause of this correction.
 - Local Windows/ComfyUI validation is still required.
+
+
+## Gemma batch-size setting restored (2026-12-16)
+
+- Restored `GEMMA_N_BATCH = 512` in `management/settings.py`, as requested. The previous reduction to 256 was based on an unverified diagnosis and is reverted.
+- Kept the chunked capture logic; it now uses 512-token chunks. The Gemma model lookup remains `models/clip/`.
+- Windows/ComfyUI execution remains to be validated locally.
