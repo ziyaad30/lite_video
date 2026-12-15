@@ -585,3 +585,17 @@
 - [ ] Run the real 3-second audio-reference test and inspect video/audio alignment. Ordinary no-reference T2V remains unchanged.
 
 - Audio-reference test output now defaults to a unique timestamped MP4 name so a new run cannot silently overwrite or be confused with the previous result.
+
+
+
+### Audio-reference two-pass AV generation — implementation correction (2026-12-15)
+
+The earlier single-pass design was incorrect: an all-zero audio noise mask preserves the reference audio latent and cannot also produce a newly generated audio output. The two-pass design now separates those roles while using the same joint AV transformer:
+
+- [x] Pass 1: hold reference audio with an all-zero audio mask and generate video through joint audio-to-video AV attention.
+- [x] Pass 2: hold the generated video with an all-zero video mask and generate a fresh audio latent through joint video-to-audio AV attention.
+- [x] Route zero-mask reference-lane timestep/AdaLN and output-head timestep to zero; keep the active generation lane on the current sigma.
+- [x] Route AV cross-attention gate timesteps from the opposite/source modality.
+- [x] Keep ordinary no-reference T2V on its original single-pass sampler path.
+- [x] Update the real-WAV harness to decode and mux only the second-pass Sulphur-generated audio, never the supplied reference WAV.
+- [ ] Local GTX 1650 run pending. Verify finite updates in both passes, generated audio differs from reference latent, output duration, and audible AV alignment. Do not claim lip-sync success until reviewed.
