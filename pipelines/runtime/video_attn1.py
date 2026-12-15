@@ -22,7 +22,7 @@ import torch
 import torch.nn.functional as F
 from gguf import GGUFReader
 from gguf.quants import dequantize
-from pipelines.runtime.ltx_video_rope import make_video_patch_position_grid, video_split_rope_frequencies, apply_video_split_rope
+from .ltx_video_rope import make_video_patch_position_grid, video_split_rope_frequencies, apply_video_split_rope
 
 BLOCK_RE = re.compile(r"(?:^|\.)transformer_blocks\.(\d+)\.(.+)$")
 DEFAULT_GGUF = r"C:\Users\User\PycharmProjects\pythonProject\models\diffusion_models\LTX-2.3-22B-distilled-1.1-Q4_K_M.gguf"
