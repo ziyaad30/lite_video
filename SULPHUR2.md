@@ -819,3 +819,10 @@ This confirms that real Gemma capture, projection, and Sulphur connector conditi
 - Fix: the test now derives the repository root from `Path(__file__).resolve().parents[2]` and inserts it into `sys.path` before importing project packages. No environment/package changes are required.
 - Code commit: `e131172e7344fe5bed99916e7ae6168263d4646d`.
 - Pending: rerun the same 3-second WAV audio-reference test and inspect its compact result.
+
+## Audio-reference smoke-test workload correction — 2026-12-15
+
+- The initial test harness incorrectly used 608x320 at 4 steps, which is a quality-oriented workload and unnecessarily slow for validating the audio-reference path.
+- Reduced smoke-test defaults to 256x256 at 1 denoising step. The supplied audio still determines the duration (the current sample is 3 seconds); only spatial workload and sampler iterations are reduced.
+- This is a plumbing/conditioning smoke test, not a quality benchmark. Increase resolution and steps only after the reference-audio path works.
+- Code commit: `8b20b1ded8908b13e35986d09bd4a3324282d4b9`.
