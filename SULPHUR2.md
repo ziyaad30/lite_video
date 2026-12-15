@@ -829,5 +829,5 @@ This confirms that real Gemma capture, projection, and Sulphur connector conditi
 - Work is isolated on `sulphur-2-dev`; the working single-LoRA loader remains available.
 - Added additive `LoRAStack` support to the reusable T2V and I2V runtimes. Each adapter contributes its own alpha/rank-scaled delta to the active GGUF projection; no weight merging or full-transformer GPU loading is introduced.
 - The pipeline API accepts one adapter path or an ordered list. A scalar strength applies to all adapters; a strength list allows per-adapter scaling.
-- Added `lora_stack_tests.py` for CPU-only synthetic adapter validation and removed the stale `temp_tests/test_transformer.py`.
+- Added `temp_tests/lora_stack_tests.py` for CPU-only synthetic adapter validation; the obsolete `temp_tests/test_transformer.py` was removed.
 - Status: implementation pushed; local test and real multi-adapter generation remain pending.
