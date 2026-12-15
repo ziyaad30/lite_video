@@ -952,3 +952,14 @@ The future reusable `video_pipeline` must preserve the strict five-stage non-ove
 - The beta Studio logger reads those three fields to display the current block and its position as `(n/48)`. Their absence in I2V caused the displayed `(?/?)` even though the sampler was reporting the step and completed block-step pairs correctly.
 - Code pushed to `lite_sulphur2_video`: `7d51083d4821a5f2834cb8065d31afbce20f35ce`.
 - Local Windows I2V run is pending; verify that the block position now displays `(1/48)` and increments through the run.
+
+
+## LoRA stacking — initial implementation (2026-12-15)
+
+- Dedicated branch: `sulphur-2-dev`. The existing single-adapter `LoRAStore` path was retained.
+- Added `LoRAStack`: opens an ordered list of adapters, validates per-adapter strengths, and applies each adapter's `B(A(x)) * (alpha / rank) * strength` delta sequentially to the projection output. This is additive for adapters targeting the same projection and naturally combines adapters targeting different projections.
+- Adapter factors remain projection-scoped. Adapters are not merged into the GGUF, and factors are staged/released per adapter rather than loading the entire stack onto CUDA.
+- T2V and I2V runtime paths now accept a single path or a list of paths. Result metadata reports adapter count and total adapter module count.
+- Added root-level `lora_stack_tests.py`, a CPU-only temporary-safetensors test for same-target addition, different targets, per-adapter strengths, single-adapter compatibility, duplicate-path rejection, scale-count validation, and handle cleanup.
+- Removed the obsolete `temp_tests/test_transformer.py`; the empty `temp_tests` directory is thereby removed from the branch.
+- Local Windows test is pending. The new test has not been represented as passed; run `python lora_stack_tests.py` before testing with real adapters.
