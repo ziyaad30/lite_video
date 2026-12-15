@@ -555,3 +555,10 @@
 - [x] Route T2V and I2V through the same LoRA-aware block executor; preserve the no-LoRA projection path.
 - [x] Add a CPU-only real-adapter/real-GGUF integration projection test. [ ] User-run test on Windows; [ ] full T2V/I2V CUDA generation with LoRA and no-LoRA comparison.
 - [x] Wire the Studio LoRA checkbox/strength control to the reusable API; missing adapter is rejected before job start.
+
+### Audio-reference noise-mask correction — implemented; local generation pending
+- [x] Inspect official ComfyUI `SolidMask`, `SetLatentNoiseMask`, `LTXVConcatAVLatent`, and sampler mask semantics before changing the pipeline.
+- [x] Add an explicit all-zero reference-audio noise mask; keep the clean encoded reference as the transformer conditioning lane.
+- [x] Keep a separate generated-audio denoising lane for the first diagnostic, because a zero-masked reference latent itself is preserved and cannot simultaneously serve as the generated-audio output.
+- [x] Assert/report the mask contract in the audio-reference harness. First output continues to mux generated audio, not the original WAV.
+- [ ] Run the real 3-second audio-reference test once and inspect its compact JSON and MP4. Do not rerun latent-tail extension tests.
