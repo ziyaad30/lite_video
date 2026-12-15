@@ -53,12 +53,24 @@ def shape_of(tensor):
 
 
 def tensor_cpu(tensor):
-    if str(tensor.tensor_type.name) != "F32":
-        raise RuntimeError("expected_f32:" + str(tensor.name))
-    arr = np.asarray(tensor.data).reshape(shape_of(tensor))
-    if not arr.flags.writeable:
-        arr = np.array(arr, copy=True)
-    return torch.from_numpy(arr)
+    tensor_type = str(tensor.tensor_type.name)
+    if tensor_type not in ("F32", "BF16"):
+        raise RuntimeError("unsupported_adaln_tensor_type:" + tensor_type + ":" + str(tensor.name))
+    arr = np.asarray(tensor.data)
+    logical_shape = shape_of(tensor)
+    if tensor_type == "BF16":
+        # GGUFReader exposes BF16 payloads as raw uint8 bytes. Restore the
+        # original 16-bit BF16 bit patterns before converting to float32.
+        if arr.nbytes != math.prod(logical_shape) * 2:
+            raise RuntimeError("bf16_payload_size_mismatch:" + str(tensor.name))
+        bits = arr.view(np.uint16).reshape(logical_shape)
+        values = torch.from_numpy(np.array(bits, copy=True)).view(torch.bfloat16)
+        result = values.to(dtype=torch.float32)
+    else:
+        result = torch.from_numpy(np.array(arr.reshape(logical_shape), dtype=np.float32, copy=True))
+    if not bool(torch.isfinite(result).all().item()):
+        raise RuntimeError("non_finite_adaln_tensor:" + str(tensor.name))
+    return result
 
 
 def stage_f16(tensor):
