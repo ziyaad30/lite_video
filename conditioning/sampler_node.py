@@ -104,9 +104,10 @@ class CustomSulphur2Sampler:
                 comfy.model_management.throw_exception_if_processing_interrupted()
             except ImportError:
                 return False
-            except Exception:
-                # The pipeline checks this callback at each completed block.
-                return True
+            except Exception as exc:
+                if type(exc).__name__ == "InterruptProcessingException":
+                    return True
+                raise
             return False
 
         def report_progress(event):
@@ -125,9 +126,9 @@ class CustomSulphur2Sampler:
                 "", output_type="pt", return_latents=True, decode_output=False,
                 progress_callback=report_progress,
                 cancel_callback=check_interrupted,
-            conditioning_data=(context.numpy(), mask.numpy()),
-            video_latent=video_samples.detach().to(device="cpu").contiguous(),
-            audio_latent=audio_samples.detach().to(device="cpu").contiguous(),
+                conditioning_data=(context.numpy(), mask.numpy()),
+                video_latent=video_samples.detach().to(device="cpu").contiguous(),
+                audio_latent=audio_samples.detach().to(device="cpu").contiguous(),
                 video_noise_mask=noise_mask,
             )
         except Exception as exc:
