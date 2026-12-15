@@ -193,3 +193,8 @@ Result:
 - The full descriptor still contains 4,444 tensors.
 - This prefix count alone does **not** establish the number of blocks; the inspector needs to report the distinct block indices (or the maximum index) without dumping thousands of tensor records.
 - Inspection remained descriptor-only: no payload reads, CUDA, or file writes.
+
+
+### Diagnostic helper enhancement
+
+Added `--block-summary` to `temp_tests/test_transformer.py` (commits `ea20b60` and regex correction `f72fa48`). It reports distinct block indices and per-block tensor counts without printing thousands of descriptors. This is a descriptor-only scan and does not read tensor payloads or use CUDA.
