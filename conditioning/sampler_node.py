@@ -98,6 +98,17 @@ class CustomSulphur2Sampler:
         except (ImportError, AttributeError, TypeError):
             progress = None
 
+        def check_interrupted():
+            try:
+                import comfy.model_management
+                comfy.model_management.throw_exception_if_processing_interrupted()
+            except ImportError:
+                return False
+            except Exception:
+                # The pipeline checks this callback at each completed block.
+                return True
+            return False
+
         def report_progress(event):
             if not isinstance(event, dict) or event.get("event") != "block_progress":
                 return
@@ -109,14 +120,24 @@ class CustomSulphur2Sampler:
                     total=total_pairs,
                 )
 
-        result = pipeline(
-            "", output_type="pt", return_latents=True, decode_output=False,
-            progress_callback=report_progress,
+        try:
+            result = pipeline(
+                "", output_type="pt", return_latents=True, decode_output=False,
+                progress_callback=report_progress,
+                cancel_callback=check_interrupted,
             conditioning_data=(context.numpy(), mask.numpy()),
             video_latent=video_samples.detach().to(device="cpu").contiguous(),
             audio_latent=audio_samples.detach().to(device="cpu").contiguous(),
-            video_noise_mask=noise_mask,
-        )
+                video_noise_mask=noise_mask,
+            )
+        except Exception as exc:
+            if type(exc).__name__ == "PipelineCancelledError":
+                try:
+                    import comfy.model_management
+                    comfy.model_management.throw_exception_if_processing_interrupted()
+                except ImportError:
+                    pass
+            raise
         latents = result.get("latents")
         if not isinstance(latents, dict) or "video" not in latents or "audio" not in latents:
             raise RuntimeError("sampler_did_not_return_both_latent_streams")
