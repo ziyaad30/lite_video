@@ -747,3 +747,15 @@ This confirms that real Gemma capture, projection, and Sulphur connector conditi
 - Code commit: `d21951bea5788210fc3b9d09ff7376e2699ab93b`.
 - The prior 576/576 diagnostic pass verified mapping and numeric projection, but did not exercise this pipeline loader's tensor-format discovery. Visual/app-level verification is still pending.
 - Next: pull and retry the same I2V LoRA generation in `beta_app.py`; no new diagnostic command is needed first.
+
+## Isolated reusable-pipeline latent-tail extension prototype — implementation ready, not yet run
+
+- Created `temp_tests/debugging/test_t2v_pipeline.py` from the existing `debugging/test_t2v_pipeline.py` harness, then changed only the isolated copy to exercise continuation.
+- The prototype calls the existing reusable `T2VPipeline` twice; it does not fork or route through the standalone `engine.t2v_pipeline`.
+- The reusable T2V API now optionally returns final CPU video/audio latents, accepts paired video/audio context latents, can skip intermediate VAE decoding, and can override the continuation audio-token count.
+- During continuation, the supplied context is noised with one fixed noise tensor at each sigma level and restored to the matching next-sigma context after every denoising step. At sigma zero the prefix is restored to the original clean context latents. Context is therefore retained rather than regenerated.
+- Video self-RoPE, video-to-audio cross-RoPE, and audio RoPE now accept absolute latent start indices. The continuation uses the original timeline positions rather than restarting temporal positions at zero.
+- Prototype geometry: initial 121 frames at 24 FPS; retain the final 6 video latents and 50 audio latents (approximately 2 seconds); continuation geometry 113 frames, with 9 new video latents and 75 new audio latents (approximately 3 seconds). The test merges only the continuation suffix with the original latent sequence, then decodes the combined sequence once.
+- Expected merged geometry: 25 video temporal latents (193 decoded frames) and 201 audio temporal latents. The VAE causal boundary conventions may leave a small sub-frame audio/video duration difference.
+- Implementation commits: `d7ffdf0`, `0135ae5`, `0465bc3`, `6724edf`, `f493b72`, `00009e0`, `0d201ba`, `5733777`.
+- Status: implementation and isolated test harness committed; no CUDA continuation test has run yet. The existing reusable T2V generation path remains unchanged when the new optional arguments are omitted.
