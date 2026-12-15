@@ -599,6 +599,7 @@ def _execute(args, progress_callback=None):
                 "audio_reference_fixed": audio_reference_mode,
                 "audio_reference_noise_mask": "all_zero" if audio_reference_mode else None,
                 "audio_reference_preserved_in_conditioning": audio_reference_mode,
+                "audio_reference_masked_input": "clean_latent_plus_sigma_fixed_noise" if audio_reference_mode else None,
                 "generated_audio_uses_separate_denoised_lane": audio_reference_mode,
                 "step_summaries": step_summaries},
             "block_step_pairs_completed": completed_pairs,
