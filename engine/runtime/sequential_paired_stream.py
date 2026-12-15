@@ -318,7 +318,13 @@ def build_real_timestep_modulations(reader, device, dtype):
                     "cross_attention_adaln": True, "outputs_finite": True}
 
 def parse_blocks(value: str) -> tuple[int, ...]:
-    blocks = tuple(int(part.strip()) for part in value.split(",") if part.strip())
+    normalized = value.strip().lower()
+    if normalized == "all":
+        return tuple(range(48))
+    try:
+        blocks = tuple(int(part.strip()) for part in value.split(",") if part.strip())
+    except ValueError as exc:
+        raise ValueError("blocks_must_be_all_or_comma_separated_indices") from exc
     if not blocks or len(set(blocks)) != len(blocks) or any(b < 0 or b >= 48 for b in blocks):
         raise ValueError("invalid_block_list")
     return blocks
@@ -577,7 +583,7 @@ def main():
     args = parser.parse_args()
     if args.blocks is None:
         args.blocks = "0,1,24,47" if args.real_conditioning else ",".join(str(i) for i in ALL_BLOCKS)
-    args.started = time.perf_counter()
+    started = time.perf_counter()
     try:
         result = run(args)
         print(json.dumps(result, separators=(",", ":")))
