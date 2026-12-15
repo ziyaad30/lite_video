@@ -25,7 +25,7 @@ def canonical_lora_stem(stem: str) -> str:
     if not stem.startswith(prefix):
         return stem
     encoded = stem[len(prefix):]
-    match = re.match(r"^(\\d+)_(.+)$", encoded)
+    match = re.match(r"^(\d+)_(.+)$", encoded)
     if not match:
         return stem
     block, tail = match.groups()
