@@ -60,6 +60,15 @@ def _resolve_model(folder_type: str, required_directory: str,
     )
 
 
+def _resolve_gemma(selection: str) -> Path:
+    """Use the exact configured Gemma GGUF path; never query ComfyUI folder categories."""
+    path = Path(settings.GEMMA_GGUF).resolve()
+    if selection != path.name:
+        raise ValueError(f"Select the configured Gemma model: {path}")
+    if not path.is_file():
+        raise FileNotFoundError(f"Gemma GGUF not found at configured path: {path}")
+    return path
+
 def _asset_signature(path: Path) -> tuple:
     try:
         stat = path.stat()
@@ -73,7 +82,7 @@ class Sulphur2TextConditioning:
 
     @classmethod
     def INPUT_TYPES(cls):
-        gemma_models = _list_models("clip", "clip", (".gguf",))
+        gemma_models = [Path(settings.GEMMA_GGUF).name] if Path(settings.GEMMA_GGUF).is_file() else []
         connector_models = _list_models(
             "clip", "clip", ("_embeddings_connectors.safetensors",)
         )
@@ -107,7 +116,7 @@ class Sulphur2TextConditioning:
         del prompt
         try:
             selected = (
-                _resolve_model("clip", "clip", gemma_model, (".gguf",)),
+                _resolve_gemma(gemma_model),
                 _resolve_model(
                     "clip", "clip", connector_projection,
                     ("_embeddings_connectors.safetensors",),
@@ -126,9 +135,7 @@ class Sulphur2TextConditioning:
         if not prompt:
             raise ValueError("Enter a text prompt.")
 
-        gemma_path = _resolve_model(
-            "clip", "clip", gemma_model, (".gguf",)
-        )
+        gemma_path = _resolve_gemma(gemma_model)
         projection_path = _resolve_model(
             "clip", "clip", connector_projection,
             ("_embeddings_connectors.safetensors",),
