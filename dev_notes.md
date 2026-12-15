@@ -948,3 +948,10 @@ The future reusable `video_pipeline` must preserve the strict five-stage non-ove
 - A second upstream sampler audit caught that zero-mask regions are not fed as clean latents at nonzero sigma. ComfyUI's inpaint wrapper constructs the preserved model input from the clean latent plus the sampler's fixed noise scaled by the current sigma, then blends the denoised result with the clean latent using the mask.
 - Updated the standalone pipeline to generate one fixed reference-noise tensor and feed `reference + sigma * fixed_noise` through the all-zero reference mask. The parallel generated-audio lane remains independent for the first listenable diagnostic.
 - Updated the harness to require the reported `clean_latent_plus_sigma_fixed_noise` contract. Commits: `c1ce270`, `a96c508`, `c00c8bb`.
+
+
+### 2026-12-15 — Isolated ComfyUI-compatible audio-reference mask correction
+- Re-read `TODO.md`, `dev_notes.md`, `SULPHUR2.md`, the current pipeline, and the audio-reference test before editing.
+- Upstream ComfyUI sampler source confirms the denoise-mask equations: model input combines the current sample for denoised regions with fixed-noise-corrupted latent for preserved regions; after prediction, output blends denoised result with clean latent. With an all-zero audio mask, final sampler audio remains exactly the encoded reference.
+- Corrected only the optional audio-reference branch. Ordinary T2V retains its existing equations. The model receives reference + sigma * fixed_noise; its denoised audio prediction is retained separately; the sampler audio output is blended to the exact reference latent.
+- Updated the harness to check exact audio-latent preservation and separately decode the generated prediction. No local test was run here.
