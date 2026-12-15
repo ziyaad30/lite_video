@@ -960,6 +960,6 @@ The future reusable `video_pipeline` must preserve the strict five-stage non-ove
 - Added `LoRAStack`: opens an ordered list of adapters, validates per-adapter strengths, and applies each adapter's `B(A(x)) * (alpha / rank) * strength` delta sequentially to the projection output. This is additive for adapters targeting the same projection and naturally combines adapters targeting different projections.
 - Adapter factors remain projection-scoped. Adapters are not merged into the GGUF, and factors are staged/released per adapter rather than loading the entire stack onto CUDA.
 - T2V and I2V runtime paths now accept a single path or a list of paths. Result metadata reports adapter count and total adapter module count.
-- Added root-level `lora_stack_tests.py`, a CPU-only temporary-safetensors test for same-target addition, different targets, per-adapter strengths, single-adapter compatibility, duplicate-path rejection, scale-count validation, and handle cleanup.
+- Added `temp_tests/lora_stack_tests.py`, a CPU-only temporary-safetensors test for same-target addition, different targets, per-adapter strengths, single-adapter compatibility, duplicate-path rejection, scale-count validation, and handle cleanup.
 - Removed the obsolete `temp_tests/test_transformer.py`; the empty `temp_tests` directory is thereby removed from the branch.
-- Local Windows test is pending. The new test has not been represented as passed; run `python lora_stack_tests.py` before testing with real adapters.
+- Local Windows test is pending. The new test has not been represented as passed; run `python temp_tests\\lora_stack_tests.py` before testing with real adapters.
