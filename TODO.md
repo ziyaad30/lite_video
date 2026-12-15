@@ -572,6 +572,6 @@
 - [x] Apply each adapter's delta sequentially to the same projection output, producing an additive stack without merging weights or keeping multiple adapters' factors on GPU.
 - [x] Support one path or an ordered list of adapter paths, one shared strength or a per-adapter strength list, and reject duplicate paths / strength-count mismatches.
 - [x] Route reusable T2V and I2V pipeline execution through `LoRAStack`; expose adapter count in result metadata.
-- [x] Remove obsolete `temp_tests/test_transformer.py` and add root-level `lora_stack_tests.py`.
-- [ ] User-run `python lora_stack_tests.py`; then test two real adapters together on a short T2V run and a short I2V run.
+- [x] Remove obsolete `temp_tests/test_transformer.py` and add `temp_tests/lora_stack_tests.py`.
+- [ ] User-run `python temp_tests\\lora_stack_tests.py`; then test two real adapters together on a short T2V run and a short I2V run.
 - [ ] Add multi-select adapter controls to Studio after the stack test passes.
