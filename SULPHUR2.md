@@ -908,3 +908,13 @@ This confirms that real Gemma capture, projection, and Sulphur connector conditi
 - LTXVImgToVideoInplace bypass mode has no image mask and is treated as T2V; active image conditioning carries its noise mask and is treated as I2V. ComfyUI source confirms bypass returns the latent unchanged, while active conditioning writes the encoded image into the latent and sets the noise mask. Source: https://github.com/Comfy-Org/ComfyUI/blob/master/comfy_extras/nodes_lt.py
 - Code commits: 4d67a89, dc9b6f8, e42884d, 528931b, f0540b2, c30e864.
 - Status: implementation pushed; not yet run inside the user's ComfyUI. First local test must confirm node registration and run a small T2V graph, followed by I2V to verify first-frame preservation and noise-mask behavior. Do not mark ComfyUI sampler acceptance complete until both runs pass.
+
+
+### Sampler adapter follow-up fixes
+
+- Removed the UI maximum from sampler steps; only non-positive step counts are rejected by the pipeline.
+- Corrected soft-mask handling so the incoming video latent is blended with its preserved source once before sampling and again at each denoising boundary. Mask value 0 keeps the source latent; value 1 allows full denoising.
+- Adjusted final CUDA cleanup validation to compare against the pre-existing allocation baseline, because ComfyUI may own CUDA allocations before this node starts.
+- External conditioning correctly records that the upstream isolated Gemma worker has already exited.
+- Latest code commit: `fc926b3f141108b75cea0d0edf125cf70622cc8a`.
+- These are source-level corrections; local ComfyUI validation remains pending.
