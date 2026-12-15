@@ -1,3 +1,5 @@
+<!-- STOP: READ TODO.md AND dev_notes.md BEFORE EDITING ANY FILE. -->
+
 # Sulphur 2 Investigation Log
 
 Branch: `lite_sulphur2_video`  
@@ -776,3 +778,14 @@ This confirms that real Gemma capture, projection, and Sulphur connector conditi
 - Per-block CUDA cleanup, synchronization, finite checks, and allocation-baseline checks remain unchanged. A final-boundary trim is not added by this change.
 - Code commits: `db8ab118fff6e538483ca17cc5d1d1c0399a2a59`, `21c192ba50eacdfaf112e07366992a604fc8c248`.
 - Runtime timing has not yet been verified.
+
+
+## Latent-tail extension test — structural PASS, visual FAIL
+
+- User ran `temp_tests/debugging/test_t2v_pipeline.py` on the local GTX 1650.
+- Structural result: PASS. Initial video/audio latents were [1,128,16,9,16] and [1,8,126,16]. The continuation preserved 6 video and 50 audio context latents exactly (maximum preservation error 0.0), then appended 9 video and 75 audio latents.
+- Merged result: video [1,128,25,9,16], audio [1,8,201,16]; decoded to 193 frames at 512×288 / 24 FPS with valid video and audio streams. Both VAE decode stages completed. Runtime 1,301.3 seconds.
+- Visual result: FAIL. User screenshots show the initial five seconds are visually coherent, while the appended three seconds have severe colour distortion (red/orange clipping) and horizontal banding. The failure begins at the extension boundary.
+- The exact context-prefix equality check proves only that the retained prefix was copied unchanged; it does not validate the newly generated suffix. Finite latent checks and successful VAE decode likewise do not establish visual quality.
+- Current evidence does not yet isolate the cause. The continuation uses the same two-step sigma schedule as the initial pass, a new seed, fixed-noise context preservation, and absolute temporal RoPE offsets. Do not label this a successful extension.
+- Next diagnostic must distinguish whether the appended latent suffix is already out-of-distribution before VAE decode or whether the issue appears during merged-sequence decoding. Capture compact per-section latent statistics (min/max/mean/std and finite status) for the initial sequence, preserved context, and appended suffix; compare a continuation-only decode against the merged decode without writing intermediate latent tensors to disk. Keep the initial five-second output as the control.
