@@ -122,7 +122,7 @@ def main() -> int:
             reader = GGUFReader(str(args.gguf))
             counts = Counter()
             for tensor in reader.tensors:
-                match = re.match(r"^transformer_blocks\\.(\\d+)\\.", tensor.name)
+                match = re.match(r"^transformer_blocks\.(\d+)\.", tensor.name)
                 if match:
                     counts[int(match.group(1))] += 1
             indices = sorted(counts)
