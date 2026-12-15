@@ -573,3 +573,12 @@ This confirms that real Gemma capture, projection, and Sulphur connector conditi
 - Working-set trim interval 7, with 7 successful trim events.
 - Runtime 231.345 seconds.
 - Peak CUDA allocation remained identical to the previous four-block run, supporting bounded per-block GPU staging across all 48 blocks in this small-token test.
+
+## Real timestep/AdaLN integration
+
+- Added `--real-timestep-modulation` to `engine/runtime/sequential_paired_stream.py`.
+- The runner now reuses the verified `adaln_timestep.py` implementation to execute all eight real Sulphur GGUF timestep/AdaLN modules once, then shares their outputs across transformer blocks.
+- Real video/audio main modulation, prompt modulation, both AV scale/shift paths, and opposite-modality AV gates are wired into the existing paired-stream block forward. The AV gate tensors are reshaped to the rank expected by the residual gate path.
+- Existing synthetic-modulation behavior remains the default when the flag is omitted. No block weights, conditioning code, or production generation pipeline were changed.
+- Implementation commits: `093d955` (integration), `a8a9cf2` (AV gate rank correction).
+- Next validation: run the existing 48-block + real Gemma conditioning pass at the already-proven 8-token geometry, adding `--real-timestep-modulation`. This is one integration test; no larger-token benchmark is requested.
