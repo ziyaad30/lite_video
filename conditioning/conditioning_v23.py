@@ -94,7 +94,6 @@ def _capture_gemma_features(prompt: str, gemma_path: str, gpu_layers: int) -> to
     n_ctx = max(512, int(GEMMA_N_CTX))
     # Capture API exposes only the most recent llama_decode batch. Keep
     # llama.cpp's known-good 256-token batch size and explicitly capture each
-    # chunk; increasing n_batch to n_ctx can yield an empty (49, 0, 0) capture
     # with the installed Gemma3 llama.cpp build.
     n_batch = max(1, int(GEMMA_N_BATCH))
     llm = Llama(
