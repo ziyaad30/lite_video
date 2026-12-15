@@ -814,3 +814,11 @@ This confirms that real Gemma capture, projection, and Sulphur connector conditi
 - Decode/export: complete. Output MP4: `C:\\Users\\User\\Desktop\\tests\\lite_video\\outputs\\t2v_test_383007983.mp4`; 145 video frames at 544×256 / 24 FPS, with stereo 48 kHz audio (288,480 samples). Both video and audio streams verified; file size 310,376 bytes.
 - Total reported elapsed time: 752.5 seconds (12m32.5s); decoding stage began at 718.1 seconds.
 - Result: complete end-to-end T2V PASS. This confirms the longer enhanced prompt works beyond conditioning and through all transformer block-step pairs, VAE decoding, and audio/video mux/export. This is a successful media-generation result, not a visual-quality assessment; the user has not yet reported subjective review of the MP4.
+
+
+### 2026-12-15 — I2V sampling progress metadata parity
+
+- Fixed `pipelines/runtime/i2v_core.py` to emit the same block-progress fields as the working T2V sampler: `completed_blocks`, `total_blocks`, and `last_block`, alongside block-step totals, memory statistics, and elapsed time.
+- The beta Studio logger reads those three fields to display the current block and its position as `(n/48)`. Their absence in I2V caused the displayed `(?/?)` even though the sampler was reporting the step and completed block-step pairs correctly.
+- Code pushed to `lite_sulphur2_video`: `7d51083d4821a5f2834cb8065d31afbce20f35ce`.
+- Local Windows I2V run is pending; verify that the block position now displays `(1/48)` and increments through the run.
