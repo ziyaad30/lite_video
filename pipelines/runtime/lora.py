@@ -47,8 +47,9 @@ from safetensors import safe_open
 
 
 class LoRAStore:
-    A_SUFFIX = ".lora_A.weight"
-    B_SUFFIX = ".lora_B.weight"
+    # Support both Diffusers/Comfy A/B and Kohya-style down/up safetensors.
+    FORMATS = ((".lora_A.weight", ".lora_B.weight"),
+               (".lora_down.weight", ".lora_up.weight"))
     ALPHA_SUFFIX = ".alpha"
 
     def __init__(self, path: str | Path, scale: float = 1.0):
@@ -66,10 +67,12 @@ class LoRAStore:
             # The legacy loader discovered targets from A tensors only.
             # B-only and alpha-only entries were ignored.
             keys = set(self._handle.keys())
-            source_stems = {
-                key[:-len(self.A_SUFFIX)] for key in keys
-                if key.endswith(self.A_SUFFIX)
-            }
+            source_formats = {}
+            for a_suffix, b_suffix in self.FORMATS:
+                for key in keys:
+                    if key.endswith(a_suffix):
+                        source_formats[key[:-len(a_suffix)]] = (a_suffix, b_suffix)
+            source_stems = set(source_formats)
             if not source_stems:
                 raise RuntimeError("lora_adapter_targets_not_found")
 
@@ -80,8 +83,9 @@ class LoRAStore:
                 if target in self.source_stems:
                     raise RuntimeError("duplicate_lora_target:" + target)
                 self.source_stems[target] = source_stem
-                a_key = source_stem + self.A_SUFFIX
-                b_key = source_stem + self.B_SUFFIX
+                a_suffix, b_suffix = source_formats[source_stem]
+                a_key = source_stem + a_suffix
+                b_key = source_stem + b_suffix
                 alpha_key = source_stem + self.ALPHA_SUFFIX
                 parts: dict[str, tuple[int, ...] | bool] = {
                     "A": tuple(int(v) for v in self._handle.get_slice(a_key).get_shape())
@@ -98,6 +102,7 @@ class LoRAStore:
                 modules[target] = parts
 
             self.modules = modules
+            self.source_formats = source_formats
             self.module_count = len(modules)
         except Exception:
             self.close()
@@ -130,8 +135,9 @@ class LoRAStore:
             return base_output
 
         source_stem = self.source_stems[target]
-        a_cpu = self._handle.get_tensor(source_stem + self.A_SUFFIX)
-        b_cpu = self._handle.get_tensor(source_stem + self.B_SUFFIX)
+        a_suffix, b_suffix = self.source_formats[source_stem]
+        a_cpu = self._handle.get_tensor(source_stem + a_suffix)
+        b_cpu = self._handle.get_tensor(source_stem + b_suffix)
         rank = int(a_cpu.shape[0])
 
         # Legacy alpha parsing: absent or unreadable alpha defaults to rank.
