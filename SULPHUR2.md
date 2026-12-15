@@ -796,3 +796,12 @@ This confirms that real Gemma capture, projection, and Sulphur connector conditi
 - Diagnosed the conditioning failure where Gemma tokenized 270 prompt positions but layer capture returned 14: `GEMMA_N_BATCH=256` split the prompt into 256 + 14, while the capture API exposed only the final decode batch.
 - Updated `conditioning/conditioning_v23.py` to set the decode batch to at least the configured context size, keeping every supported prompt position in one capture batch. Added an explicit error when token count exceeds `GEMMA_N_CTX`, with the setting to increase.
 - This addresses prompts up to the configured context window; the current setting is 512 tokens. Local validation is pending.
+
+
+## Gemma long-prompt capture fix — local conditioning verification
+
+- User reran the T2V pipeline with the updated single-batch Gemma capture.
+- Result: conditioning completed successfully for the longer timestamped prompt; prompt-cache MISS, Gemma preparation completed, and final prepared conditioning was saved.
+- The pipeline proceeded into transformer sampling (step 1/2, block 1/48; 1/96 block-step pairs). This confirms the previous 270-token / 14-token capture-shape failure is resolved for this prompt.
+- At the reported point, sampling was still in progress; this is not yet a complete T2V generation pass.
+- Observed progress: sampling began at 52.9 seconds elapsed; first block-step progress reported 10 seconds elapsed and ETA 16:09.
