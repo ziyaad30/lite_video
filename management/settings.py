@@ -2,6 +2,7 @@
 
 Edit these values when model files move. Model weights are not stored in Git.
 """
+from importlib import import_module
 from pathlib import Path
 
 MODEL_ROOT = Path(r"C:\Users\User\PycharmProjects\pythonProject\models")
@@ -22,7 +23,7 @@ LTX_GGUF = MODEL_ROOT / "diffusion_models" / "sulphur-2-distilled-Q4_K_M.gguf"
 LORA = None
 
 try:
-    from . import local_settings as _local_settings
+    _local_settings = import_module(f"{__package__}.local_settings")
 except ModuleNotFoundError as exc:
     if exc.name != f"{__package__}.local_settings":
         raise
