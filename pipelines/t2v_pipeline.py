@@ -559,6 +559,10 @@ def _execute(args, progress_callback=None):
             audio_prediction_sample.detach().to(device="cpu", dtype=torch.float32).contiguous()
             if audio_reference_mode else None
         )
+        audio_prediction_delta = (
+            float((audio_prediction_cpu - audio_latent_cpu).abs().mean().item())
+            if audio_prediction_cpu is not None else None
+        )
         del video_sample, audio_sample, v_context, a_context
         if audio_prediction_sample is not None:
             del audio_prediction_sample
@@ -657,9 +661,7 @@ def _execute(args, progress_callback=None):
             result["audio_prediction"] = {
                 "shape": list(audio_prediction_cpu.shape),
                 "finite": finite(audio_prediction_cpu),
-                "mean_abs_delta_from_reference": float(
-                    (audio_prediction_cpu - audio_latent_cpu).abs().mean().item()
-                ),
+                "mean_abs_delta_from_reference": audio_prediction_delta,
             }
         return (0 if result["status"] == "ok" else 1), result, decoded["video"], decoded["audio"], decoded["sample_rate"]
     except Exception as exc:
