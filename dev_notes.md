@@ -973,3 +973,12 @@ The future reusable `video_pipeline` must preserve the strict five-stage non-ove
 - ComfyUI owns prompt caching. IS_CHANGED additionally fingerprints the configured model assets by path, size, and modification time; sampler settings are not inputs to this node.
 - Updated the conditioning module's settings import to work when loaded as a ComfyUI package.
 - Not yet locally tested. In particular, the configured Sulphur 2 GGUF must be verified to contain connector tensors compatible with the existing 2.3 aggregate projection/connector implementation. Do not treat registration or static review as a successful real conditioning run.
+
+
+### 2026-12-16 — ComfyUI optional settings import fix
+- Startup traceback showed `ImportError: cannot import name 'local_settings'` while loading `management/settings.py`; the optional local override file is not present in a clean checkout.
+- Cause: Python's relative `from . import local_settings` raised ImportError for the absent submodule, so the existing ModuleNotFoundError-only handler did not catch it.
+- Fix: use `importlib.import_module(f"{__package__}.local_settings")`. Ignore only ModuleNotFoundError whose `name` exactly matches the optional module; propagate missing dependencies raised from inside that module.
+- Focused isolated-package test passed with both local_settings absent (defaults retained) and present (override loaded).
+- Code commit: `79b083843a32ac6837c5ef5e4f38260bbd9301a9`. Documentation commit for TODO: `f12b0be5799ad6f9ce34b5aaebcc91c2a40f1eb7`.
+- Remaining validation: user must pull/restart ComfyUI and confirm node registration. Real Sulphur 2 conditioning compatibility remains unverified.
