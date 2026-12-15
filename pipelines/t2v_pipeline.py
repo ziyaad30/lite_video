@@ -436,8 +436,10 @@ def _execute(args, progress_callback=None):
                 if not finite(video, audio):
                     raise RuntimeError(f"input_projection_non_finite_step:{step_index}")
     
-                video_timestep = 0.0 if generated_audio_pass else sigma
-                audio_timestep = 0.0 if reference_audio_pass else sigma
+                # ComfyUI's noise mask blends latent values; it does not
+                # change the model timestep. Both AV modalities receive sigma.
+                video_timestep = sigma
+                audio_timestep = sigma
                 specs = {
                     "video_main": ("adaln_single", VIDEO_WIDTH, 9, video_timestep * tscale),
                     "audio_main": ("audio_adaln_single", AUDIO_WIDTH, 9, audio_timestep * tscale),
