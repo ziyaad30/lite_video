@@ -25,10 +25,3 @@ textarea{font-size:15px;line-height:1.7;min-height:180px;}
 .seed-copy{appearance:none;border:0;background:transparent;padding:0;color:var(--accent);font:inherit;font-size:inherit;cursor:pointer;text-decoration:underline;text-decoration-color:#8fae4a;text-underline-offset:3px;}
 .seed-copy:hover{color:#e2ff91;}
 .seed-copy:focus-visible{outline:1px solid var(--accent);outline-offset:3px;}
-
-/* Multi-select adapter stack control. */
-#lora-select{display:block;width:100%;min-height:104px;margin:8px 0 12px;padding:8px;border:1px solid #3b473d;background:#111613;color:var(--text);font:10px var(--mono);}
-#lora-select option{padding:6px;}
-#lora-select option:checked{background:#34432d linear-gradient(0deg,#34432d,#34432d);color:#efffcf;}
-#lora-select:disabled{opacity:.45;cursor:not-allowed;}
-.lora-strength-setting{margin-top:8px;}
