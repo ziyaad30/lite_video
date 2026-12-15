@@ -8,7 +8,7 @@ from pathlib import Path
 MODEL_ROOT = Path(r"C:\Users\User\PycharmProjects\pythonProject\models")
 
 # Gemma runtime settings. Keep encoder tuning centralized here.
-GEMMA_N_BATCH = 256
+GEMMA_N_BATCH = 512
 GEMMA_N_CTX = 1024
 GEMMA_N_GPU_LAYERS = 15
 
