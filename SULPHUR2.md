@@ -811,3 +811,11 @@ This confirms that real Gemma capture, projection, and Sulphur connector conditi
 - The test decodes only the generated video and muxes the original supplied audio file into the MP4; generated audio is neither decoded nor substituted.
 - Example local command: `python temp_tests\\debugging\\test_t2v_pipeline.py --prompt "The woman speaks" --audio_ref "C:\\Users\\User\\PycharmProjects\\Text2Video\\output.wav"`.
 - Code is pushed. Local execution and visual lip-sync quality are pending; no claim of successful lip-sync until the output is reviewed.
+
+## Audio-reference test launch-path fix — 2026-12-15
+
+- Local run failed before model loading with `ModuleNotFoundError: No module named 'management'` when launched as `python temp_tests\\debugging\\test_t2v_pipeline.py`.
+- Cause: Python placed the script directory (`temp_tests/debugging`) on `sys.path`, but not the repository root.
+- Fix: the test now derives the repository root from `Path(__file__).resolve().parents[2]` and inserts it into `sys.path` before importing project packages. No environment/package changes are required.
+- Code commit: `e131172e7344fe5bed99916e7ae6168263d4646d`.
+- Pending: rerun the same 3-second WAV audio-reference test and inspect its compact result.
