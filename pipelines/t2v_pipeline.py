@@ -172,6 +172,7 @@ def _execute(args, progress_callback=None):
     if width % 32 or height % 32:
         raise ValueError("width_and_height_must_be_multiples_of_32")
     started = time.perf_counter()
+    initial_cuda_allocated = int(torch.cuda.memory_allocated()) if torch.cuda.is_available() else 0
     reader = None
     block_tensor_index = None
     lora_store = None
@@ -534,7 +535,7 @@ def _execute(args, progress_callback=None):
         torch.cuda.empty_cache()
         torch.cuda.synchronize(device)
         result = {
-            "status": "ok" if output_finite and np.isfinite(checksum) and cleanup["allocated_bytes"] <= 16 * 1024 * 1024 else "error",
+            "status": "ok" if output_finite and np.isfinite(checksum) and cleanup["allocated_bytes"] <= initial_cuda_allocated + 16 * 1024 * 1024 else "error",
             "test": "real_input_conditioned_video_audio_generation",
             "conditioning": {
                 **conditioning_info,
