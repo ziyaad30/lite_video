@@ -556,3 +556,20 @@ This confirms that real Gemma capture, projection, and Sulphur connector conditi
 - Per-block GPU weight release and final cleanup passed; final allocated CUDA memory 9,568,256 bytes; final reserved 23,068,672 bytes.
 - Runtime 65.406 seconds.
 - Peak CUDA allocated/reserved and largest staged matrix matched the preceding one-block real-conditioning run, providing evidence that the tested sequential staging kept GPU peak bounded across these four separated blocks.
+
+
+## All 48 real paired-stream transformer blocks with production conditioning — PASS
+- Command:
+  ```bat
+  python -m engine.runtime.sequential_paired_stream "C:\Users\User\PycharmProjects\pythonProject\models\diffusion_models\sulphur-2-distilled-Q4_K_M.gguf" --real-conditioning --blocks 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47 --video-tokens 8 --audio-tokens 8 --frames 2 --latent-height 2 --latent-width 2 --gpu-layers 15
+  ```
+- Result: `status=ok`; all 48 real GGUF transformer blocks completed in order, `[0..47]`.
+- Production conditioning passed: real Gemma capture, aggregate projection and connector weights; contexts video [1,1024,4096], audio [1,1024,2048], all-valid attention mask.
+- Small synthetic latent inputs: 8 video tokens and 8 audio tokens; synthetic timestep modulation. This is full-depth transformer execution, not production-resolution generation.
+- Output shapes video [1,8,4096], audio [1,8,2048], FP16, finite; checksum 56007.239258.
+- GTX 1650 4 GiB: peak allocated 158,184,960 bytes (~150.9 MiB); peak reserved 226,492,416 bytes (~216 MiB); minimum free CUDA memory 3,211,526,144 bytes.
+- Process RSS peak 1,916,547,072 bytes (~1.78 GiB); minimum system available RAM 6,117,933,056 bytes (~5.70 GiB).
+- All block GPU weights released at every boundary; final cleanup passed; final allocated CUDA memory 9,568,256 bytes and reserved 23,068,672 bytes.
+- Working-set trim interval 7, with 7 successful trim events.
+- Runtime 231.345 seconds.
+- Peak CUDA allocation remained identical to the previous four-block run, supporting bounded per-block GPU staging across all 48 blocks in this small-token test.
