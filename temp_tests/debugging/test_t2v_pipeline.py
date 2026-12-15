@@ -15,6 +15,7 @@ FPS = 24.0
 WIDTH = 512
 HEIGHT = 288
 INITIAL_FRAMES = 121  # 5 seconds at 24 FPS, valid causal-VAE geometry.
+CONTINUATION_FRAMES = 113  # 2-second context + 3-second new section.
 VIDEO_CONTEXT_SECONDS = 2.0
 INITIAL_OUTPUT = Path("outputs/generated/latent_extend_initial_5s.mp4")
 FINAL_OUTPUT = Path("outputs/generated/latent_extend_result.mp4")
@@ -67,7 +68,8 @@ def main():
     video_context_count = round(VIDEO_CONTEXT_SECONDS * FPS / 8.0)
     audio_rate = initial_audio.shape[2] / (INITIAL_FRAMES / FPS)
     audio_context_count = round(VIDEO_CONTEXT_SECONDS * audio_rate)
-    video_new_count = initial_video.shape[2] - video_context_count
+    continuation_video_count = (CONTINUATION_FRAMES + 7) // 8
+    video_new_count = continuation_video_count - video_context_count
     audio_new_count = round(video_new_count * 8.0 / FPS * audio_rate)
     continuation_audio_count = audio_context_count + audio_new_count
 
@@ -89,7 +91,7 @@ def main():
         PROMPT,
         width=WIDTH,
         height=HEIGHT,
-        num_frames=INITIAL_FRAMES,
+        num_frames=CONTINUATION_FRAMES,
         frame_rate=FPS,
         num_inference_steps=2,
         seed=config.seed + 1,
