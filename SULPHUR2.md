@@ -936,3 +936,11 @@ This confirms that real Gemma capture, projection, and Sulphur connector conditi
 - Added total block-step pairs to final diagnostics. No progress updates are emitted from inside an unfinished transformer block.
 - Code commits: `dfade8d`, `d2fc7b9`, `59d406a`.
 - Requires local ComfyUI confirmation that the inline node progress bar is visible during sampling.
+
+
+### ComfyUI sampler cancellation
+
+- Wired `comfy.model_management.throw_exception_if_processing_interrupted()` into the pipeline cancellation callback. The existing pipeline checks this callback after each completed transformer block, so ComfyUI's normal queue Cancel interrupts sampling at the next block boundary rather than waiting for all remaining blocks.
+- The sampler translates the pipeline's internal cancellation signal back into ComfyUI's native `InterruptProcessingException`, preserving normal queue-cancel behavior and preventing cancelled latents from being returned as successful outputs.
+- Code commits: `eeb9230`, `bac4695`.
+- Local queue-cancel behavior still needs verification in ComfyUI.
