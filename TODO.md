@@ -567,3 +567,11 @@
 - [x] Match ComfyUI's preserved-region model input: clean reference latent plus sigma-scaled fixed noise at each step, with the all-zero mask selecting that lane.
 - [x] Keep the diagnostic generated-audio output as a separate unmasked lane; do not confuse it with the preserved reference latent.
 - [ ] Local 3-second generation and audio inspection remain pending.
+
+
+### Audio-reference sampler output correction
+- [x] Isolate sampler changes to the optional `audio_reference_latents` branch; preserve no-reference T2V.
+- [x] Apply fixed-noise sigma input for the preserved audio region and blend sampler output back to the exact reference latent with the zero mask.
+- [x] Expose the model's denoised audio prediction separately; do not label it as sampler output.
+- [x] Update the harness to assert exact reference preservation and inspect the separate generated prediction.
+- [ ] Run the existing 3-second WAV test and review compact JSON and MP4.
