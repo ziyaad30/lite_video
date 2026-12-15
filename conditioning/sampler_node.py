@@ -37,7 +37,7 @@ class CustomSulphur2Sampler:
     @classmethod
     def IS_CHANGED(cls, conditioning, video_latent, audio_latent, sulphur2_model,
                    steps, seed, frame_rate, safety_free_mib, unique_id):
-        del conditioning, video_latent, audio_latent, steps, seed, frame_rate, safety_free_mib
+        del conditioning, video_latent, audio_latent, steps, seed, frame_rate, safety_free_mib, unique_id
         try:
             path = _resolve_model("diffusion_models", "diffusion_models", sulphur2_model, (".gguf",))
             stat = path.stat()
@@ -46,7 +46,7 @@ class CustomSulphur2Sampler:
             return float("nan")
 
     def sample(self, conditioning, video_latent, audio_latent, sulphur2_model,
-               steps, seed, frame_rate, safety_free_mib):
+               steps, seed, frame_rate, safety_free_mib, unique_id):
         if not isinstance(conditioning, (list, tuple)) or not conditioning:
             raise ValueError("conditioning_input_is_empty")
         item = conditioning[0]
