@@ -846,3 +846,10 @@ This confirms that real Gemma capture, projection, and Sulphur connector conditi
 - Focused isolated-package test passed with the optional module both absent and present.
 - Code commit: `79b083843a32ac6837c5ef5e4f38260bbd9301a9`.
 - Pending local check: pull/restart ComfyUI and confirm the node appears. This startup fix does not establish real Sulphur 2 conditioning compatibility.
+
+
+### 2026-12-16 — ComfyUI connector model discovery bug found
+- The ComfyUI node queried `folder_paths.get_folder_paths("text_encoders")` while looking for a root named `clip`. The aggregate projection is stored in `models/clip`, so the normal ComfyUI folder registry was wrong for this selector and could leave the dropdown empty / make execution fail before conditioning.
+- Fixed both connector listing and selected-path resolution to use the `clip` folder registry. Gemma lookup remains `text_encoders`; Sulphur GGUF lookup remains `diffusion_models`.
+- The standalone Sulphur 2 conditioning route already has recorded local PASS results for real Gemma capture, aggregate projection, and Sulphur GGUF connector weights. This fix addresses the ComfyUI adapter's asset discovery, not a new conditioning math implementation.
+- ComfyUI-side validation is still pending. After pulling, refresh/restart ComfyUI, confirm the projection dropdown lists the aggregate connector file, run the node, and inspect its diagnostics STRING output. No claim of a successful ComfyUI run is made.
