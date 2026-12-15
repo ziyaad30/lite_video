@@ -943,3 +943,8 @@ The future reusable `video_pipeline` must preserve the strict five-stage non-ove
 - The standalone pipeline now explicitly applies an all-zero mask to the reference conditioning lane at each denoising step. The transformer sees the clean reference audio latent.
 - A separate generated-audio latent lane is deliberately retained for the first listenable diagnostic. This is not the same as claiming the zero-masked ComfyUI latent is denoised; the reference lane conditions the transformer while the independent output lane receives audio-head updates.
 - Commits: pipeline `bbb0bf3`, test assertion `0e1648c`, SULPHUR2 log `44a2e37`. Real local generation remains pending.
+
+### 2026-12-15 — Match preserved-region noise injection
+- A second upstream sampler audit caught that zero-mask regions are not fed as clean latents at nonzero sigma. ComfyUI's inpaint wrapper constructs the preserved model input from the clean latent plus the sampler's fixed noise scaled by the current sigma, then blends the denoised result with the clean latent using the mask.
+- Updated the standalone pipeline to generate one fixed reference-noise tensor and feed `reference + sigma * fixed_noise` through the all-zero reference mask. The parallel generated-audio lane remains independent for the first listenable diagnostic.
+- Updated the harness to require the reported `clean_latent_plus_sigma_fixed_noise` contract. Commits: `c1ce270`, `a96c508`, `c00c8bb`.
