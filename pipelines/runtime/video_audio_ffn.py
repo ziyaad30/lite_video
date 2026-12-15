@@ -17,7 +17,7 @@ import torch
 import torch.nn.functional as F
 from gguf import GGUFReader
 
-from pipelines.runtime.video_attn1 import (
+from .video_attn1 import (
     DEFAULT_GGUF, cpu_values, linear_from_gguf, progress, snapshot,
 )
 
