@@ -737,3 +737,13 @@ This confirms that real Gemma capture, projection, and Sulphur connector conditi
 - Result: PASS; 576 adapter pairs, 576 transformer targets matched, 0 unmatched, 0 shape mismatches, 0 unpaired keys, and 0 unsupported adapter markers.
 - Numeric projection test passed for `transformer_blocks.13.attn1.to_gate_logits`: finite adapted output and non-zero delta norm `0.1375523` at strength 1.0 (rank 48, alpha 48).
 - This verifies canonical target mapping, shape compatibility, and numeric adapter application without loading the full transformer or modifying files. Visual verification through `beta_app.py` remains outstanding.
+
+
+### Beta app LoRA loader format mismatch — fixed
+
+- User tested the real I2V path in `beta_app.py`; initialization failed with `lora_adapter_targets_not_found` in `pipelines/runtime/lora.py:LoRAStore`.
+- Cause: the universal diagnostic had correctly recognized this adapter's `.lora_down.weight / .lora_up.weight` tensors, but the reusable pipeline loader only discovered `.lora_A.weight / .lora_B.weight` tensors. Therefore its adapter-stem set was empty before transformer execution. The earlier claim that the app was ready was premature.
+- Fix: shared `LoRAStore` now discovers and loads both standard A/B and down/up tensor suffix pairs, retaining each source format per adapter target. Existing canonical `lora_unet_model_` target mapping, alpha/rank scaling, shape checks, and projection application remain shared by T2V and I2V.
+- Code commit: `d21951bea5788210fc3b9d09ff7376e2699ab93b`.
+- The prior 576/576 diagnostic pass verified mapping and numeric projection, but did not exercise this pipeline loader's tensor-format discovery. Visual/app-level verification is still pending.
+- Next: pull and retry the same I2V LoRA generation in `beta_app.py`; no new diagnostic command is needed first.
