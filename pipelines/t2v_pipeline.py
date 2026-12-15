@@ -197,7 +197,7 @@ def _execute(args, progress_callback=None):
             raise RuntimeError("cpu_conditioning_boundary_data_invalid")
         conditioning_process_exited = True
         print(json.dumps({"event":"stage","stage":"sampling","progress":0.00}),file=sys.stderr,flush=True)
-        if args.lora_path:
+        if args.lora_path is not None:
             print(f"[LoRA] Loading adapter: {args.lora_path}", file=sys.stderr, flush=True)
             from pipelines.runtime.lora import LoRAStack
             lora_store = LoRAStack(args.lora_path, args.lora_scale)
