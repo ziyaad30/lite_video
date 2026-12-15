@@ -208,7 +208,7 @@ def run(args):
             print(f"[LoRA] Loading adapter: {args.lora_path}", file=sys.stderr, flush=True)
             from pipelines.runtime.lora import LoRAStack
             lora_store = LoRAStack(args.lora_path, args.lora_scale)
-            print(f"[LoRA] Loaded {lora_store.adapter_count} adapters / {lora_store.module_count} modules; strength={args.lora_scale:g}", file=sys.stderr, flush=True)
+            print(f"[LoRA] Loaded {lora_store.adapter_count} adapters / {lora_store.module_count} modules; strengths={lora_store.scales}", file=sys.stderr, flush=True)
         else:
             print("[LoRA] Disabled for this I2V run.", file=sys.stderr, flush=True)
         if (context_array.shape != (1, 1024, 6144)
@@ -504,7 +504,8 @@ def run(args):
             },
             "real_gguf_weights": True,
             "lora": {"enabled": lora_store is not None,
-                     "scale": float(args.lora_scale) if lora_store is not None else 0.0,
+                     "scale": (lora_store.scales[0] if lora_store.adapter_count == 1 else list(lora_store.scales)) if lora_store is not None else 0.0,
+                     "scales": list(lora_store.scales) if lora_store is not None else [],
                      "adapter_modules": lora_store.module_count if lora_store is not None else 0,
                      "adapter_count": lora_store.adapter_count if lora_store is not None else 0},
             "blocks": list(blocks),
