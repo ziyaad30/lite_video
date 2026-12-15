@@ -180,9 +180,13 @@ def main():
     if (sampler_info.get("audio_reference_noise_mask") != "all_zero"
             or sampler_info.get("audio_reference_preserved_in_conditioning") is not True
             or sampler_info.get("audio_reference_masked_input") != "clean_latent_plus_sigma_fixed_noise"
-            or sampler_info.get("generated_audio_uses_separate_denoised_lane") is not True):
+            or sampler_info.get("audio_reference_sampler_output") != "preserved_reference_latent"
+            or sampler_info.get("generated_audio_prediction") != "separate_diagnostic_not_sampler_output"):
         raise RuntimeError("audio_reference_noise_mask_contract_failed")
-    generated_audio_latents = result["latents"]["audio"]
+    preserved_audio_latents = result["latents"]["audio"]
+    if not torch.equal(preserved_audio_latents, audio_latents):
+        raise RuntimeError("audio_reference_sampler_output_not_preserved")
+    generated_audio_latents = result["latents"]["audio_prediction"]
     generated_audio_delta = float((generated_audio_latents - audio_latents).abs().mean().item())
     if not torch.isfinite(generated_audio_latents).all() or generated_audio_delta <= 0.0:
         raise RuntimeError("generated_audio_latents_invalid_or_unchanged")
@@ -195,16 +199,17 @@ def main():
         "audio_output": "generated_by_sulphur",
         "audio_seconds": round(audio_seconds, 4), "audio_samples": audio_samples,
         "audio_latents": list(audio_latents.shape),
-        "audio_reference_conditioning": "fixed_reference_latent",
+        "audio_reference_conditioning": "fixed_reference_latent_plus_sigma_fixed_noise",
         "audio_reference_noise_mask": "all_zero",
-        "audio_reference_masked_input": "clean_latent_plus_sigma_fixed_noise",
-        "generated_audio_lane": "separate_denoised_output_for_diagnostic",
+        "audio_reference_masked_input": "reference_plus_sigma_fixed_noise",
+        "audio_sampler_output": "exact_preserved_reference",
+        "generated_audio_lane": "separate_diagnostic_prediction",
         "generated_audio_latent_mean_delta": generated_audio_delta,
         "video_frames": frames, "video_seconds": round(video_seconds, 4),
         "resolution": [WIDTH, HEIGHT], "steps": STEPS, "media": media,
         "elapsed_seconds": round(time.perf_counter() - started, 1),
     }, separators=(",", ":")), flush=True)
-    del generated_audio_latents, audio_latents, result, pipe
+    del generated_audio_latents, preserved_audio_latents, audio_latents, result, pipe
     gc.collect()
 
 
