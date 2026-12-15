@@ -1062,3 +1062,12 @@ The future reusable `video_pipeline` must preserve the strict five-stage non-ove
 - Verified by source scan that the T2V pipeline and its transitive runtime modules no longer contain top-level `management` or `pipelines` imports.
 - Latest fix commits: `a21c7b5`, `e683f9d`, `d190d16`, `c308ee6`, `107379e`, `d050bde`, `d11bb5c`, `555f90c`, `c9ae6f4`, `25f4a0a`, `8e78505`, `e4dcf57`, `ab1914a`, `77e25c4`, `81ebed6`, `99840b7`.
 - Restart ComfyUI after pulling this branch. Runtime registration still needs confirmation in the user's local log.
+
+
+### Sampler live transformer-block progress
+
+- Added ComfyUI's hidden `unique_id` to the sampler node and wired the pipeline's existing `block_progress` callback into `comfy.utils.ProgressBar(..., node_id=unique_id)`.
+- The node's inline progress indicator advances after every completed transformer block. Its total is `steps × total_blocks` (the actual paired video/audio block executions), so it reports whole-run block progress rather than only denoising-step progress. The callback receives `completed_blocks`, `total_blocks`, step index, and total pairs from the sampler runtime.
+- Added total block-step pairs to final diagnostics. No progress updates are emitted from inside an unfinished transformer block.
+- Code commits: `dfade8d`, `d2fc7b9`, `59d406a`.
+- Requires local ComfyUI confirmation that the inline node progress bar is visible during sampling.
