@@ -800,3 +800,14 @@ This confirms that real Gemma capture, projection, and Sulphur connector conditi
 - The harness has a top-of-file reminder to read `TODO.md` and `dev_notes.md` before editing project files.
 - Next single test: `python temp_tests\\debugging\\test_t2v_pipeline.py --prompt "A small red fox walks through a snowy forest at sunrise."`.
 - The additional decode increases runtime; inspect the continuation-only video and compact latent statistics alongside the merged result before changing production code.
+
+### Real audio-reference lip-sync test — implemented (2026-12-15)
+
+- Replaced the isolated latent-tail extension harness with a real reference-audio test; production app/UI and I2V paths are unchanged.
+- Test accepts `--prompt` and `--audio_ref`, decodes the supplied audio file to stereo 44.1 kHz float PCM through FFmpeg, and encodes it using the standalone Audio VAE.
+- Reusable T2V accepts optional `audio_reference_latents`. In this mode the reference audio latent is supplied without noise and held unchanged for every denoising step (the intended zero-noise-mask preservation behaviour). Audio tokens remain available to paired AV transformer blocks to condition video.
+- Audio reference mode is mutually exclusive with latent-tail context. The test checks exact latent preservation after sampling.
+- Video duration is derived from the audio duration and rounded to the nearest causal-video-VAE-compatible frame count (8n+1). Test defaults: 608×320, 24 FPS, 4 steps.
+- The test decodes only the generated video and muxes the original supplied audio file into the MP4; generated audio is neither decoded nor substituted.
+- Example local command: `python temp_tests\\debugging\\test_t2v_pipeline.py --prompt "The woman speaks" --audio_ref "C:\\Users\\User\\PycharmProjects\\Text2Video\\output.wav"`.
+- Code is pushed. Local execution and visual lip-sync quality are pending; no claim of successful lip-sync until the output is reviewed.
