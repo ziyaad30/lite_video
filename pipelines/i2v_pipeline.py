@@ -1,4 +1,5 @@
 """Reusable, engine-independent LTX-2.3 image-to-video pipeline API."""
+# STOP: READ TODO.md AND dev_notes.md BEFORE EDITING ANY FILE.
 from __future__ import annotations
 
 import contextlib
@@ -156,7 +157,7 @@ class I2VPipeline:
             vae=Path(c.video_vae),
             audio_vae=Path(c.audio_vae),
             output=output,
-            lora_path=str(selected_lora) if selected_lora else None,
+            lora_path=([str(path) for path in selected_lora] if isinstance(selected_lora, (list, tuple)) else str(selected_lora)) if selected_lora else None,
             lora_scale=float(selected_lora_scale),
         )
         capture = _ProgressCapture(progress_callback, cancel_callback)
