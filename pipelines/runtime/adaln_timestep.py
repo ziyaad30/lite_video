@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from management.settings import LTX_GGUF
+from ...management.settings import LTX_GGUF
 
 BLOCK = 1
 VIDEO_TIMESTEP = 0.35
