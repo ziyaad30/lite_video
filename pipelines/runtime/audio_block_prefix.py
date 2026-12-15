@@ -42,9 +42,11 @@ def find_block_parameter(reader, block: int, name: str):
     raise RuntimeError("missing_parameter:" + target)
 
 
-def audio_position_bounds(tokens: int, device: torch.device) -> torch.Tensor:
+def audio_position_bounds(tokens: int, device: torch.device, *, start_index: int = 0) -> torch.Tensor:
     """AudioPatchifier timing: causal latent-frame bounds in seconds."""
-    latent = torch.arange(tokens + 1, dtype=torch.float32, device=device)
+    if start_index < 0:
+        raise ValueError("audio_start_index_must_be_non_negative")
+    latent = torch.arange(tokens + 1, dtype=torch.float32, device=device) + int(start_index)
     mel = (latent * AUDIO_DOWNSAMPLE + 1 - AUDIO_DOWNSAMPLE).clamp(min=0)
     seconds = mel * AUDIO_HOP_LENGTH / AUDIO_SAMPLE_RATE
     starts, ends = seconds[:-1], seconds[1:]
