@@ -204,7 +204,7 @@ def run(args):
             args.prompt, str(args.gemma), str(args.projection),
             str(args.gguf), args.gpu_layers,
         )
-        if args.lora_path:
+        if args.lora_path is not None:
             print(f"[LoRA] Loading adapter: {args.lora_path}", file=sys.stderr, flush=True)
             from pipelines.runtime.lora import LoRAStack
             lora_store = LoRAStack(args.lora_path, args.lora_scale)
