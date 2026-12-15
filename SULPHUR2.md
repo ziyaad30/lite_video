@@ -276,3 +276,24 @@ After pulling commit `4dc0a28`, the focused test was rerun:
 The BF16 conversion change got past the previous F32-only type rejection, but the GGUF reader's exposed BF16 data array contains 2,097,152 elements where the logical tensor shape requires 1,048,576 values. The current implementation incorrectly treats the raw exposed array as one logical value per element. The exact representation (e.g. byte-oriented storage versus another reader representation) is not yet established; do not guess a reshape or reinterpretation.
 
 Next diagnostic: inspect the failing tensor's GGUF type, logical descriptor shape, `tensor.data.dtype`, and `tensor.data.shape` without reading/printing payload values or moving data to CUDA.
+
+
+### BF16 raw payload representation confirmed and corrected
+
+The focused tensor diagnostic confirmed:
+
+```json
+{"name":"adaln_single.emb.timestep_embedder.linear_1.weight","gguf_type":"BF16","descriptor_shape":[256,4096],"data_dtype":"uint8","data_shape":[4096,512],"data_size":2097152}
+```
+
+This establishes that `GGUFReader` exposes BF16 tensor payloads as raw bytes: two uint8 bytes per logical BF16 value. The logical PyTorch-facing shape is the reversed descriptor shape `[4096,256]`; the byte array has twice the final dimension because each value occupies 2 bytes. The earlier direct reshape was therefore incorrect.
+
+Updated `tensor_cpu()` to:
+- Validate the raw BF16 byte count against logical element count × 2.
+- Reinterpret the bytes as uint16 bit patterns and reshape to the logical tensor shape.
+- View those bit patterns as `torch.bfloat16`, then convert to F32 on CPU before the existing FP16 CUDA staging.
+- Keep F32 handling unchanged.
+
+Runtime fix commit: `1c93b65ea91dd528cdf6b9e08f45fb5afc039f33`.
+
+This is a source-level correction only; the AdaLN CUDA test has not yet been rerun on the GTX 1650.
