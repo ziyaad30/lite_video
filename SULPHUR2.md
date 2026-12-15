@@ -841,3 +841,14 @@ This confirms that real Gemma capture, projection, and Sulphur connector conditi
 - Fix: retain a detached CPU clone of the original reference latent, use a separate FP16 device copy only for transformer conditioning, and return the untouched CPU clone as the final audio latent. This keeps the source reference exact while preserving the transformer's existing FP16 execution path.
 - Code commit: `7bef278cb7469116ba58820f72352b2fc9787296`.
 - The previous run did not reach video decoding or muxing. The corrected exact-preservation check and full audio-reference generation remain pending local validation.
+
+
+## Audio-reference test correction — generated audio must be heard first
+
+- User correctly clarified that the first validation output must contain Sulphur's generated audio, not the original reference WAV. Substituting the original audio before reviewing the model output would conceal whether the model generated usable audio.
+- The first implementation held the reference latent as the final audio sample and the harness muxed the original WAV. That was not suitable for this validation and must not be treated as a successful generated-audio test.
+- Corrected conditioning/sampling separation: the encoded reference latent remains fixed as the audio input presented to the AV transformer at every denoising step; a separate Gaussian audio sample is denoised and updated by the audio output head. The final audio latent is now this generated sample.
+- The isolated harness decodes the final generated audio latent with the standalone Audio VAE, then muxes that generated audio with the generated video. It does not mux the original WAV in this first validation output.
+- Only after the user confirms the generated audio/video result should a subsequent output replace the generated audio track with the original reference WAV.
+- Code commits: pipeline conditioning/output separation `3189185`, audio sampler update `3c1824a`, metadata `2b7f0c8`, harness generated-audio decode/mux `dc36038`, harness validation `5f5ff2e`.
+- Pending: local execution and user review of the generated-audio output. No claim of successful audio generation or lip-sync quality is made.
