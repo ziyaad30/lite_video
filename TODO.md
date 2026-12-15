@@ -583,3 +583,5 @@
 - [x] Apply the all-zero audio denoise mask after each model prediction, restoring the exact reference audio latent while video continues denoising.
 - [x] Decode and mux the preserved reference audio latent in the validation output; do not claim the masked audio stream is newly generated.
 - [ ] Run the real 3-second audio-reference test and inspect video/audio alignment. Ordinary no-reference T2V remains unchanged.
+
+- Audio-reference test output now defaults to a unique timestamped MP4 name so a new run cannot silently overwrite or be confused with the previous result.
