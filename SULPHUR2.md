@@ -822,3 +822,12 @@ This confirms that real Gemma capture, projection, and Sulphur connector conditi
 - The beta Studio logger reads those three fields to display the current block and its position as `(n/48)`. Their absence in I2V caused the displayed `(?/?)` even though the sampler was reporting the step and completed block-step pairs correctly.
 - Code pushed to `lite_sulphur2_video`: `7d51083d4821a5f2834cb8065d31afbce20f35ce`.
 - Local Windows I2V run is pending; verify that the block position now displays `(1/48)` and increments through the run.
+
+
+### LoRA stacking branch — initial implementation (2026-12-15)
+
+- Work is isolated on `sulphur-2-dev`; the working single-LoRA loader remains available.
+- Added additive `LoRAStack` support to the reusable T2V and I2V runtimes. Each adapter contributes its own alpha/rank-scaled delta to the active GGUF projection; no weight merging or full-transformer GPU loading is introduced.
+- The pipeline API accepts one adapter path or an ordered list. A scalar strength applies to all adapters; a strength list allows per-adapter scaling.
+- Added `lora_stack_tests.py` for CPU-only synthetic adapter validation and removed the stale `temp_tests/test_transformer.py`.
+- Status: implementation pushed; local test and real multi-adapter generation remain pending.
