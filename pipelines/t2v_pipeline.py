@@ -20,15 +20,15 @@ import numpy as np
 import torch
 from gguf import GGUFReader
 
-from management.settings import LTX_GGUF, GEMMA_GGUF, CONNECTOR_PROJECTION, VIDEO_VAE, AUDIO_VAE
-from pipelines.runtime.generation import (
+from ..management.settings import LTX_GGUF, GEMMA_GGUF, CONNECTOR_PROJECTION, VIDEO_VAE, AUDIO_VAE
+from .runtime.generation import (
     DEFAULT_BLOCKS, _ffmpeg_executable, run_conditioning_isolated,
     parse_blocks, make_sigma_schedule, output_timestep_embedding,
     output_head, decode_latents,
 )
 from pipelines.runtime.inspect_t2v_latent_geometry import build_geometry, checkpoint_config
 from pipelines.runtime.transformer_input_projection import read_config, project
-import pipelines.runtime.adaln_timestep as adaln
+from .runtime import adaln_timestep as adaln
 from pipelines.runtime.adaln_timestep import index_tensors, run_adaln
 from pipelines.runtime.ltx_video_rope import make_video_patch_position_grid, video_split_rope_frequencies
 from pipelines.runtime.audio_block_prefix import audio_position_bounds, audio_split_rope
