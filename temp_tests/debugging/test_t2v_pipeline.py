@@ -179,37 +179,32 @@ def main():
     sampler_info = result.get("sampler", {})
     if (sampler_info.get("audio_reference_noise_mask") != "all_zero"
             or sampler_info.get("audio_reference_preserved_in_conditioning") is not True
-            or sampler_info.get("audio_reference_masked_input") != "clean_latent_plus_sigma_fixed_noise"
-            or sampler_info.get("audio_reference_sampler_output") != "preserved_reference_latent"
-            or sampler_info.get("generated_audio_prediction") != "separate_diagnostic_not_sampler_output"):
+            or sampler_info.get("audio_reference_masked_input") != "reference_plus_sigma_fixed_noise"
+            or sampler_info.get("audio_reference_sampler_output") != "exact_preserved_reference_latent"):
         raise RuntimeError("audio_reference_noise_mask_contract_failed")
     preserved_audio_latents = result["latents"]["audio"]
     if not torch.equal(preserved_audio_latents, audio_latents):
         raise RuntimeError("audio_reference_sampler_output_not_preserved")
-    generated_audio_latents = result["latents"]["audio_prediction"]
-    generated_audio_delta = float((generated_audio_latents - audio_latents).abs().mean().item())
-    if not torch.isfinite(generated_audio_latents).all() or generated_audio_delta <= 0.0:
-        raise RuntimeError("generated_audio_latents_invalid_or_unchanged")
-
-    print("\n[audio-ref] Decoding generated video and generated audio; muxing model audio.", flush=True)
-    media = decode_video_and_mux(result["latents"]["video"], generated_audio_latents, args.output, frames)
+    # The zero mask preserves the supplied audio. Decode that exact latent for
+    # the final mux; the model's audio-head prediction is not a generated lane.
+    print("\n[audio-ref] Decoding generated video and preserved reference audio.", flush=True)
+    media = decode_video_and_mux(result["latents"]["video"], preserved_audio_latents, args.output, frames)
     print(json.dumps({
         "status": "ok", "test": "real_audio_reference_lipsync",
         "prompt": args.prompt, "audio_reference": str(audio_path.resolve()),
-        "audio_output": "generated_by_sulphur",
+        "audio_output": "preserved_reference_audio",
         "audio_seconds": round(audio_seconds, 4), "audio_samples": audio_samples,
         "audio_latents": list(audio_latents.shape),
         "audio_reference_conditioning": "fixed_reference_latent_plus_sigma_fixed_noise",
         "audio_reference_noise_mask": "all_zero",
         "audio_reference_masked_input": "reference_plus_sigma_fixed_noise",
         "audio_sampler_output": "exact_preserved_reference",
-        "generated_audio_lane": "separate_diagnostic_prediction",
-        "generated_audio_latent_mean_delta": generated_audio_delta,
+        "audio_output_is_original_reference": True,
         "video_frames": frames, "video_seconds": round(video_seconds, 4),
         "resolution": [WIDTH, HEIGHT], "steps": STEPS, "media": media,
         "elapsed_seconds": round(time.perf_counter() - started, 1),
     }, separators=(",", ":")), flush=True)
-    del generated_audio_latents, preserved_audio_latents, audio_latents, result, pipe
+    del preserved_audio_latents, audio_latents, result, pipe
     gc.collect()
 
 
