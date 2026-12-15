@@ -657,3 +657,13 @@ This confirms that real Gemma capture, projection, and Sulphur connector conditi
 - Fix commit: `65f67ff`.
 - No transformer execution occurred in the failed attempt. No model result should be inferred from it.
 - Next command: rerun the same requested production-geometry 48-block test after pulling the fix.
+
+
+
+### Follow-up timer attribute failure — fixed
+
+- After the `--blocks all` parser fix, the run advanced for 55.033 seconds and then failed because `run()` reads `args.started`, while the previous correction initialised only the local `started` variable in `main()`.
+- Fix: initialise both `started` and `args.started` before calling `run(args)`. This preserves elapsed-time reporting in both the runner and exception handler.
+- No transformer block completion was reported for this attempt; the failure occurred at runner setup after earlier initialization work.
+- Fix commit: `e31a81b`.
+- Next: pull and rerun the same command; no changes to model math or block execution.
