@@ -997,3 +997,11 @@ The future reusable `video_pipeline` must preserve the strict five-stage non-ove
 - Gemma/llama.cpp remains isolated and exits before downstream sampling. Errors use compact structured payloads; no model weights or intermediate files are written.
 - Code commits: `6276712` (subprocess parent), `f3f248e` (worker entry point), plus the framing-marker correction.
 - Static validation only; real Windows ComfyUI execution remains the acceptance test.
+
+
+### Gemma empty layer-capture regression — corrected (2026-12-16)
+- User's ComfyUI run reached the isolated conditioning worker but Gemma capture returned `(49, 0, 0)` instead of the expected `(49, 49, 3840)` for a 49-token prompt.
+- The installed llama.cpp Gemma3 capture API exposes only the most recent decode batch. The earlier change that raised `n_batch` to the full 512-token context window is not reliable with this build and can produce an empty capture.
+- Corrected `conditioning/conditioning_v23.py` to retain the known-good configured batch size (256) and explicitly call `llm.eval()` / capture / copy for each token chunk, concatenating captured hidden states in prompt order. This also supports prompts longer than 256 without silently discarding earlier batches.
+- Code commit: `d622c6b`.
+- Not yet validated on the user's Windows machine. Next run should use the same ComfyUI prompt; expected diagnostics are a finite conditioning tensor, not another capture-shape exception.
