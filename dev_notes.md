@@ -1005,3 +1005,11 @@ The future reusable `video_pipeline` must preserve the strict five-stage non-ove
 - Corrected `conditioning/conditioning_v23.py` to retain the known-good configured batch size (256) and explicitly call `llm.eval()` / capture / copy for each token chunk, concatenating captured hidden states in prompt order. This also supports prompts longer than 256 without silently discarding earlier batches.
 - Code commit: `d622c6b`.
 - Not yet validated on the user's Windows machine. Next run should use the same ComfyUI prompt; expected diagnostics are a finite conditioning tensor, not another capture-shape exception.
+
+
+## Gemma model directory correction (2026-12-16)
+
+- Gemma GGUF is stored under `ComfyUI/models/clip/` (`management/settings.py`: `GEMMA_GGUF = MODEL_ROOT / "clip" / "gemma-3-12b-it-Q3_K_S.gguf"`).
+- Corrected the ComfyUI node dropdown, model resolver, and cache fingerprint lookup to discover Gemma from the `clip` model directory, not `text_encoders`.
+- The earlier batch-size diagnosis was not established by the reported path failure and is not the cause of this correction.
+- Local Windows/ComfyUI validation is still required.
