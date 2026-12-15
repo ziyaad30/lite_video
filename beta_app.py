@@ -40,13 +40,15 @@ def _cancelled(job_id: str) -> bool:
 
 def _progress(job_id: str, event: dict) -> None:
     event_type = event.get("event")
+    log_line = None
     with _lock:
         job = _jobs.get(job_id)
         if not job or job["status"] == "cancelled":
             return
+        elapsed = max(0.0, time.time() - job.get("started", time.time()))
         if event_type == "stage":
             stage = str(event.get("stage", "Generating"))
-            job["stage"] = {
+            display_stage = {
                 "conditioning": "Preparing prompt",
                 "text_conditioning": "Preparing prompt",
                 "image_encode": "Preparing reference image",
@@ -55,18 +57,37 @@ def _progress(job_id: str, event: dict) -> None:
                 "video_audio_decode": "Rendering video and audio",
                 "decoding": "Rendering video and audio",
             }.get(stage, stage.replace("_", " ").title())
+            job["stage"] = display_stage
             try:
-                job["progress"] = max(job["progress"], float(event.get("progress", 0.0)))
+                stage_progress = float(event.get("progress", 0.0))
+                job["progress"] = max(job["progress"], stage_progress)
             except (TypeError, ValueError, OverflowError):
-                pass
+                stage_progress = 0.0
+            log_line = f"[beta] {display_stage} ({elapsed:.1f}s elapsed)"
         elif event_type in ("progress", "block_progress"):
             try:
                 total = max(1, int(event.get("total_pairs", 1)))
                 done = max(0, int(event.get("completed_pairs", 0)))
+                percent = min(100.0, 100.0 * done / total)
                 job["stage"] = "Generating video"
                 job["progress"] = max(job["progress"], min(1.0, done / total))
+                if event_type == "block_progress":
+                    step = event.get("step", "?")
+                    steps = event.get("steps", "?")
+                    block = event.get("last_block", "?")
+                    completed_blocks = event.get("completed_blocks", "?")
+                    total_blocks = event.get("total_blocks", "?")
+                    log_line = (
+                        f"[beta] Sampling {percent:5.1f}% | step {step}/{steps} "
+                        f"| block {block} ({completed_blocks}/{total_blocks}) "
+                        f"| {done}/{total} block-step pairs | {elapsed:.1f}s"
+                    )
+                else:
+                    log_line = f"[beta] Sampling {percent:.1f}% | {done}/{total} pairs | {elapsed:.1f}s"
             except (TypeError, ValueError, OverflowError):
                 pass
+    if log_line:
+        app.logger.info("%s", log_line)
 
 
 def _trim_worker_memory() -> None:
