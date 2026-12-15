@@ -53,10 +53,16 @@ def shape_of(tensor):
 
 
 def tensor_cpu(tensor):
-    if str(tensor.tensor_type.name) != "F32":
-        raise RuntimeError("expected_f32:" + str(tensor.name))
+    tensor_type = str(tensor.tensor_type.name)
+    if tensor_type not in ("F32", "BF16"):
+        raise RuntimeError("unsupported_adaln_tensor_type:" + tensor_type + ":" + str(tensor.name))
     arr = np.asarray(tensor.data).reshape(shape_of(tensor))
-    if not arr.flags.writeable:
+    # NumPy BF16 arrays are not consistently accepted by torch.from_numpy.
+    # Convert BF16 values to F32 on CPU, then stage them to the existing
+    # FP16 execution dtype in stage_f16().
+    if tensor_type == "BF16":
+        arr = arr.astype(np.float32)
+    elif not arr.flags.writeable:
         arr = np.array(arr, copy=True)
     return torch.from_numpy(arr)
 
