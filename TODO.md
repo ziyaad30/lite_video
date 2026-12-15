@@ -637,3 +637,15 @@
 - User supplied a successful real run: status `ok`; conditioning shape `[1, 1024, 6144]`; dtype `torch.float32`; device `cpu`; finite `true`; Gemma worker exit code `0`; conditioning device `cpu`.
 - This confirms the configured Gemma load, hidden-state capture, connector projection, and worker result transfer completed for this test. It supersedes earlier entries that described ComfyUI worker conditioning as still unvalidated.
 - Scope: this result validates conditioning only; downstream Sulphur 2 sampling/rendering is not claimed as tested by this result.
+
+
+## ComfyUI — Custom Sulphur 2 Sampler
+
+- [x] Add exact display name Custom Sulphur 2 Sampler and register it with the text-conditioning node.
+- [x] Accept upstream CONDITIONING, video LATENT, and audio LATENT dictionaries.
+- [x] Reuse the paired-stream sampler with externally supplied conditioning; do not encode Gemma a second time.
+- [x] Return separate video/audio latent dictionaries without loading either VAE or decoding media.
+- [x] Preserve and apply the video latent noise_mask; bypassed LTXVImgToVideoInplace input is T2V, active image-conditioned input is I2V.
+- [ ] Restart ComfyUI and confirm both custom nodes register without import errors.
+- [ ] Run a small T2V graph using bypass=true and verify both latent outputs update and remain finite.
+- [ ] Run a small I2V graph using bypass=false and verify the masked first-frame latent is preserved while later frames are sampled.
