@@ -181,11 +181,16 @@ def main():
     if (sampler_info.get("audio_reference_noise_mask") != "all_zero"
             or sampler_info.get("audio_reference_preserved_in_conditioning") is not True
             or sampler_info.get("audio_reference_masked_input") != "reference_plus_sigma_fixed_noise"
-            or sampler_info.get("audio_reference_sampler_output") != "exact_preserved_reference_latent"):
-        raise RuntimeError("audio_reference_noise_mask_contract_failed")
-    preserved_audio_latents = result["latents"]["audio"]
-    if not torch.equal(preserved_audio_latents, audio_latents):
-        raise RuntimeError("audio_reference_sampler_output_not_preserved")
+            or sampler_info.get("audio_reference_sampler_output") != "generated_audio_from_video_conditioned_second_pass"
+            or sampler_info.get("audio_reference_sampling_passes") != 2
+            or sampler_info.get("video_conditioning_noise_mask") != "all_zero"
+            or sampler_info.get("reference_lane_timestep") != 0.0):
+        raise RuntimeError("two_pass_audio_reference_contract_failed")
+    generated_audio_latents = result["latents"]["audio"]
+    if not torch.isfinite(generated_audio_latents).all():
+        raise RuntimeError("generated_audio_latents_non_finite")
+    if torch.equal(generated_audio_latents, audio_latents):
+        raise RuntimeError("generated_audio_latents_unexpectedly_equal_reference")
     # The zero mask preserves the supplied audio. Decode that exact latent for
     # the final mux; the model's audio-head prediction is not a generated lane.
     output_path = (
@@ -193,24 +198,25 @@ def main():
         if args.output else
         Path("outputs/generated") / f"audio_reference_lipsync_{time.strftime('%Y%m%d_%H%M%S')}.mp4"
     )
-    print("\n[audio-ref] Decoding generated video and preserved reference audio.", flush=True)
-    media = decode_video_and_mux(result["latents"]["video"], preserved_audio_latents, output_path, frames)
+    print("\n[audio-ref] Decoding generated video and Sulphur-generated audio.", flush=True)
+    media = decode_video_and_mux(result["latents"]["video"], generated_audio_latents, output_path, frames)
     print(json.dumps({
         "status": "ok", "test": "real_audio_reference_lipsync",
         "prompt": args.prompt, "audio_reference": str(audio_path.resolve()),
-        "audio_output": "preserved_reference_audio",
+        "audio_output": "sulphur_generated_audio_conditioned_on_video",
         "audio_seconds": round(audio_seconds, 4), "audio_samples": audio_samples,
         "audio_latents": list(audio_latents.shape),
         "audio_reference_conditioning": "fixed_reference_latent_plus_sigma_fixed_noise",
         "audio_reference_noise_mask": "all_zero",
         "audio_reference_masked_input": "reference_plus_sigma_fixed_noise",
-        "audio_sampler_output": "exact_preserved_reference",
-        "audio_output_is_original_reference": True,
+        "audio_sampler_output": "generated_audio_from_video_conditioned_second_pass",
+        "audio_output_is_original_reference": False,
+        "sampling_passes": 2,
         "video_frames": frames, "video_seconds": round(video_seconds, 4),
         "resolution": [WIDTH, HEIGHT], "steps": STEPS, "media": media,
         "elapsed_seconds": round(time.perf_counter() - started, 1),
     }, separators=(",", ":")), flush=True)
-    del preserved_audio_latents, audio_latents, result, pipe
+    del generated_audio_latents, audio_latents, result, pipe
     gc.collect()
 
 
