@@ -481,3 +481,27 @@ Result: `status=ok`, `test=gguf_video_block_prefix`, using real GGUF weights fro
 This validates the combined video self-attention/text-cross-attention prefix using real Sulphur block-1 weights on the GTX 1650.
 
 - [x] Run combined video block-prefix test.
+
+
+### Complete paired-stream transformer block 1 — PASS on GTX 1650
+
+Command:
+```bat
+python -m engine.runtime.sequential_paired_stream "C:\\Users\\User\\PycharmProjects\\pythonProject\\models\\diffusion_models\\sulphur-2-distilled-Q4_K_M.gguf" --blocks 1 --video-tokens 8 --audio-tokens 8 --context-tokens 8 --frames 2 --latent-height 2 --latent-width 2
+```
+
+Result: `status=ok`, `test=gguf_sequential_paired_stream`, one complete paired-stream transformer block executed with real GGUF weights (`blocks_completed=[1]`). The sequence included video self-attention, video text cross-attention, audio self-attention, audio text cross-attention, simultaneous bidirectional AV cross-attention, and both modality FFNs. Output shapes: video [1,8,4096], audio [1,8,2048], FP16, finite; checksum 3884.778625.
+
+- CUDA device: NVIDIA GeForce GTX 1650 (4 GiB).
+- Peak allocated CUDA memory: 145,700,352 bytes (~139.0 MiB).
+- Peak reserved CUDA memory: 192,937,984 bytes (~184.0 MiB).
+- Largest single staged matrix: 134,217,728 bytes (128 MiB).
+- Minimum free CUDA memory: 3,247,177,728 bytes.
+- Process RSS peak: 15,708,160 bytes (~15.0 MiB); minimum system-available RAM: 6,838,272,000 bytes.
+- Runtime: 5.779 seconds.
+- Per-block GPU weight release and final cleanup both passed; final allocated CUDA memory 9,568,256 bytes.
+- Conditioning and text contexts were synthetic; this test does not validate real Gemma/connector conditioning or production-length token geometry.
+
+This is the first successful complete paired-stream transformer-block execution with real Sulphur GGUF block weights on the GTX 1650.
+
+- [x] Execute one complete paired-stream transformer block.
