@@ -414,8 +414,11 @@ def _execute(args, progress_callback=None):
                 if not finite(video, audio):
                     raise RuntimeError(f"block_output_non_finite:step={step_index},block={block}")
                 completed_pairs += 1
-                if not trim_working_set() and sys.platform == "win32":
-                    raise RuntimeError("working_set_trim_failed")
+                # Windows working-set trimming is expensive; do it once per 7
+                # completed transformer blocks, not after every block.
+                if completed_pairs % 7 == 0:
+                    if not trim_working_set() and sys.platform == "win32":
+                        raise RuntimeError("working_set_trim_failed")
                 # Emit progress after every completed transformer block.
                 print(json.dumps({
                         "event": "block_progress", "step": step_index, "steps": steps,
