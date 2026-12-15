@@ -982,3 +982,10 @@ The future reusable `video_pipeline` must preserve the strict five-stage non-ove
 - Focused isolated-package test passed with both local_settings absent (defaults retained) and present (override loaded).
 - Code commit: `79b083843a32ac6837c5ef5e4f38260bbd9301a9`. Documentation commit for TODO: `f12b0be5799ad6f9ce34b5aaebcc91c2a40f1eb7`.
 - Remaining validation: user must pull/restart ComfyUI and confirm node registration. Real Sulphur 2 conditioning compatibility remains unverified.
+
+
+### 2026-12-16 — ComfyUI connector dropdown lookup correction
+- Review of the user's report that the node did nothing exposed a concrete path-discovery bug: the connector projection is stored under `models/clip`, but the node queried ComfyUI's `text_encoders` folder registry and then filtered for a root named `clip`. That combination cannot discover the normal `models/clip` directory.
+- Corrected connector discovery and selected-path resolution to use ComfyUI's `clip` folder registry. Gemma remains under `text_encoders`; the Sulphur GGUF remains under `diffusion_models`.
+- This is a targeted folder-registration fix. It does not establish local ComfyUI execution; the user must pull, restart, and verify the connector dropdown and diagnostics output.
+- Important distinction: the existing standalone Sulphur 2 engine has previously passed real Gemma capture, aggregate projection, and Sulphur GGUF connector execution (recorded in `SULPHUR2.md`). The ComfyUI node still needs its own end-to-end validation.
