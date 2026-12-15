@@ -1,228 +1,164 @@
 # STOP: READ TODO.md AND dev_notes.md BEFORE EDITING ANY FILE.
-"""Isolated latent-tail continuation test using the reusable T2VPipeline API."""
+"""Isolated real-WAV audio-reference lip-sync test for reusable T2V."""
 import argparse
 import gc
 import json
+import math
+import subprocess
 import time
 from pathlib import Path
 
+import numpy as np
 import torch
 
+from management.settings import AUDIO_VAE
 from pipelines.t2v_pipeline import T2VPipeline, T2VPipelineConfig
-from pipelines.runtime.generation import decode_latents
+from pipelines.runtime.generation import _ffmpeg_executable
+from VAE.standalone_audio_vae.runtime import StandaloneAudioVAE
+from VAE.standalone_video_vae.runtime import StandaloneVideoVAE
 
-
-PROMPT = "A small red fox walks through a snowy forest at sunrise."
 FPS = 24.0
-WIDTH = 512
-HEIGHT = 288
-INITIAL_FRAMES = 121  # 5 seconds at 24 FPS, valid causal-VAE geometry.
-CONTINUATION_FRAMES = 113  # 2-second context + 3-second new section.
-VIDEO_CONTEXT_SECONDS = 2.0
-INITIAL_OUTPUT = Path("outputs/generated/latent_extend_initial_5s.mp4")
-FINAL_OUTPUT = Path("outputs/generated/latent_extend_result.mp4")
-CONTINUATION_ONLY_OUTPUT = Path("outputs/generated/latent_extend_continuation_only.mp4")
+WIDTH, HEIGHT, STEPS = 608, 320, 4
+DEFAULT_PROMPT = "The person speaks the audio with accurate lip sync."
+OUTPUT = Path("outputs/generated/audio_reference_lipsync.mp4")
+AUDIO_DECODE_RATE = 44100
 
 
-def report_progress(event, started, label):
+def progress(event, started):
     elapsed = time.perf_counter() - started
     if event.get("event") == "stage":
-        print(f"\\n[{label}] {event.get('stage', 'working')} ({elapsed:.1f}s)", flush=True)
+        print(f"\n[{event.get('stage', 'working')}] {elapsed:.1f}s", flush=True)
     elif event.get("event") == "block_progress":
-        completed = event.get("completed_pairs", 0)
-        total = max(1, event.get("total_pairs", 1))
-        percent = 100.0 * completed / total
-        print(
-            f"\\r[{label}] Sampling {percent:5.1f}% | "
-            f"step {event.get('step', '?')}/{event.get('steps', '?')} | "
-            f"block {event.get('last_block', '?')} | "
-            f"{completed}/{total} pairs | {elapsed:.1f}s",
-            end="", flush=True,
-        )
+        done, total = event.get("completed_pairs", 0), max(1, event.get("total_pairs", 1))
+        print(f"\rSampling {100*done/total:5.1f}% | step {event.get('step')}/{event.get('steps')} | block {event.get('last_block')} | {elapsed:.1f}s", end="", flush=True)
 
 
-def latent_stats(tensor):
-    values = tensor.detach().float()
+def encode_reference(path):
+    ffmpeg = _ffmpeg_executable()
+    decoded = subprocess.run(
+        [ffmpeg, "-v", "error", "-i", str(path), "-f", "f32le",
+         "-acodec", "pcm_f32le", "-ar", str(AUDIO_DECODE_RATE), "-ac", "2", "pipe:1"],
+        check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+    )
+    samples = np.frombuffer(decoded.stdout, dtype="<f4")
+    if samples.size < 8192 or samples.size % 2:
+        raise RuntimeError("audio_reference_too_short_or_invalid")
+    waveform = torch.from_numpy(samples.copy().reshape(-1, 2).T).unsqueeze(0)
+    sample_count = int(waveform.shape[-1])
+    vae = StandaloneAudioVAE(str(AUDIO_VAE), device="cuda")
+    try:
+        latents = vae.encode(waveform, sample_rate=AUDIO_DECODE_RATE)
+        if latents.ndim != 4 or not torch.isfinite(latents).all():
+            raise RuntimeError("audio_reference_encoding_invalid")
+        latents = latents.detach().to(device="cpu", dtype=torch.float32).contiguous()
+    finally:
+        vae.close()
+    del vae, waveform
+    gc.collect()
+    torch.cuda.empty_cache()
+    torch.cuda.synchronize()
+    return latents, sample_count / AUDIO_DECODE_RATE, sample_count
+
+
+def decode_video_and_mux(video_latents, audio_path, output_path, frames):
+    vae = StandaloneVideoVAE(str(T2VPipelineConfig().video_vae), allow_tiled_fallback=True)
+    try:
+        video = vae.decode(video_latents)
+        torch.cuda.synchronize()
+    finally:
+        vae.close()
+    if list(video.shape) != [1, frames, HEIGHT, WIDTH, 3]:
+        raise RuntimeError(f"video_vae_output_shape_invalid:{list(video.shape)}")
+    pixels = video[0].detach().to("cpu", dtype=torch.float32).clamp(0, 1).mul(255).round().to(torch.uint8).numpy()
+    ffmpeg = _ffmpeg_executable()
+    output_path = Path(output_path).resolve()
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    silent = output_path.with_name(output_path.stem + ".video_only.mp4")
+    enc = subprocess.Popen(
+        [ffmpeg, "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24",
+         "-video_size", f"{WIDTH}x{HEIGHT}", "-framerate", str(FPS), "-i", "pipe:0",
+         "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
+         "-pix_fmt", "yuv420p", str(silent)],
+        stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+    )
+    try:
+        enc.stdin.write(pixels.tobytes())
+        enc.stdin.close()
+        err, code = enc.stderr.read(), enc.wait()
+    except Exception:
+        enc.kill()
+        enc.wait()
+        raise
+    if code:
+        raise RuntimeError("video_encode_failed:" + err.decode("utf-8", "replace")[-240:])
+    mux = subprocess.run(
+        [ffmpeg, "-y", "-loglevel", "error", "-i", str(silent), "-i", str(audio_path),
+         "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac",
+         "-b:a", "192k", "-shortest", "-movflags", "+faststart", str(output_path)],
+        capture_output=True, text=True,
+    )
+    silent.unlink(missing_ok=True)
+    if mux.returncode or not output_path.is_file():
+        raise RuntimeError("reference_audio_mux_failed:" + mux.stderr[-240:])
     return {
-        "shape": list(values.shape),
-        "finite": bool(torch.isfinite(values).all().item()),
-        "min": round(float(values.min().item()), 6),
-        "max": round(float(values.max().item()), 6),
-        "mean": round(float(values.mean().item()), 6),
-        "std": round(float(values.std(unbiased=False).item()), 6),
+        "path": str(output_path), "bytes": output_path.stat().st_size,
+        "video_frames": frames, "width": WIDTH, "height": HEIGHT, "fps": FPS,
+        "audio_source": str(Path(audio_path).resolve()),
+        "audio_is_original_reference": True,
     }
 
 
-def require_ok(result, stage):
-    if result.get("status") != "ok":
-        raise RuntimeError(f"{stage}_failed: {result.get('error', result.get('status'))}")
-
-
 def main():
-    parser = argparse.ArgumentParser(description="Test reusable T2V latent-tail continuation.")
-    parser.add_argument("--prompt", default=PROMPT, help="Prompt used for both initial generation and continuation.")
+    parser = argparse.ArgumentParser(description="Generate video conditioned on a real reference audio file.")
+    parser.add_argument("--prompt", default=DEFAULT_PROMPT)
+    parser.add_argument("--audio_ref", required=True, help="Path to reference WAV/audio file.")
+    parser.add_argument("--output", default=str(OUTPUT))
     args = parser.parse_args()
-    prompt = args.prompt
+    audio_path = Path(args.audio_ref).expanduser()
+    if not audio_path.is_file():
+        raise FileNotFoundError(str(audio_path))
 
     started = time.perf_counter()
-    config = T2VPipelineConfig(
-        width=WIDTH, height=HEIGHT, num_frames=INITIAL_FRAMES,
-        frame_rate=FPS, num_inference_steps=2,
-    )
+    print("[audio-ref] Encoding supplied audio with standalone Audio VAE.", flush=True)
+    audio_latents, audio_seconds, audio_samples = encode_reference(audio_path)
+    target_frames = max(1, round(audio_seconds * FPS))
+    # Causal video VAE output geometry is 8*n+1 frames.
+    frames = max(1, round((target_frames - 1) / 8) * 8 + 1)
+    video_seconds = (frames - 1) / FPS
+    if abs(video_seconds - audio_seconds) > 8.0 / FPS:
+        raise RuntimeError("audio_video_duration_alignment_out_of_range")
+
+    config = T2VPipelineConfig(width=WIDTH, height=HEIGHT, num_frames=frames,
+                               frame_rate=FPS, num_inference_steps=STEPS)
     pipe = T2VPipeline(config)
-
-    print("[extend] Stage 1/2: generate initial 5-second clip and retain final latents.", flush=True)
-    initial = pipe(
-        prompt,
-        output_path=INITIAL_OUTPUT,
-        output_type="path",
-        return_latents=True,
-        progress_callback=lambda event: report_progress(event, started, "initial"),
+    print(f"[audio-ref] {frames} frames ({video_seconds:.3f}s), audio latents {list(audio_latents.shape)}, {WIDTH}x{HEIGHT}, {STEPS} steps.", flush=True)
+    result = pipe(
+        args.prompt, width=WIDTH, height=HEIGHT, num_frames=frames, frame_rate=FPS,
+        num_inference_steps=STEPS, output_type="pt", return_latents=True,
+        decode_output=False, audio_latent_count=int(audio_latents.shape[2]),
+        audio_reference_latents=audio_latents,
+        progress_callback=lambda event: progress(event, started),
     )
-    require_ok(initial, "initial_generation")
-    initial_video = initial["latents"]["video"]
-    initial_audio = initial["latents"]["audio"]
-    if not torch.isfinite(initial_video).all() or not torch.isfinite(initial_audio).all():
-        raise RuntimeError("initial_latents_non_finite")
+    if result.get("status") != "ok":
+        raise RuntimeError(result.get("error", "audio_reference_generation_failed"))
+    final_audio = result["latents"]["audio"]
+    preservation_error = float((final_audio - audio_latents).abs().max().item())
+    if preservation_error != 0.0:
+        raise RuntimeError(f"audio_reference_latents_changed:{preservation_error:.8g}")
 
-    video_context_count = round(VIDEO_CONTEXT_SECONDS * FPS / 8.0)
-    audio_rate = initial_audio.shape[2] / (INITIAL_FRAMES / FPS)
-    audio_context_count = round(VIDEO_CONTEXT_SECONDS * audio_rate)
-    continuation_video_count = (CONTINUATION_FRAMES + 7) // 8
-    video_new_count = continuation_video_count - video_context_count
-    audio_new_count = round(video_new_count * 8.0 / FPS * audio_rate)
-    continuation_audio_count = audio_context_count + audio_new_count
-
-    if min(video_context_count, audio_context_count, video_new_count, audio_new_count) <= 0:
-        raise RuntimeError("invalid_context_or_continuation_latent_count")
-
-    video_context = initial_video[:, :, -video_context_count:, :, :].contiguous()
-    audio_context = initial_audio[:, :, -audio_context_count:, :].contiguous()
-    video_start_index = initial_video.shape[2] - video_context_count
-    audio_start_index = initial_audio.shape[2] - audio_context_count
-
-    print(
-        f"\\n[extend] Stage 2/2: continue from {video_context_count} video "
-        f"and {audio_context_count} audio context latents; "
-        f"generate {video_new_count} video and {audio_new_count} audio latents.",
-        flush=True,
-    )
-    continuation = pipe(
-        prompt,
-        width=WIDTH,
-        height=HEIGHT,
-        num_frames=CONTINUATION_FRAMES,
-        frame_rate=FPS,
-        num_inference_steps=2,
-        seed=config.seed + 1,
-        output_type="pt",
-        return_latents=True,
-        decode_output=False,
-        video_context_latents=video_context,
-        audio_context_latents=audio_context,
-        video_position_start_index=video_start_index,
-        audio_position_start_index=audio_start_index,
-        audio_latent_count=continuation_audio_count,
-        progress_callback=lambda event: report_progress(event, started, "continue"),
-    )
-    require_ok(continuation, "continuation_generation")
-    continued_video = continuation["latents"]["video"]
-    continued_audio = continuation["latents"]["audio"]
-
-    video_prefix_error = float(
-        (continued_video[:, :, :video_context_count] - video_context).abs().max().item()
-    )
-    audio_prefix_error = float(
-        (continued_audio[:, :, :audio_context_count] - audio_context).abs().max().item()
-    )
-    if video_prefix_error > 0.002 or audio_prefix_error > 0.002:
-        raise RuntimeError(
-            f"context_latents_not_preserved:video={video_prefix_error:.6g},audio={audio_prefix_error:.6g}"
-        )
-
-    merged_video = torch.cat(
-        (initial_video, continued_video[:, :, video_context_count:, :, :]), dim=2
-    ).contiguous()
-    merged_audio = torch.cat(
-        (initial_audio, continued_audio[:, :, audio_context_count:, :]), dim=2
-    ).contiguous()
-    merged_frames = merged_video.shape[2] * 8 - 7
-    if not torch.isfinite(merged_video).all() or not torch.isfinite(merged_audio).all():
-        raise RuntimeError("merged_latents_non_finite")
-
-    print(
-        f"\\n[extend] Decoding continuation-only timeline for comparison.",
-        flush=True,
-    )
-    continuation_only_decoded = decode_latents(
-        continued_video,
-        continued_audio,
-        CONTINUATION_ONLY_OUTPUT,
-        video_vae_path=config.video_vae,
-        audio_vae_path=config.audio_vae,
-        frames_count=CONTINUATION_FRAMES,
-        width=WIDTH,
-        height=HEIGHT,
-        fps=FPS,
-    )
-
-    print(
-        f"\\n[extend] Decoding merged latent timeline: "
-        f"{merged_video.shape[2]} video / {merged_audio.shape[2]} audio latents.",
-        flush=True,
-    )
-    decoded = decode_latents(
-        merged_video,
-        merged_audio,
-        FINAL_OUTPUT,
-        video_vae_path=config.video_vae,
-        audio_vae_path=config.audio_vae,
-        frames_count=merged_frames,
-        width=WIDTH,
-        height=HEIGHT,
-        fps=FPS,
-    )
+    print("\n[audio-ref] Decoding generated video; muxing original reference audio.", flush=True)
+    media = decode_video_and_mux(result["latents"]["video"], audio_path, args.output, frames)
     print(json.dumps({
-        "status": "ok",
-        "test": "reusable_t2v_latent_tail_extension",
-        "initial_latents": {
-            "video": list(initial_video.shape),
-            "audio": list(initial_audio.shape),
-        },
-        "context_latents": {
-            "video": video_context_count,
-            "audio": audio_context_count,
-            "video_start_index": video_start_index,
-            "audio_start_index": audio_start_index,
-            "max_preservation_error": max(video_prefix_error, audio_prefix_error),
-        },
-        "appended_latents": {
-            "video": int(continued_video.shape[2] - video_context_count),
-            "audio": int(continued_audio.shape[2] - audio_context_count),
-        },
-        "merged_latents": {
-            "video": list(merged_video.shape),
-            "audio": list(merged_audio.shape),
-            "decoded_video_frames": merged_frames,
-        },
-        "latent_stats": {
-            "initial_video": latent_stats(initial_video),
-            "initial_audio": latent_stats(initial_audio),
-            "context_video": latent_stats(video_context),
-            "context_audio": latent_stats(audio_context),
-            "appended_video": latent_stats(continued_video[:, :, video_context_count:, :, :]),
-            "appended_audio": latent_stats(continued_audio[:, :, audio_context_count:, :]),
-        },
-        "continuation_only_media": continuation_only_decoded["mux"],
-        "media": decoded["mux"],
-        "video_vae": decoded["video_vae"],
-        "audio_vae": decoded["audio_vae"],
-        "initial_media": initial.get("media"),
+        "status": "ok", "test": "real_audio_reference_lipsync",
+        "prompt": args.prompt, "audio_reference": str(audio_path.resolve()),
+        "audio_seconds": round(audio_seconds, 4), "audio_samples": audio_samples,
+        "audio_latents": list(audio_latents.shape),
+        "audio_latent_preservation_max_error": preservation_error,
+        "video_frames": frames, "video_seconds": round(video_seconds, 4),
+        "resolution": [WIDTH, HEIGHT], "steps": STEPS, "media": media,
         "elapsed_seconds": round(time.perf_counter() - started, 1),
     }, separators=(",", ":")), flush=True)
-
-    del initial_video, initial_audio, video_context, audio_context
-    del continued_video, continued_audio, merged_video, merged_audio
+    del final_audio, audio_latents, result, pipe
     gc.collect()
 
 
