@@ -369,8 +369,11 @@ def run(args):
                 if not finite(video, audio):
                     raise RuntimeError(f"block_output_non_finite:step={step_index},block={block}")
                 completed_pairs += 1
-                if not trim_working_set() and sys.platform == "win32":
-                    raise RuntimeError("working_set_trim_failed")
+                # Match the established low-VRAM policy: trim the Windows
+                # working set every 7 completed transformer block executions.
+                if completed_pairs % 7 == 0:
+                    if not trim_working_set() and sys.platform == "win32":
+                        raise RuntimeError("working_set_trim_failed")
                 print(json.dumps({
                     "event": "block_progress", "step": step_index, "steps": args.steps,
                     "completed_pairs": completed_pairs, "total_pairs": total_pairs,
