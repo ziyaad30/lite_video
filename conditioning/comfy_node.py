@@ -73,7 +73,7 @@ class Sulphur2TextConditioning:
 
     @classmethod
     def INPUT_TYPES(cls):
-        gemma_models = _list_models("text_encoders", "text_encoders", (".gguf",))
+        gemma_models = _list_models("clip", "clip", (".gguf",))
         connector_models = _list_models(
             "clip", "clip", ("_embeddings_connectors.safetensors",)
         )
@@ -82,7 +82,7 @@ class Sulphur2TextConditioning:
         )
         return {
             "required": {
-                "gemma_model": (gemma_models or ["<no GGUF models found in models/text_encoders>"],),
+                "gemma_model": (gemma_models or ["<no GGUF models found in models/clip>"],),
                 "connector_projection": (
                     connector_models or ["<no connector projection found in models/clip>"],
                 ),
@@ -107,7 +107,7 @@ class Sulphur2TextConditioning:
         del prompt
         try:
             selected = (
-                _resolve_model("text_encoders", "text_encoders", gemma_model, (".gguf",)),
+                _resolve_model("clip", "clip", gemma_model, (".gguf",)),
                 _resolve_model(
                     "clip", "clip", connector_projection,
                     ("_embeddings_connectors.safetensors",),
@@ -127,7 +127,7 @@ class Sulphur2TextConditioning:
             raise ValueError("Enter a text prompt.")
 
         gemma_path = _resolve_model(
-            "text_encoders", "text_encoders", gemma_model, (".gguf",)
+            "clip", "clip", gemma_model, (".gguf",)
         )
         projection_path = _resolve_model(
             "clip", "clip", connector_projection,
