@@ -21,20 +21,20 @@ import torch
 import torch.nn.functional as F
 from gguf import GGUFReader
 
-from pipelines.runtime.video_attn1 import (
+from .video_attn1 import (
     DEFAULT_GGUF, GGUFNameIndex, ProjectionTensors, cpu_values, index_block,
     linear_from_gguf, snapshot,
 )
-from pipelines.runtime.video_block_prefix import attention as video_attention
-from pipelines.runtime.audio_block_prefix import (
+from .video_block_prefix import attention as video_attention
+from .audio_block_prefix import (
     WIDTH as AUDIO_WIDTH, attention as audio_attention,
     audio_position_bounds, audio_split_rope,
 )
-from pipelines.runtime.bidirectional_av_cross_attention import (
+from .bidirectional_av_cross_attention import (
     cross_attention, temporal_bounds, av_modulation,
 )
-from pipelines.runtime.video_audio_ffn import run_ffn
-from pipelines.runtime.ltx_video_rope import make_video_patch_position_grid
+from .video_audio_ffn import run_ffn
+from .ltx_video_rope import make_video_patch_position_grid
 
 VIDEO_WIDTH = 4096
 EPS = 1e-6
