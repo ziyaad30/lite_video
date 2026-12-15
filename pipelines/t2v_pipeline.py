@@ -282,10 +282,9 @@ def _execute(args, progress_callback=None):
             ).contiguous()
         else:
             audio_latent = torch.randn(audio_shape, device=device, dtype=dtype)
-        # SetLatentNoiseMask(SolidMask(value=0)) semantics for the reference
-        # lane: zero means preserve the encoded audio latent without adding noise.
-        # A separate generated-audio lane is retained for this first diagnostic
-        # so the model's generated audio can be heard before any original-audio mux.
+        # SetLatentNoiseMask(SolidMask(value=0)): the reference audio is
+        # noised with fixed noise for the model input, then restored exactly
+        # after each joint AV prediction by the all-zero denoise mask.
         audio_condition_latent = audio_latent if audio_reference_mode else None
         # Match the graph's Create Solid Mask geometry (target video W x H),
         # then resize it to the audio latent's (time, frequency) mask grid as
