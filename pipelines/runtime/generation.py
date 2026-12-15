@@ -19,8 +19,8 @@ from pathlib import Path
 import numpy as np
 import torch
 
-import pipelines.runtime.adaln_timestep as adaln
-from pipelines.runtime.sequential_paired_stream import finite
+from . import adaln_timestep as adaln
+from .sequential_paired_stream import finite
 
 BASE_SIGMAS = (1.0, 0.99375, 0.9875, 0.98125, 0.975, 0.909375, 0.725, 0.421875, 0.0)
 DEFAULT_BLOCKS = ",".join(str(i) for i in range(48))
