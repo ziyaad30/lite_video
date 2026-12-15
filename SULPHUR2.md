@@ -944,3 +944,10 @@ This confirms that real Gemma capture, projection, and Sulphur connector conditi
 - The sampler translates the pipeline's internal cancellation signal back into ComfyUI's native `InterruptProcessingException`, preserving normal queue-cancel behavior and preventing cancelled latents from being returned as successful outputs.
 - Code commits: `eeb9230`, `bac4695`.
 - Local queue-cancel behavior still needs verification in ComfyUI.
+
+
+## Sampler seed range correction
+
+- The `Custom Sulphur 2 Sampler` seed input now declares the full unsigned 64-bit range (`0` through `0xFFFFFFFFFFFFFFFF`) so ComfyUI's randomize control does not fall back to its small default integer range.
+- Default seed is a representative 15-digit value (`874085480483534`); ComfyUI can still randomize it after generation.
+- Local ComfyUI UI behavior must be verified after pulling this change.
