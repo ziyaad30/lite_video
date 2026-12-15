@@ -897,3 +897,14 @@ This confirms that real Gemma capture, projection, and Sulphur connector conditi
 - User supplied a successful real run: status `ok`; conditioning shape `[1, 1024, 6144]`; dtype `torch.float32`; device `cpu`; finite `true`; Gemma worker exit code `0`; conditioning device `cpu`.
 - This confirms the configured Gemma load, hidden-state capture, connector projection, and worker result transfer completed for this test. It supersedes earlier entries that described ComfyUI worker conditioning as still unvalidated.
 - Scope: this result validates conditioning only; downstream Sulphur 2 sampling/rendering is not claimed as tested by this result.
+
+
+## 2026-12-16 — Custom Sulphur 2 Sampler node implemented
+
+- Added the exact ComfyUI display name Custom Sulphur 2 Sampler and registered it alongside Sulphur 2 Text Conditioning.
+- Inputs: CONDITIONING, video LATENT, audio LATENT, Sulphur 2 GGUF selector, steps, seed, frame rate, and free-VRAM safety margin. Outputs: separate sampled video/audio LATENT dictionaries plus compact diagnostics.
+- Extended the reusable paired-stream pipeline to accept externally prepared conditioning and externally supplied ComfyUI video/audio latent tensors. This skips the second Gemma pass and skips VAE decode; the node returns latents to the downstream ComfyUI graph.
+- Video noise_mask is transferred and applied at denoising boundaries; the original latent dictionaries and their metadata are retained in the outputs.
+- LTXVImgToVideoInplace bypass mode has no image mask and is treated as T2V; active image conditioning carries its noise mask and is treated as I2V. ComfyUI source confirms bypass returns the latent unchanged, while active conditioning writes the encoded image into the latent and sets the noise mask. Source: https://github.com/Comfy-Org/ComfyUI/blob/master/comfy_extras/nodes_lt.py
+- Code commits: 4d67a89, dc9b6f8, e42884d, 528931b, f0540b2, c30e864.
+- Status: implementation pushed; not yet run inside the user's ComfyUI. First local test must confirm node registration and run a small T2V graph, followed by I2V to verify first-frame preservation and noise-mask behavior. Do not mark ComfyUI sampler acceptance complete until both runs pass.
