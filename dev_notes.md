@@ -962,4 +962,5 @@ The future reusable `video_pipeline` must preserve the strict five-stage non-ove
 - T2V and I2V runtime paths now accept a single path or a list of paths. Result metadata reports adapter count and total adapter module count.
 - Added `temp_tests/lora_stack_tests.py`, a CPU-only temporary-safetensors test for same-target addition, different targets, per-adapter strengths, single-adapter compatibility, duplicate-path rejection, scale-count validation, and handle cleanup.
 - Removed the obsolete `temp_tests/test_transformer.py`; the empty `temp_tests` directory is thereby removed from the branch.
-- Local Windows test is pending. The new test has not been represented as passed; run `python temp_tests\\lora_stack_tests.py` before testing with real adapters.
+- User ran `python temp_tests\\lora_stack_tests.py` on Windows — PASS (2026-12-15). Compact JSON: `status=ok`, `check_count=8`, all eight checks true, `adapter_count=2`, `cuda_used=false`, `full_transformer_loaded=false`, `temporary_files_only=true`.
+- This validates the stack's synthetic CPU arithmetic, validation, and handle cleanup. It does not yet validate real adapter files against the Sulphur GGUF or CUDA generation. Next gate: two real adapters in short T2V and I2V jobs.
