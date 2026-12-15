@@ -15,6 +15,7 @@ import json
 import sys
 from collections import Counter
 from pathlib import Path
+import re
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
@@ -112,10 +113,28 @@ def main() -> int:
     parser.add_argument("--tensor", default=None, help="Show only tensor names containing this text")
     parser.add_argument("--limit", type=int, default=24, help="Maximum tensor descriptors to print (default: 24)")
     parser.add_argument("--all", action="store_true", help="Print every matching tensor descriptor")
+    parser.add_argument("--block-summary", action="store_true", help="Summarize distinct transformer block indices and tensor counts without listing tensors")
     args = parser.parse_args()
 
     try:
         result = inspect(args.gguf, args.tensor, args.limit, args.all)
+        if args.block_summary:
+            reader = GGUFReader(str(args.gguf))
+            counts = Counter()
+            for tensor in reader.tensors:
+                match = re.match(r"^transformer_blocks\\.(\\d+)\\.", tensor.name)
+                if match:
+                    counts[int(match.group(1))] += 1
+            indices = sorted(counts)
+            result["block_summary"] = {
+                "block_count": len(indices),
+                "block_indices": indices,
+                "min_index": indices[0] if indices else None,
+                "max_index": indices[-1] if indices else None,
+                "tensor_counts_per_block": {str(index): counts[index] for index in indices},
+            }
+            result["tensors"] = []
+            result["shown_tensor_count"] = 0
     except Exception as exc:
         print(json.dumps({
             "status": "error",
