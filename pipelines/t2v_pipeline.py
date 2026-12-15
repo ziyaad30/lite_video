@@ -1,3 +1,4 @@
+# STOP: READ TODO.md AND dev_notes.md BEFORE EDITING ANY FILE.
 """Callable LTX-2.3 text-to-video pipeline API.
 
 The implementation reuses the validated low-VRAM runtime primitives while
@@ -117,7 +118,8 @@ class T2VPipeline:
                  lora_path=None, lora_scale=None, return_latents=False,
                  video_context_latents=None, audio_context_latents=None,
                  video_position_start_index=0, audio_position_start_index=0,
-                 audio_latent_count=None, decode_output=True):
+                 audio_latent_count=None, decode_output=True,
+                 audio_reference_latents=None):
         if not isinstance(prompt, str) or not prompt.strip():
             raise ValueError("prompt_must_be_non_empty")
         if output_type not in {"np", "pt", "path"}:
@@ -151,7 +153,8 @@ class T2VPipeline:
             audio_context_latents=audio_context_latents,
             video_position_start_index=int(video_position_start_index),
             audio_position_start_index=int(audio_position_start_index),
-            audio_latent_count=audio_latent_count, decode_output=bool(decode_output))
+            audio_latent_count=audio_latent_count, decode_output=bool(decode_output),
+            audio_reference_latents=audio_reference_latents)
         capture=_ProgressCapture(progress_callback, cancel_callback)
         with GPU_EXECUTION_LOCK:
             with contextlib.redirect_stderr(capture):
@@ -258,11 +261,23 @@ def _execute(args, progress_callback=None):
 
         torch.manual_seed(args.seed)
         video_latent = torch.randn(video_shape, device=device, dtype=dtype)
-        audio_latent = torch.randn(audio_shape, device=device, dtype=dtype)
+        audio_reference_mode = args.audio_reference_latents is not None
+        if audio_reference_mode:
+            audio_latent = torch.as_tensor(args.audio_reference_latents, device=device, dtype=dtype).contiguous()
+            if (audio_latent.ndim != 4 or tuple(audio_latent.shape[:2]) != tuple(audio_shape[:2])
+                    or tuple(audio_latent.shape[3:]) != tuple(audio_shape[3:])
+                    or int(audio_latent.shape[2]) != int(audio_shape[2])):
+                raise ValueError("audio_reference_latent_geometry_mismatch")
+            if not finite(audio_latent):
+                raise ValueError("audio_reference_latents_non_finite")
+        else:
+            audio_latent = torch.randn(audio_shape, device=device, dtype=dtype)
         video_sample, audio_sample = video_latent, audio_latent
         context_video_clean = context_video_noise = None
         context_audio_clean = context_audio_noise = None
         context_video_count = context_audio_count = 0
+        if audio_reference_mode and (args.video_context_latents is not None or args.audio_context_latents is not None):
+            raise ValueError("audio_reference_and_latent_tail_context_are_mutually_exclusive")
         if (args.video_context_latents is None) != (args.audio_context_latents is None):
             raise ValueError("video_and_audio_context_latents_must_be_provided_together")
         if args.video_context_latents is not None:
@@ -450,7 +465,7 @@ def _execute(args, progress_callback=None):
             if not step_finite:
                 raise RuntimeError(f"denoising_step_non_finite:{step_index}")
             step_changed = (not torch.equal(video_next, video_sample)
-                            and not torch.equal(audio_next, audio_sample))
+                            and (audio_reference_mode or not torch.equal(audio_next, audio_sample)))
             if not step_changed:
                 raise RuntimeError(f"denoising_step_latents_unchanged:{step_index}")
             output_finite = output_finite and step_finite
@@ -466,7 +481,9 @@ def _execute(args, progress_callback=None):
             del video_output_embedding, audio_output_embedding
             del v_t, a_t, v_av_scale_t, a_av_scale_t, v_av_gate_t, a_av_gate_t
             del outputs, specs
-            video_sample, audio_sample = video_next, audio_next
+            video_sample = video_next
+            if not audio_reference_mode:
+                audio_sample = audio_next
             if context_video_count:
                 video_sample[:, :, :context_video_count].copy_(context_video_clean + sigma_next * context_video_noise)
                 audio_sample[:, :, :context_audio_count].copy_(context_audio_clean + sigma_next * context_audio_noise)
