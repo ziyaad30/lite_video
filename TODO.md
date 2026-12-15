@@ -581,7 +581,7 @@
 ## ComfyUI integration — first conditioning node
 - [x] Add root package registration through nodes.py and expose Sulphur 2 Text Conditioning.
 - [x] Provide a standard CONDITIONING output plus a STRING diagnostics output for Preview as Text.
-- [x] Use the configured Gemma, aggregate projection, and Sulphur 2 GGUF paths from management/settings.py; no model paths are duplicated in the node.
+- [x] Use ComfyUI model-folder selectors for Gemma (models/text_encoders), connector projection (models/clip), and the Sulphur 2 GGUF connector source (models/diffusion_models).
 - [x] Run Gemma/llama.cpp conditioning in a spawned worker and return only CPU conditioning tensors, so the worker process (and its llama.cpp runtime) exits before downstream sampling.
 - [x] Leave prompt/output caching to ComfyUI; include configured model-file size/mtime in IS_CHANGED so replaced assets invalidate cached conditioning.
 - [ ] Local ComfyUI validation pending: confirm node appears, run one prompt, connect diagnostics to Preview as Text, and inspect compact JSON. Sulphur 2 GGUF connector compatibility must be confirmed by this run.
