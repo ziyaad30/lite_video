@@ -838,3 +838,11 @@ This confirms that real Gemma capture, projection, and Sulphur connector conditi
 - Gemma/llama.cpp execution is isolated in a spawned worker. Only CPU conditioning tensors cross into ComfyUI; the worker exits before downstream sampling.
 - The user selects Gemma from models/text_encoders, the aggregate connector projection from models/clip, and the Sulphur 2 GGUF connector-weight source from models/diffusion_models. File discovery uses ComfyUI folder_paths; no absolute model paths are taken from management/settings.py. ComfyUI owns prompt caching, with selected model asset fingerprints in IS_CHANGED.
 - Local validation is still required. The Sulphur 2 GGUF connector tensor compatibility with the existing aggregate projection/connector path has not yet been demonstrated by a ComfyUI run.
+
+
+### 2026-12-16 — ComfyUI startup import fix
+- Fixed the optional `management.local_settings` import in `management/settings.py`. A clean checkout without that machine-local file previously raised ImportError and prevented ComfyUI from registering the custom node.
+- The loader now uses `importlib.import_module()` and suppresses only the exact missing optional module; unrelated missing dependencies still raise.
+- Focused isolated-package test passed with the optional module both absent and present.
+- Code commit: `79b083843a32ac6837c5ef5e4f38260bbd9301a9`.
+- Pending local check: pull/restart ComfyUI and confirm the node appears. This startup fix does not establish real Sulphur 2 conditioning compatibility.
