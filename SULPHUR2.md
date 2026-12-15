@@ -215,3 +215,19 @@ Result:
 - Descriptor-only inspection; no payload reads, CUDA, or file writes.
 
 This confirms the Sulphur 2 GGUF has a 48-block transformer stack. It does not by itself establish compatibility with the current runtime implementation.
+
+
+### Runtime compatibility audit — first confirmed blocker
+
+Reviewed the current T2V runtime wiring and `engine/runtime/adaln_timestep.py`.
+
+- The T2V sampler already names all eight discovered AdaLN families in its per-step `specs` mapping, including both AV gate paths and both AV scale/shift paths.
+- However, the current AdaLN tensor staging helper `tensor_cpu()` explicitly rejects every GGUF tensor type except F32 (`expected_f32:<tensor>`).
+- The Sulphur descriptor inventory shows all AdaLN linear weights are BF16 and their biases are F32. Therefore, the current AdaLN staging path is incompatible with Sulphur's BF16 AdaLN weights as written. This is a code/descriptor mismatch, not yet a runtime test result.
+- `shape_of()` reverses GGUF descriptor dimensions before comparing PyTorch linear shapes; retain that convention when adapting the BF16 path.
+- Next validation: run the existing AdaLN test against the corrected Sulphur model path to capture the exact first failure before changing the loader.
+
+Command:
+```bat
+python engine\\runtime\\adaln_timestep.py
+```
