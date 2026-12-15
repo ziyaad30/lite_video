@@ -963,3 +963,5 @@ The future reusable `video_pipeline` must preserve the strict five-stage non-ove
 - Reference audio is the actual audio stream input at every AV denoising step: reference + sigma * fixed noise. The model's audio velocity is computed in the joint AV pass, then the all-zero mask restores the exact reference latent; video continues through normal denoising.
 - The harness now decodes/muxes the exact preserved reference audio latent. This matches the ComfyUI graph's zero-mask semantics; it does not synthesize a replacement audio track.
 - Ordinary no-reference T2V equations and audio updates are unchanged. No local generation test was run remotely.
+
+- The audio-reference test harness now writes a timestamped MP4 by default; an explicit `--output` still overrides it. This prevents stale-output ambiguity between runs.
