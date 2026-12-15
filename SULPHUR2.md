@@ -297,3 +297,35 @@ Updated `tensor_cpu()` to:
 Runtime fix commit: `1c93b65ea91dd528cdf6b9e08f45fb5afc039f33`.
 
 This is a source-level correction only; the AdaLN CUDA test has not yet been rerun on the GTX 1650.
+
+
+### AdaLN timestep execution and learned-table modulation — PASS on GTX 1650
+
+After pulling runtime fix `64f210b`, reran:
+
+```bat
+python engine\\runtime\\adaln_timestep.py
+```
+
+Result: `status=ok`, `test=gguf_adaln_timestep`, block 1, FP16 CUDA execution.
+
+Verified all eight real GGUF AdaLN modules execute and produce finite outputs:
+- Video main: [1,1,9,4096]
+- Audio main: [1,1,9,2048]
+- Video prompt: [1,1,2,4096]
+- Audio prompt: [1,1,2,2048]
+- Video AV: [1,1,4,4096]
+- Audio AV: [1,1,4,2048]
+- A2V gate: [1,1,1,4096]
+- V2A gate: [1,1,1,2048]
+
+Applied the actual block-1 learned modulation tables, including separate A2V/V2A scale-shift slices and opposite-modality gate conditioning. All ten combined outputs were finite and had the expected shapes.
+
+Configuration observed:
+- `timestep_scale_multiplier=1000.0`
+- `av_ca_timestep_scale_multiplier=1000.0`
+- `av_ca_factor=1.0`
+- Cross-attention AdaLN enabled.
+- Prompt AdaLN enabled by model-constructor default (not explicitly present in checkpoint config).
+
+Measured peak CUDA allocated memory: **311,713,792 bytes (~297.1 MiB)**. Test completed successfully on the user's **GTX 1650 4 GB**. This validates the focused AdaLN and learned-table path only; it does not yet validate a complete transformer block.
