@@ -251,3 +251,15 @@ This reproduces the previously identified dtype incompatibility in the actual Ad
 - [ ] Update the AdaLN staging path to safely accept the required GGUF BF16 weights while preserving existing F32 behavior and shape conventions.
 - [ ] Re-run the focused AdaLN test and record the next result.
 
+
+
+### AdaLN BF16 staging compatibility change
+
+Updated `engine/runtime/adaln_timestep.py` on `lite_sulphur2_video` (commit `4dc0a28`):
+
+- `tensor_cpu()` now accepts F32 and BF16 tensors; other types fail with an explicit `unsupported_adaln_tensor_type` error.
+- BF16 values are converted to F32 on CPU before `torch.from_numpy`, then follow the existing `stage_f16()` conversion to the test's FP16 execution dtype.
+- Existing F32 behavior and GGUF shape reversal are preserved.
+- This is a code change only. It has **not** yet been run locally or validated on CUDA.
+
+Next: pull the branch and rerun the focused AdaLN test once. The next result will determine whether further tensor, shape, or numerical issues remain.
