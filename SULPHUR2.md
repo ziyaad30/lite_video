@@ -414,3 +414,26 @@ This validates the focused audio self-attention and audio text cross-attention p
 
 - [x] Run audio self-attention + text cross-attention prefix.
 - [ ] Test bidirectional audio/video cross-attention.
+
+
+### Bidirectional audio/video cross-attention — PASS on GTX 1650
+
+Command:
+```bat
+python -m engine.runtime.bidirectional_av_cross_attention "C:\\Users\\User\\PycharmProjects\\pythonProject\\models\\diffusion_models\\sulphur-2-distilled-Q4_K_M.gguf" --block 1 --video-tokens 8 --audio-tokens 8 --fps 24
+```
+
+Result: `status=ok`, `test=gguf_bidirectional_av_cross_attention`, using real GGUF weights from block 1. Both directions executed: audio-to-video queries and video-to-audio queries, each using the pre-cross snapshots, with per-modality AV AdaLN modulation and gated residuals. Output shapes: video [1,8,4096], audio [1,8,2048], FP16, finite; checksum 193.342255.
+
+- CUDA device: NVIDIA GeForce GTX 1650.
+- Peak allocated CUDA memory: 26,850,304 bytes (~25.6 MiB).
+- Peak reserved CUDA memory: 39,845,888 bytes (~38.0 MiB).
+- Runtime: 1.14 seconds.
+- Allocations released; after-cleanup allocated memory 9,576,448 bytes.
+- Synthetic inputs: video/audio tokens, cross scale-shift and gate timestep modulation, and temporal positions.
+- Omitted: video self/text attention, audio self/text attention, video FFN, audio FFN. This is not a full transformer-block forward.
+
+This validates both focused AV cross-attention directions and their AV modulation/residual paths using real Sulphur block-1 weights on the GTX 1650.
+
+- [x] Run bidirectional AV cross-attention test.
+- [ ] Test video and audio FFNs.
