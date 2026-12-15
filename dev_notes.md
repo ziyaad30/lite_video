@@ -1043,3 +1043,13 @@ The future reusable `video_pipeline` must preserve the strict five-stage non-ove
 - External-latent mode derives video geometry from the incoming latent shape, validates video/audio channel layouts, and avoids loading/decoding the VAEs.
 - Mask handling follows ComfyUI's latent convention: mask 0 preserves the supplied image latent; mask 1 allows denoising. The input mask is retained in the returned video latent dictionary.
 - Static review only. No Python/ComfyUI runtime is available in this remote editing session; local Windows import, T2V, and I2V runs remain required. Do not claim runtime acceptance before those tests.
+
+
+### Sampler adapter follow-up fixes
+
+- Removed the UI maximum from sampler steps; only non-positive step counts are rejected by the pipeline.
+- Corrected soft-mask handling so the incoming video latent is blended with its preserved source once before sampling and again at each denoising boundary. Mask value 0 keeps the source latent; value 1 allows full denoising.
+- Adjusted final CUDA cleanup validation to compare against the pre-existing allocation baseline, because ComfyUI may own CUDA allocations before this node starts.
+- External conditioning correctly records that the upstream isolated Gemma worker has already exited.
+- Latest code commit: `fc926b3f141108b75cea0d0edf125cf70622cc8a`.
+- These are source-level corrections; local ComfyUI validation remains pending.
