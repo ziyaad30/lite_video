@@ -831,3 +831,10 @@ This confirms that real Gemma capture, projection, and Sulphur connector conditi
 - The pipeline API accepts one adapter path or an ordered list. A scalar strength applies to all adapters; a strength list allows per-adapter scaling.
 - Added `temp_tests/lora_stack_tests.py` for CPU-only synthetic adapter validation; the obsolete `temp_tests/test_transformer.py` was removed.
 - CPU-only stack test: PASS on Windows (2026-12-15), 8/8 checks; two synthetic adapters; no CUDA or full transformer load. Real-adapter T2V/I2V generation remains pending.
+
+
+## 2026-12-16 — ComfyUI conditioning node added
+- Added the first registered node, Sulphur 2 Text Conditioning, with multiline prompt input, a standard CONDITIONING output, and a STRING diagnostics output.
+- Gemma/llama.cpp execution is isolated in a spawned worker. Only CPU conditioning tensors cross into ComfyUI; the worker exits before downstream sampling.
+- The node uses the configured model paths in management/settings.py and ComfyUI's native caching, with model asset fingerprints in IS_CHANGED.
+- Local validation is still required. The Sulphur 2 GGUF connector tensor compatibility with the existing aggregate projection/connector path has not yet been demonstrated by a ComfyUI run.
