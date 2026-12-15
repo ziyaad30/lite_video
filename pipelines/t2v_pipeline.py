@@ -569,7 +569,7 @@ def _execute(args, progress_callback=None):
                 "canonical_eight_step_schedule": steps == 8,
                 "schedule_method": "piecewise_linear_resample_of_canonical_distilled_schedule",
                 "cfg": False, "norm_eps": norm_eps,
-                "all_steps_finite": output_finite, "all_steps_updated_both_modalities": (latents_updated and not audio_reference_mode),
+                "all_steps_finite": output_finite, "all_steps_updated_both_modalities": latents_updated,
                 "audio_reference_fixed": audio_reference_mode,
                 "step_summaries": step_summaries},
             "block_step_pairs_completed": completed_pairs,
