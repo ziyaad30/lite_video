@@ -8,7 +8,38 @@ validation timing, scaling, and projection math retain the legacy semantics.
 from __future__ import annotations
 
 import math
+import re
 from pathlib import Path
+
+
+_LTX23_MODULES = (
+    "audio_to_video_attn", "video_to_audio_attn",
+    "audio_attn1", "audio_attn2", "audio_ff",
+    "attn1", "attn2", "ff",
+)
+
+
+def canonical_lora_stem(stem: str) -> str:
+    """Map standard ComfyUI LTX-2.3 LoRA keys onto Sulphur GGUF projections."""
+    prefix = "lora_unet_model_transformer_blocks_"
+    if not stem.startswith(prefix):
+        return stem
+    encoded = stem[len(prefix):]
+    match = re.match(r"^(\\d+)_(.+)$", encoded)
+    if not match:
+        return stem
+    block, tail = match.groups()
+    for module in _LTX23_MODULES:
+        marker = module + "_"
+        if not tail.startswith(marker):
+            continue
+        projection = tail[len(marker):]
+        if projection.startswith("to_out_"):
+            projection = "to_out." + projection[len("to_out_"):]
+        elif projection.startswith("net_"):
+            projection = "net." + projection[len("net_"):]
+        return f"diffusion_model.transformer_blocks.{block}.{module}.{projection.replace('_', '.') if projection.startswith('net.') else projection}"
+    return stem
 
 import torch
 import torch.nn.functional as F
@@ -35,18 +66,23 @@ class LoRAStore:
             # The legacy loader discovered targets from A tensors only.
             # B-only and alpha-only entries were ignored.
             keys = set(self._handle.keys())
-            adapter_stems = {
+            source_stems = {
                 key[:-len(self.A_SUFFIX)] for key in keys
                 if key.endswith(self.A_SUFFIX)
             }
-            if not adapter_stems:
+            if not source_stems:
                 raise RuntimeError("lora_adapter_targets_not_found")
 
             modules: dict[str, dict[str, tuple[int, ...] | bool]] = {}
-            for stem in adapter_stems:
-                a_key = stem + self.A_SUFFIX
-                b_key = stem + self.B_SUFFIX
-                alpha_key = stem + self.ALPHA_SUFFIX
+            self.source_stems: dict[str, str] = {}
+            for source_stem in source_stems:
+                target = canonical_lora_stem(source_stem)
+                if target in self.source_stems:
+                    raise RuntimeError("duplicate_lora_target:" + target)
+                self.source_stems[target] = source_stem
+                a_key = source_stem + self.A_SUFFIX
+                b_key = source_stem + self.B_SUFFIX
+                alpha_key = source_stem + self.ALPHA_SUFFIX
                 parts: dict[str, tuple[int, ...] | bool] = {
                     "A": tuple(int(v) for v in self._handle.get_slice(a_key).get_shape())
                 }
@@ -59,7 +95,7 @@ class LoRAStore:
                     # Tensor.item() inside try/except, so any unreadable or
                     # multi-element alpha fell back to alpha=rank.
                     parts["alpha"] = True
-                modules[stem] = parts
+                modules[target] = parts
 
             self.modules = modules
             self.module_count = len(modules)
@@ -93,8 +129,9 @@ class LoRAStore:
         if parts is None:
             return base_output
 
-        a_cpu = self._handle.get_tensor(target + self.A_SUFFIX)
-        b_cpu = self._handle.get_tensor(target + self.B_SUFFIX)
+        source_stem = self.source_stems[target]
+        a_cpu = self._handle.get_tensor(source_stem + self.A_SUFFIX)
+        b_cpu = self._handle.get_tensor(source_stem + self.B_SUFFIX)
         rank = int(a_cpu.shape[0])
 
         # Legacy alpha parsing: absent or unreadable alpha defaults to rank.
@@ -102,7 +139,7 @@ class LoRAStore:
         if "alpha" in parts:
             try:
                 alpha = float(
-                    self._handle.get_tensor(target + self.ALPHA_SUFFIX).float().item()
+                    self._handle.get_tensor(source_stem + self.ALPHA_SUFFIX).float().item()
                 )
             except Exception:
                 pass
