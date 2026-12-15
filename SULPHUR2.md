@@ -149,3 +149,32 @@ For these displayed modules, linear weights are BF16 and biases are F32. The ful
 
 - [x] Inspect top-level `adaln_single` family (48 matches; 24 displayed).
 - [ ] Inspect all 48 matching tensors with `--all` or a sufficient limit to record the remaining module families.
+
+
+### Complete adaptive-normalization inventory (48 tensors)
+
+Command:
+```bat
+python temp_tests\\test_transformer.py --tensor adaln_single --all
+```
+
+Result: all 48 matching tensors displayed. Eight module families, six tensors each:
+
+| Module family | Embedder width | Output projection shape |
+|---|---:|---:|
+| `adaln_single` | 4096 | [4096, 36864] |
+| `audio_adaln_single` | 2048 | [2048, 18432] |
+| `audio_prompt_adaln_single` | 2048 | [2048, 4096] |
+| `av_ca_a2v_gate_adaln_single` | 4096 | [4096, 4096] |
+| `av_ca_audio_scale_shift_adaln_single` | 2048 | [2048, 8192] |
+| `av_ca_v2a_gate_adaln_single` | 2048 | [2048, 2048] |
+| `av_ca_video_scale_shift_adaln_single` | 4096 | [4096, 16384] |
+| `prompt_adaln_single` | 4096 | [4096, 8192] |
+
+Each family has timestep embedder layers with input width 256 and hidden/output width matching its embedder width. Linear weights are BF16; biases are F32. Output projection shapes above are GGUF descriptor shapes [input, output] as reported by the inspector.
+
+This completes the top-level adaptive-normalization inventory. No tensor payloads were read; no CUDA execution or files written by the inspection.
+
+### Updated status
+
+- [x] Inspect all 48 top-level adaptive-normalization tensors; eight module families recorded.
