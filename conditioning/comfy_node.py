@@ -1,17 +1,62 @@
 """ComfyUI text-conditioning node for the Sulphur 2 pipeline.
 
-Gemma runs in a short-lived spawned process so llama.cpp and its model are
-fully released when conditioning finishes. Only CPU conditioning tensors
-cross back into the ComfyUI process.
+Model files are selected by the user and discovered through ComfyUI's
+registered model directories. Gemma/llama.cpp runs in a spawned process.
 """
 from __future__ import annotations
 
 import io
 import json
 import multiprocessing
+import os
 from pathlib import Path
 
+import folder_paths
+
 from ..management import settings
+
+
+def _model_roots(folder_type: str, required_directory: str) -> list[Path]:
+    roots = []
+    for raw_root in folder_paths.get_folder_paths(folder_type):
+        root = Path(raw_root)
+        if root.name.lower() == required_directory.lower() and root.is_dir():
+            roots.append(root)
+    return roots
+
+
+def _list_models(folder_type: str, required_directory: str,
+                 extensions: tuple[str, ...]) -> list[str]:
+    choices = set()
+    for root in _model_roots(folder_type, required_directory):
+        for current, dirs, files in os.walk(root):
+            dirs[:] = sorted(d for d in dirs if not d.startswith("."))
+            for filename in files:
+                if filename.lower().endswith(extensions):
+                    choices.add((Path(current) / filename).relative_to(root).as_posix())
+    return sorted(choices, key=str.casefold)
+
+
+def _resolve_model(folder_type: str, required_directory: str,
+                   selection: str, extensions: tuple[str, ...]) -> Path:
+    if not selection or selection.startswith("<"):
+        raise FileNotFoundError(
+            f"No {required_directory} model selected. Place the model in ComfyUI/models/{required_directory}/ and refresh the node list."
+        )
+    relative = Path(selection)
+    if relative.is_absolute() or ".." in relative.parts:
+        raise ValueError("Model selection must be a relative path inside its ComfyUI model directory.")
+    for root in _model_roots(folder_type, required_directory):
+        candidate = (root / relative).resolve()
+        try:
+            candidate.relative_to(root.resolve())
+        except ValueError:
+            continue
+        if candidate.is_file() and candidate.name.lower().endswith(extensions):
+            return candidate
+    raise FileNotFoundError(
+        f"Selected model was not found in ComfyUI/models/{required_directory}/: {selection}"
+    )
 
 
 def _conditioning_worker(connection, prompt: str, gemma_path: str,
@@ -64,12 +109,26 @@ def _asset_signature(path: Path) -> tuple:
 
 
 class Sulphur2TextConditioning:
-    """Encode a prompt into the AV conditioning expected by Sulphur 2."""
+    """Encode a prompt into AV conditioning for the Sulphur 2 pipeline."""
 
     @classmethod
     def INPUT_TYPES(cls):
+        gemma_models = _list_models("text_encoders", "text_encoders", (".gguf",))
+        connector_models = _list_models(
+            "text_encoders", "clip", ("_embeddings_connectors.safetensors",)
+        )
+        sulphur_models = _list_models(
+            "diffusion_models", "diffusion_models", (".gguf",)
+        )
         return {
             "required": {
+                "gemma_model": (gemma_models or ["<no GGUF models found in models/text_encoders>"],),
+                "connector_projection": (
+                    connector_models or ["<no connector projection found in models/clip>"],
+                ),
+                "sulphur2_model": (
+                    sulphur_models or ["<no GGUF models found in models/diffusion_models>"],
+                ),
                 "prompt": ("STRING", {
                     "multiline": True,
                     "default": "",
@@ -84,30 +143,39 @@ class Sulphur2TextConditioning:
     CATEGORY = "Sulphur 2/conditioning"
 
     @classmethod
-    def IS_CHANGED(cls, **kwargs):
-        # ComfyUI still owns prompt caching. Include configured asset versions
-        # so replacing a model invalidates this node without coupling it to
-        # downstream sampler settings.
-        assets = (
-            settings.GEMMA_GGUF,
-            settings.CONNECTOR_PROJECTION,
-            settings.LTX_GGUF,
-        )
-        return tuple(_asset_signature(Path(path)) for path in assets)
+    def IS_CHANGED(cls, gemma_model, connector_projection, sulphur2_model, prompt):
+        del prompt
+        try:
+            selected = (
+                _resolve_model("text_encoders", "text_encoders", gemma_model, (".gguf",)),
+                _resolve_model(
+                    "text_encoders", "clip", connector_projection,
+                    ("_embeddings_connectors.safetensors",),
+                ),
+                _resolve_model(
+                    "diffusion_models", "diffusion_models", sulphur2_model, (".gguf",)
+                ),
+            )
+            return tuple(_asset_signature(path) for path in selected)
+        except (FileNotFoundError, ValueError):
+            return float("nan")
 
-    def encode(self, prompt: str):
+    def encode(self, gemma_model: str, connector_projection: str,
+               sulphur2_model: str, prompt: str):
         prompt = str(prompt).strip()
         if not prompt:
             raise ValueError("Enter a text prompt.")
 
-        paths = (
-            settings.GEMMA_GGUF,
-            settings.CONNECTOR_PROJECTION,
-            settings.LTX_GGUF,
+        gemma_path = _resolve_model(
+            "text_encoders", "text_encoders", gemma_model, (".gguf",)
         )
-        missing = [str(path) for path in paths if not Path(path).is_file()]
-        if missing:
-            raise FileNotFoundError("Required conditioning asset not found: " + missing[0])
+        projection_path = _resolve_model(
+            "text_encoders", "clip", connector_projection,
+            ("_embeddings_connectors.safetensors",),
+        )
+        gguf_path = _resolve_model(
+            "diffusion_models", "diffusion_models", sulphur2_model, (".gguf",)
+        )
 
         context = multiprocessing.get_context("spawn")
         receive_conn, send_conn = context.Pipe(duplex=False)
@@ -116,9 +184,9 @@ class Sulphur2TextConditioning:
             args=(
                 send_conn,
                 prompt,
-                str(settings.GEMMA_GGUF),
-                str(settings.CONNECTOR_PROJECTION),
-                str(settings.LTX_GGUF),
+                str(gemma_path),
+                str(projection_path),
+                str(gguf_path),
                 int(settings.GEMMA_N_GPU_LAYERS),
             ),
             name="Sulphur2-Gemma-Conditioning",
@@ -134,10 +202,7 @@ class Sulphur2TextConditioning:
             ) from exc
         finally:
             receive_conn.close()
-            if process.is_alive():
-                process.join()
-            else:
-                process.join()
+            process.join()
 
         if payload.startswith(b"ERR\0"):
             error = json.loads(payload[4:].decode("utf-8"))
