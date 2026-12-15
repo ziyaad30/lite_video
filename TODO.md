@@ -585,3 +585,11 @@
 - [x] Run Gemma/llama.cpp conditioning in a spawned worker and return only CPU conditioning tensors, so the worker process (and its llama.cpp runtime) exits before downstream sampling.
 - [x] Leave prompt/output caching to ComfyUI; include configured model-file size/mtime in IS_CHANGED so replaced assets invalidate cached conditioning.
 - [ ] Local ComfyUI validation pending: confirm node appears, run one prompt, connect diagnostics to Preview as Text, and inspect compact JSON. Sulphur 2 GGUF connector compatibility must be confirmed by this run.
+
+
+### ComfyUI startup import failure — fixed (2026-12-16)
+- User reported ComfyUI failing to load the custom node because `management/settings.py` used `from . import local_settings`, which raised ImportError when the optional file was absent.
+- Replaced the relative from-import with `importlib.import_module()` and retained a narrow ModuleNotFoundError guard: only absence of this exact optional module is ignored; missing dependencies inside local_settings still propagate.
+- Focused isolated-package test: PASS for both absent and present local_settings modules.
+- Code commit: `79b0838`.
+- [ ] Pull the fix and restart ComfyUI; confirm the custom node registers. Then continue the real conditioning validation above.
