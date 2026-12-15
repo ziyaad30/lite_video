@@ -1,3 +1,5 @@
+# STOP: READ TODO.md AND dev_notes.md BEFORE EDITING ANY FILE.
+
 # TODO — Lite Video
 
 
