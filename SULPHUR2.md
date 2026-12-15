@@ -853,3 +853,11 @@ This confirms that real Gemma capture, projection, and Sulphur connector conditi
 - Fixed both connector listing and selected-path resolution to use the `clip` folder registry. Gemma lookup remains `text_encoders`; Sulphur GGUF lookup remains `diffusion_models`.
 - The standalone Sulphur 2 conditioning route already has recorded local PASS results for real Gemma capture, aggregate projection, and Sulphur GGUF connector weights. This fix addresses the ComfyUI adapter's asset discovery, not a new conditioning math implementation.
 - ComfyUI-side validation is still pending. After pulling, refresh/restart ComfyUI, confirm the projection dropdown lists the aggregate connector file, run the node, and inspect its diagnostics STRING output. No claim of a successful ComfyUI run is made.
+
+
+### ComfyUI conditioning worker import failure — corrected (2026-12-16)
+- User's traceback proved that Windows `multiprocessing` with `spawn` re-executed ComfyUI `main.py` in the child. That reloaded unrelated custom nodes and failed in `comfyui-gguf-reboot` on a relative import.
+- Removed multiprocessing from the ComfyUI node. It now starts `conditioning/worker.py` directly with the active Python executable, sends a small JSON request over stdin, and receives CPU conditioning tensors over stdout. The worker adds the custom-node root to `sys.path` and imports only the standalone conditioning package; it never imports or reruns ComfyUI `main.py`.
+- Gemma/llama.cpp remains isolated and exits before downstream sampling. Errors use compact structured payloads; no model weights or intermediate files are written.
+- Code commits: `6276712` (subprocess parent), `f3f248e` (worker entry point), plus the framing-marker correction.
+- Static validation only; real Windows ComfyUI execution remains the acceptance test.
