@@ -114,7 +114,10 @@ class T2VPipeline:
                  frame_rate=None, num_inference_steps=None, seed=None,
                  output_path=None, output_type="np", return_dict=True,
                  progress_callback=None, cancel_callback=None,
-                 lora_path=None, lora_scale=None):
+                 lora_path=None, lora_scale=None, return_latents=False,
+                 video_context_latents=None, audio_context_latents=None,
+                 video_position_start_index=0, audio_position_start_index=0,
+                 audio_latent_count=None, decode_output=True):
         if not isinstance(prompt, str) or not prompt.strip():
             raise ValueError("prompt_must_be_non_empty")
         if output_type not in {"np", "pt", "path"}:
@@ -133,7 +136,8 @@ class T2VPipeline:
             raise ValueError("num_inference_steps_must_be_positive_integer")
         if min(values["width"],values["height"],values["frames"]) <= 0 or values["fps"] <= 0:
             raise ValueError("video_geometry_must_be_positive")
-        output = Path(output_path) if output_path else (Path(c.output_dir) / "t2v.mp4" if output_type == "path" else None)
+        output = (Path(output_path) if output_path else
+                  (Path(c.output_dir) / "t2v.mp4" if output_type == "path" and decode_output else None))
         selected_lora = c.lora_path if lora_path is None else lora_path
         selected_lora_scale = c.lora_scale if lora_scale is None else lora_scale
         args=SimpleNamespace(prompt=prompt,gemma=str(c.gemma),projection=str(c.connector),
@@ -141,7 +145,12 @@ class T2VPipeline:
             seed=values["seed"],width=values["width"],height=values["height"],
             frames=values["frames"],fps=values["fps"],steps=values["steps"],
             blocks=c.blocks,output=str(output) if output is not None else None,video_vae=str(c.video_vae),audio_vae=str(c.audio_vae),
-            lora_path=str(selected_lora) if selected_lora else None,lora_scale=float(selected_lora_scale))
+            lora_path=str(selected_lora) if selected_lora else None,lora_scale=float(selected_lora_scale),
+            return_latents=bool(return_latents), video_context_latents=video_context_latents,
+            audio_context_latents=audio_context_latents,
+            video_position_start_index=int(video_position_start_index),
+            audio_position_start_index=int(audio_position_start_index),
+            audio_latent_count=audio_latent_count, decode_output=bool(decode_output))
         capture=_ProgressCapture(progress_callback, cancel_callback)
         with GPU_EXECUTION_LOCK:
             with contextlib.redirect_stderr(capture):
@@ -150,7 +159,7 @@ class T2VPipeline:
             if result.get("error_type") == "PipelineCancelledError":
                 raise PipelineCancelledError(result.get("error", "generation_cancelled"))
             raise RuntimeError(result.get("error", "T2V generation failed"))
-        if output_type == "np":
+        if output_type == "np" and video is not None:
             video, audio = video.numpy(), audio.numpy()
         elif output_type == "path":
             video = audio = None
@@ -237,8 +246,12 @@ def _execute(args, progress_callback=None):
         geometry = build_geometry(frames_count, fps, width, height, video_cfg, audio_cfg)
         video_shape = tuple(geometry["video"]["latent_shape"])
         audio_shape = tuple(geometry["audio"]["latent_shape"])
+        if args.audio_latent_count is not None:
+            if isinstance(args.audio_latent_count, bool) or int(args.audio_latent_count) != args.audio_latent_count or int(args.audio_latent_count) <= 0:
+                raise ValueError("audio_latent_count_must_be_a_positive_integer")
+            audio_shape = (audio_shape[0], audio_shape[1], int(args.audio_latent_count), audio_shape[3])
         video_tokens = int(geometry["video"]["transformer_tokens"])
-        audio_tokens = int(geometry["audio"]["transformer_tokens"])
+        audio_tokens = int(audio_shape[2])
         tensors = index_tensors(reader)
         adaln.DEVICE, adaln.DTYPE = device, dtype
 
@@ -246,6 +259,32 @@ def _execute(args, progress_callback=None):
         video_latent = torch.randn(video_shape, device=device, dtype=dtype)
         audio_latent = torch.randn(audio_shape, device=device, dtype=dtype)
         video_sample, audio_sample = video_latent, audio_latent
+        context_video_clean = context_video_noise = None
+        context_audio_clean = context_audio_noise = None
+        context_video_count = context_audio_count = 0
+        if (args.video_context_latents is None) != (args.audio_context_latents is None):
+            raise ValueError("video_and_audio_context_latents_must_be_provided_together")
+        if args.video_context_latents is not None:
+            context_video_clean = torch.as_tensor(args.video_context_latents, device=device, dtype=dtype).contiguous()
+            context_audio_clean = torch.as_tensor(args.audio_context_latents, device=device, dtype=dtype).contiguous()
+            if (context_video_clean.ndim != 5 or context_audio_clean.ndim != 4
+                    or tuple(context_video_clean.shape[:2]) != tuple(video_shape[:2])
+                    or tuple(context_video_clean.shape[3:]) != tuple(video_shape[3:])
+                    or tuple(context_audio_clean.shape[:2]) != tuple(audio_shape[:2])
+                    or context_audio_clean.shape[3] != audio_shape[3]):
+                raise ValueError("context_latent_geometry_mismatch")
+            context_video_count = int(context_video_clean.shape[2])
+            context_audio_count = int(context_audio_clean.shape[2])
+            if (context_video_count <= 0 or context_audio_count <= 0
+                    or context_video_count >= video_shape[2]
+                    or context_audio_count >= audio_shape[2]):
+                raise ValueError("context_latents_must_be_nonempty_and_leave_new_tokens")
+            if not finite(context_video_clean, context_audio_clean):
+                raise ValueError("context_latents_must_be_finite")
+            context_video_noise = torch.randn_like(context_video_clean)
+            context_audio_noise = torch.randn_like(context_audio_clean)
+            video_sample[:, :, :context_video_count].copy_(context_video_clean + context_video_noise)
+            audio_sample[:, :, :context_audio_count].copy_(context_audio_clean + context_audio_noise)
         if not finite(video_latent, audio_latent):
             raise RuntimeError("initial_noise_non_finite")
         video_tokens_in = video_latent.permute(0, 2, 3, 4, 1).reshape(1, video_tokens, 128)
@@ -261,14 +300,15 @@ def _execute(args, progress_callback=None):
         video_grid = make_video_patch_position_grid(
             video_shape[2], video_shape[3], video_shape[4], fps=fps,
             device=device, scale_factors=(8, 32, 32), causal_fix=True,
+            temporal_start_index=args.video_position_start_index,
         )
         video_rope = video_split_rope_frequencies(
             video_grid, inner_dim=VIDEO_WIDTH, heads=32, theta=10000.0,
             max_positions=(20.0, 2048.0, 2048.0), dtype=dtype,
         )
-        audio_bounds = audio_position_bounds(audio_tokens, device)
+        audio_bounds = audio_position_bounds(audio_tokens, device, start_index=args.audio_position_start_index)
         audio_rope = audio_split_rope(audio_bounds, dtype)
-        video_cross_bounds = temporal_bounds(video_shape[2], device, fps).repeat_interleave(
+        video_cross_bounds = temporal_bounds(video_shape[2], device, fps, start_index=args.video_position_start_index).repeat_interleave(
             video_shape[3] * video_shape[4], dim=2
         )
         video_cross_rope = audio_split_rope(video_cross_bounds, dtype)
@@ -313,6 +353,9 @@ def _execute(args, progress_callback=None):
         latents_updated = False
 
         for step_index, (sigma, sigma_next) in enumerate(zip(sigmas[:-1], sigmas[1:]), 1):
+            if context_video_count:
+                video_sample[:, :, :context_video_count].copy_(context_video_clean + sigma * context_video_noise)
+                audio_sample[:, :, :context_audio_count].copy_(context_audio_clean + sigma * context_audio_noise)
             video_tokens_in = video_sample.permute(0, 2, 3, 4, 1).reshape(1, video_tokens, 128)
             audio_tokens_in = audio_sample.permute(0, 2, 1, 3).reshape(1, audio_tokens, 128)
             video = project(video_tokens_in, input_tensors["patchify_proj.weight"],
@@ -420,6 +463,9 @@ def _execute(args, progress_callback=None):
             del v_t, a_t, v_av_scale_t, a_av_scale_t, v_av_gate_t, a_av_gate_t
             del outputs, specs
             video_sample, audio_sample = video_next, audio_next
+            if context_video_count:
+                video_sample[:, :, :context_video_count].copy_(context_video_clean + sigma_next * context_video_noise)
+                audio_sample[:, :, :context_audio_count].copy_(context_audio_clean + sigma_next * context_audio_noise)
             del video_next, audio_next
             torch.cuda.synchronize(device)
             if not finite(video_sample, audio_sample):
@@ -439,10 +485,18 @@ def _execute(args, progress_callback=None):
         torch.cuda.empty_cache()
         torch.cuda.synchronize(device)
         cleanup = snapshot()
-        print(json.dumps({"event":"stage","stage":"decoding","progress":0.00}),file=sys.stderr,flush=True)
-        decoded = decode_latents(video_latent_cpu, audio_latent_cpu, args.output, video_vae_path=video_vae_path, audio_vae_path=audio_vae_path, frames_count=frames_count, width=width, height=height, fps=fps)
+        decoded = {"video_vae": None, "audio_vae": None, "mux": None,
+                   "video": None, "audio": None, "sample_rate": None}
+        if args.decode_output:
+            print(json.dumps({"event":"stage","stage":"decoding","progress":0.00}),file=sys.stderr,flush=True)
+            decoded = decode_latents(video_latent_cpu, audio_latent_cpu, args.output, video_vae_path=video_vae_path, audio_vae_path=audio_vae_path, frames_count=frames_count, width=width, height=height, fps=fps)
         media_result = {"video_vae": decoded["video_vae"], "audio_vae": decoded["audio_vae"], "mux": decoded["mux"]}
-        del video_latent_cpu, audio_latent_cpu
+        if args.return_latents:
+            latent_result = {"video": video_latent_cpu, "audio": audio_latent_cpu}
+        else:
+            latent_result = None
+        del video_latent_cpu, audio_latent_cpu, context_video_clean, context_video_noise
+        del context_audio_clean, context_audio_noise
         gc.collect()
         torch.cuda.empty_cache()
         torch.cuda.synchronize(device)
@@ -500,6 +554,8 @@ def _execute(args, progress_callback=None):
             "checksum": round(checksum, 6),
             "elapsed_seconds": round(time.perf_counter() - started, 3),
         }
+        if latent_result is not None:
+            result["latents"] = latent_result
         return (0 if result["status"] == "ok" else 1), result, decoded["video"], decoded["audio"], decoded["sample_rate"]
     except Exception as exc:
         import traceback
