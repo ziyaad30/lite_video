@@ -866,3 +866,13 @@ This confirms that real Gemma capture, projection, and Sulphur connector conditi
 - A further audit of upstream `KSamplerX0Inpaint` showed an important detail: preserved regions are presented to the model as `latent_image + sigma * fixed_noise`, then the sampler blends the denoised result back with the clean latent using the zero mask. They are not presented as a clean latent during every noisy step.
 - Corrected the standalone reference lane accordingly: one fixed Gaussian noise tensor is generated once; each step feeds `reference_latent + sigma * reference_noise` through the zero mask. The generated-audio diagnostic lane remains separate and unmasked so its output can be listened to.
 - Pipeline commit: `c1ce270`; metadata commit: `a96c508`; harness assertion commit: `c00c8bb`.
+
+
+## Audio-reference sampler correction — 2026-12-15
+
+- Isolated the change to calls supplying `audio_reference_latents`; ordinary T2V sampling keeps its existing update equations and output.
+- Matched ComfyUI's denoise-mask behavior: the model receives the reference latent plus sigma-scaled fixed noise; after prediction, the zero mask blends the sampler output back to the exact clean reference latent.
+- Retained the model's denoised audio prediction under a separate diagnostic latent. It is not the AV sampler output.
+- Updated the real-audio harness to assert exact reference-latent preservation and separately decode/listen to the generated prediction.
+- The source workflow's video-sized all-zero SolidMask is represented after sampler mask preparation on the audio latent grid; resizing leaves its values all zero.
+- Code-only correction; no local generation result is claimed. Next test: the existing real 3-second WAV test.
