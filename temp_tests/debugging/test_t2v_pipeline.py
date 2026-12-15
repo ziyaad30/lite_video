@@ -1,3 +1,4 @@
+# STOP: READ TODO.md AND dev_notes.md BEFORE EDITING ANY FILE.
 """Isolated latent-tail continuation test using the reusable T2VPipeline API."""
 import argparse
 import gc
@@ -20,6 +21,7 @@ CONTINUATION_FRAMES = 113  # 2-second context + 3-second new section.
 VIDEO_CONTEXT_SECONDS = 2.0
 INITIAL_OUTPUT = Path("outputs/generated/latent_extend_initial_5s.mp4")
 FINAL_OUTPUT = Path("outputs/generated/latent_extend_result.mp4")
+CONTINUATION_ONLY_OUTPUT = Path("outputs/generated/latent_extend_continuation_only.mp4")
 
 
 def report_progress(event, started, label):
@@ -37,6 +39,18 @@ def report_progress(event, started, label):
             f"{completed}/{total} pairs | {elapsed:.1f}s",
             end="", flush=True,
         )
+
+
+def latent_stats(tensor):
+    values = tensor.detach().float()
+    return {
+        "shape": list(values.shape),
+        "finite": bool(torch.isfinite(values).all().item()),
+        "min": round(float(values.min().item()), 6),
+        "max": round(float(values.max().item()), 6),
+        "mean": round(float(values.mean().item()), 6),
+        "std": round(float(values.std(unbiased=False).item()), 6),
+    }
 
 
 def require_ok(result, stage):
@@ -137,6 +151,22 @@ def main():
         raise RuntimeError("merged_latents_non_finite")
 
     print(
+        f"\\n[extend] Decoding continuation-only timeline for comparison.",
+        flush=True,
+    )
+    continuation_only_decoded = decode_latents(
+        continued_video,
+        continued_audio,
+        CONTINUATION_ONLY_OUTPUT,
+        video_vae_path=config.video_vae,
+        audio_vae_path=config.audio_vae,
+        frames_count=CONTINUATION_FRAMES,
+        width=WIDTH,
+        height=HEIGHT,
+        fps=FPS,
+    )
+
+    print(
         f"\\n[extend] Decoding merged latent timeline: "
         f"{merged_video.shape[2]} video / {merged_audio.shape[2]} audio latents.",
         flush=True,
@@ -175,6 +205,15 @@ def main():
             "audio": list(merged_audio.shape),
             "decoded_video_frames": merged_frames,
         },
+        "latent_stats": {
+            "initial_video": latent_stats(initial_video),
+            "initial_audio": latent_stats(initial_audio),
+            "context_video": latent_stats(video_context),
+            "context_audio": latent_stats(audio_context),
+            "appended_video": latent_stats(continued_video[:, :, video_context_count:, :, :]),
+            "appended_audio": latent_stats(continued_audio[:, :, audio_context_count:, :]),
+        },
+        "continuation_only_media": continuation_only_decoded["mux"],
         "media": decoded["mux"],
         "video_vae": decoded["video_vae"],
         "audio_vae": decoded["audio_vae"],
