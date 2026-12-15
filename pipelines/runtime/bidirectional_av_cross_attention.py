@@ -39,8 +39,10 @@ def find_tensor(reader, block: int, name: str):
     raise RuntimeError("missing_parameter:" + target)
 
 
-def temporal_bounds(tokens: int, device: torch.device, fps: float) -> torch.Tensor:
-    latent = torch.arange(tokens + 1, device=device, dtype=torch.float32)
+def temporal_bounds(tokens: int, device: torch.device, fps: float, *, start_index: int = 0) -> torch.Tensor:
+    if start_index < 0:
+        raise ValueError("video_start_index_must_be_non_negative")
+    latent = torch.arange(tokens + 1, device=device, dtype=torch.float32) + int(start_index)
     # Video latent temporal scale 8 with causal first-frame correction.
     seconds = (latent * 8.0 + 1.0 - 8.0).clamp(min=0.0) / fps
     return torch.stack((seconds[:-1], seconds[1:]), dim=-1).view(1, 1, tokens, 2)
