@@ -370,3 +370,24 @@ This validates the real Sulphur block-1 video self-attention weights, gate path,
 
 - [x] Run focused video `attn1` test with real Sulphur weights.
 - [ ] Run focused video `attn2` test.
+
+
+### Video text cross-attention (`attn2`) — PASS on GTX 1650
+
+Command:
+```bat
+python -m engine.runtime.video_attn1 "C:\\Users\\User\\PycharmProjects\\pythonProject\\models\\diffusion_models\\sulphur-2-distilled-Q4_K_M.gguf" --block 1 --module attn2 --tokens 8 --context-tokens 8 --frames 2 --latent-height 2 --latent-width 2
+```
+
+Result: `status=ok`, `test=gguf_video_text_cross_attention`, using real GGUF weights from block 1. Gated attention enabled; output [1,8,4096], FP16, finite; checksum -517.665405. As expected for this cross-attention path, RoPE was not applied. Self-attention, RoPE, AV cross-attention, FFN, and block modulation were omitted.
+
+- CUDA device: NVIDIA GeForce GTX 1650.
+- Peak allocated CUDA memory: 43,458,560 bytes (~41.4 MiB).
+- Peak reserved CUDA memory: 56,623,104 bytes (~54.0 MiB).
+- Runtime: 2.342 seconds.
+- Allocations were released; post-cleanup allocated memory was 9,568,256 bytes.
+
+This validates the focused video text cross-attention `attn2` path with real Sulphur block-1 weights. It does not validate the full block or AV cross-attention.
+
+- [x] Run focused video `attn2` test with real Sulphur weights.
+- [ ] Test audio self-attention paths.
