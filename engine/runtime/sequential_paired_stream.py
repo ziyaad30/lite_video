@@ -311,7 +311,7 @@ def build_real_timestep_modulations(reader, device, dtype):
               "video_prompt_t": outputs["video_prompt"], "audio_prompt_t": outputs["audio_prompt"],
               "video_av_scale_t": outputs["video_av"].reshape(1, 1, 4 * 4096),
               "audio_av_scale_t": outputs["audio_av"].reshape(1, 1, 4 * 2048),
-              "video_av_gate_t": outputs["a2v_gate"], "audio_av_gate_t": outputs["v2a_gate"]}
+              "video_av_gate_t": outputs["a2v_gate"].reshape(1, 1, 4096), "audio_av_gate_t": outputs["v2a_gate"].reshape(1, 1, 2048)}
     if not all(bool(torch.isfinite(v).all().item()) for v in result.values()): raise RuntimeError("non_finite_real_timestep_modulation")
     return result, {"real_gguf_adaln": True, "timestep_scale_multiplier": tscale,
                     "av_ca_timestep_scale_multiplier": avscale, "prompt_adaln": True,
