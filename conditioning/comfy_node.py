@@ -115,7 +115,7 @@ class Sulphur2TextConditioning:
     def INPUT_TYPES(cls):
         gemma_models = _list_models("text_encoders", "text_encoders", (".gguf",))
         connector_models = _list_models(
-            "text_encoders", "clip", ("_embeddings_connectors.safetensors",)
+            "clip", "clip", ("_embeddings_connectors.safetensors",)
         )
         sulphur_models = _list_models(
             "diffusion_models", "diffusion_models", (".gguf",)
@@ -149,7 +149,7 @@ class Sulphur2TextConditioning:
             selected = (
                 _resolve_model("text_encoders", "text_encoders", gemma_model, (".gguf",)),
                 _resolve_model(
-                    "text_encoders", "clip", connector_projection,
+                    "clip", "clip", connector_projection,
                     ("_embeddings_connectors.safetensors",),
                 ),
                 _resolve_model(
@@ -170,7 +170,7 @@ class Sulphur2TextConditioning:
             "text_encoders", "text_encoders", gemma_model, (".gguf",)
         )
         projection_path = _resolve_model(
-            "text_encoders", "clip", connector_projection,
+            "clip", "clip", connector_projection,
             ("_embeddings_connectors.safetensors",),
         )
         gguf_path = _resolve_model(
