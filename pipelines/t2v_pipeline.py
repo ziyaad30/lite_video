@@ -287,12 +287,21 @@ def _execute(args, progress_callback=None):
         # A separate generated-audio lane is retained for this first diagnostic
         # so the model's generated audio can be heard before any original-audio mux.
         audio_condition_latent = audio_latent if audio_reference_mode else None
-        # The source SolidMask(0) is resized to the audio latent grid by sampler
-        # mask preparation. Its all-zero values are unchanged by that resize.
-        audio_reference_noise_mask = (
-            torch.zeros_like(audio_condition_latent[:, :1, :, :])
-            if audio_reference_mode else None
-        )
+        # Match the graph's Create Solid Mask geometry (target video W x H),
+        # then resize it to the audio latent's (time, frequency) mask grid as
+        # sampler mask preparation does. All-zero values remain exactly zero.
+        if audio_reference_mode:
+            video_sized_reference_mask = torch.zeros(
+                (1, 1, height, width), device=device, dtype=dtype
+            )
+            audio_reference_noise_mask = torch.nn.functional.interpolate(
+                video_sized_reference_mask,
+                size=(int(audio_shape[2]), int(audio_shape[3])),
+                mode="bilinear", align_corners=False,
+            )
+            del video_sized_reference_mask
+        else:
+            audio_reference_noise_mask = None
         # Reuse one fixed noise tensor for the preserved reference at every sigma.
         audio_reference_noise = (
             torch.randn_like(audio_condition_latent) if audio_reference_mode else None
@@ -300,10 +309,7 @@ def _execute(args, progress_callback=None):
         # The AV sampler output stays equal to the reference. The model's raw
         # denoised audio prediction is retained separately for diagnostics.
         audio_sample = audio_latent
-        audio_prediction_sample = (
-            torch.randn(audio_shape, device=device, dtype=dtype)
-            if audio_reference_mode else None
-        )
+        audio_prediction_sample = None
         video_sample = video_latent
         context_video_clean = context_video_noise = None
         context_audio_clean = context_audio_noise = None
