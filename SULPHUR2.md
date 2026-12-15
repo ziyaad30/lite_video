@@ -601,3 +601,13 @@ This confirms that real Gemma capture, projection, and Sulphur connector conditi
 - This validates the real-conditioning + real-AdaLN integration through one complete paired-stream block. The previously completed 48-block test used synthetic timestep modulation; repeating all 48 blocks is not required for this focused integration check.
 
 **Next step:** proceed to the next implementation task using this passing one-block integration baseline. Do not repeat the 48-block run unless a later change specifically affects multi-block sequencing or cleanup.
+
+
+### Input projection test — first attempt failed; GGUF quantized-weight handling fixed
+
+- Test command: `python -m engine.runtime.transformer_input_projection`.
+- Initial result: `expected_f32:patchify_proj.weight`.
+- Cause: the test incorrectly assumed the real GGUF patchify projection weights were F32. The model stores this projection in a quantized GGUF tensor format.
+- Fix: input projection loading now uses the GGUF `dequantize` implementation for non-F32 tensors, while retaining direct F32 handling. Tensor shape, element count, and finite-value checks remain enforced.
+- Fix commit: `3433e5d`.
+- Next: rerun this same focused projection test only; no transformer-block rerun.
