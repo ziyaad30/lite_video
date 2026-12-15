@@ -862,3 +862,7 @@ This confirms that real Gemma capture, projection, and Sulphur connector conditi
 - Code commits: `bbb0bf3` (explicit reference noise mask) and `0e1648c` (harness contract assertion).
 - Local validation pending. One real 3-second audio-reference generation is the next gate; do not repeat earlier latent-extension tests.
 
+### Mask-input detail correction
+- A further audit of upstream `KSamplerX0Inpaint` showed an important detail: preserved regions are presented to the model as `latent_image + sigma * fixed_noise`, then the sampler blends the denoised result back with the clean latent using the zero mask. They are not presented as a clean latent during every noisy step.
+- Corrected the standalone reference lane accordingly: one fixed Gaussian noise tensor is generated once; each step feeds `reference_latent + sigma * reference_noise` through the zero mask. The generated-audio diagnostic lane remains separate and unmasked so its output can be listened to.
+- Pipeline commit: `c1ce270`; metadata commit: `a96c508`; harness assertion commit: `c00c8bb`.
