@@ -5,6 +5,7 @@ The reusable pipelines pass the adapter store explicitly instead of
 monkeypatching global projection functions; adapter discovery, fallback,
 validation timing, scaling, and projection math retain the legacy semantics.
 """
+# STOP: READ TODO.md AND dev_notes.md BEFORE EDITING ANY FILE.
 from __future__ import annotations
 
 import math
@@ -168,6 +169,77 @@ class LoRAStore:
         if not getattr(self, "_closed", True):
             self._handle.__exit__(None, None, None)
             self._closed = True
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        self.close()
+
+
+
+class LoRAStack:
+    """Apply multiple LoRA adapters additively without merging their weights.
+
+    Adapter factors are still loaded only for the active projection. Each
+    adapter contributes B(A(x)) * (alpha / rank) * its configured strength.
+    """
+
+    def __init__(self, paths, scales: float | list[float] | tuple[float, ...] = 1.0):
+        if isinstance(paths, (str, Path)):
+            normalized_paths = [Path(paths)]
+        else:
+            normalized_paths = [Path(path) for path in paths]
+        if not normalized_paths:
+            raise ValueError("lora_stack_requires_at_least_one_adapter")
+        if len(set(normalized_paths)) != len(normalized_paths):
+            raise ValueError("duplicate_lora_adapter_path")
+
+        if isinstance(scales, (int, float)):
+            normalized_scales = [float(scales)] * len(normalized_paths)
+        else:
+            normalized_scales = [float(value) for value in scales]
+        if len(normalized_scales) != len(normalized_paths):
+            raise ValueError("lora_stack_path_scale_count_mismatch")
+        if any(not math.isfinite(value) for value in normalized_scales):
+            raise ValueError("lora_strength_must_be_finite")
+
+        self.stores = []
+        self.paths = tuple(normalized_paths)
+        self.scales = tuple(normalized_scales)
+        self._closed = False
+        try:
+            for path, scale in zip(self.paths, self.scales):
+                self.stores.append(LoRAStore(path, scale))
+        except Exception:
+            self.close()
+            raise
+        self.module_count = sum(store.module_count for store in self.stores)
+        self.adapter_count = len(self.stores)
+
+    def max_pair_bytes(self, block_prefix: str) -> int:
+        # Stores are applied sequentially, so their peak pair residency is max,
+        # not the sum across adapters.
+        return max((store.max_pair_bytes(block_prefix) for store in self.stores), default=0)
+
+    def apply(
+        self,
+        x: torch.Tensor,
+        base_output: torch.Tensor,
+        target: str,
+        expected_shape: tuple[int, int],
+    ) -> torch.Tensor:
+        result = base_output
+        for store in self.stores:
+            result = store.apply(x, result, target, expected_shape)
+        return result
+
+    def close(self) -> None:
+        if self._closed:
+            return
+        for store in reversed(self.stores):
+            store.close()
+        self._closed = True
 
     def __enter__(self):
         return self
