@@ -14,6 +14,7 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 from gguf import GGUFReader
+from gguf.quants import dequantize
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
@@ -72,10 +73,16 @@ def tensor_info(tensor) -> dict:
     }
 
 
-def f32_tensor(tensor) -> torch.Tensor:
-    if str(tensor.tensor_type.name) != "F32":
-        raise RuntimeError("expected_f32:" + str(tensor.name))
-    array = np.asarray(tensor.data).reshape(
+def cpu_tensor(tensor) -> torch.Tensor:
+    raw = tensor.data
+    tensor_type = str(tensor.tensor_type.name)
+    if tensor_type == "F32":
+        array = np.asarray(raw)
+    else:
+        array = dequantize(raw, tensor.tensor_type)
+    if int(array.size) != int(tensor.n_elements):
+        raise RuntimeError("invalid_tensor_size:" + str(tensor.name))
+    array = np.asarray(array).reshape(
         tuple(reversed([int(x) for x in tensor.shape]))
     )
     if not np.isfinite(array).all():
@@ -87,8 +94,8 @@ def f32_tensor(tensor) -> torch.Tensor:
 
 def project(tokens: torch.Tensor, weight_tensor, bias_tensor,
             device: torch.device) -> torch.Tensor:
-    weight_cpu = f32_tensor(weight_tensor)
-    bias_cpu = f32_tensor(bias_tensor).reshape(-1)
+    weight_cpu = cpu_tensor(weight_tensor)
+    bias_cpu = cpu_tensor(bias_tensor).reshape(-1)
     if weight_cpu.ndim != 2 or weight_cpu.shape[1] != tokens.shape[-1]:
         raise RuntimeError("input_projection_shape_mismatch")
     if bias_cpu.numel() != weight_cpu.shape[0]:
