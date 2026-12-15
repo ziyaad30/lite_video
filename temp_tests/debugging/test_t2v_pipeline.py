@@ -147,7 +147,8 @@ def main():
     parser = argparse.ArgumentParser(description="Generate video conditioned on a real reference audio file.")
     parser.add_argument("--prompt", default=DEFAULT_PROMPT)
     parser.add_argument("--audio_ref", required=True, help="Path to reference WAV/audio file.")
-    parser.add_argument("--output", default=str(OUTPUT))
+    parser.add_argument("--output", default=None,
+                        help="Optional output MP4 path; default uses a unique timestamped filename.")
     args = parser.parse_args()
     audio_path = Path(args.audio_ref).expanduser()
     if not audio_path.is_file():
@@ -187,8 +188,13 @@ def main():
         raise RuntimeError("audio_reference_sampler_output_not_preserved")
     # The zero mask preserves the supplied audio. Decode that exact latent for
     # the final mux; the model's audio-head prediction is not a generated lane.
+    output_path = (
+        Path(args.output).expanduser()
+        if args.output else
+        Path("outputs/generated") / f"audio_reference_lipsync_{time.strftime('%Y%m%d_%H%M%S')}.mp4"
+    )
     print("\n[audio-ref] Decoding generated video and preserved reference audio.", flush=True)
-    media = decode_video_and_mux(result["latents"]["video"], preserved_audio_latents, args.output, frames)
+    media = decode_video_and_mux(result["latents"]["video"], preserved_audio_latents, output_path, frames)
     print(json.dumps({
         "status": "ok", "test": "real_audio_reference_lipsync",
         "prompt": args.prompt, "audio_reference": str(audio_path.resolve()),
