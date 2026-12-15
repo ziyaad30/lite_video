@@ -573,5 +573,6 @@
 - [x] Support one path or an ordered list of adapter paths, one shared strength or a per-adapter strength list, and reject duplicate paths / strength-count mismatches.
 - [x] Route reusable T2V and I2V pipeline execution through `LoRAStack`; expose adapter count in result metadata.
 - [x] Remove obsolete `temp_tests/test_transformer.py` and add `temp_tests/lora_stack_tests.py`.
-- [ ] User-run `python temp_tests\\lora_stack_tests.py`; then test two real adapters together on a short T2V run and a short I2V run.
+- [x] User-run `python temp_tests\\lora_stack_tests.py` — PASS (2026-12-15): all 8 checks passed; two synthetic adapters, same-target additive deltas, different targets, per-adapter strengths, finite outputs, cleanup, single-adapter compatibility, duplicate rejection, and strength-count validation. CPU-only; no full transformer loaded.
+- [ ] Test two real adapters together on a short T2V run and a short I2V run. Preserve existing single-adapter and no-LoRA behavior.
 - [ ] Add multi-select adapter controls to Studio after the stack test passes.
