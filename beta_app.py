@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-# STOP: READ TODO.md AND dev_notes.md BEFORE EDITING ANY FILE.
-
 import base64
 import binascii
 import ctypes
@@ -23,7 +21,6 @@ from management.settings import LORA
 logging.getLogger("werkzeug").setLevel(logging.ERROR)
 
 ROOT = Path(__file__).resolve().parent
-LORA_DIR = ROOT / "models" / "loras"
 OUTPUTS = ROOT / "outputs" / "generated"
 UPLOADS = ROOT / "outputs" / "uploads"
 T2V_API = ROOT / "pipelines" / "t2v_pipeline.py"
@@ -127,7 +124,7 @@ def _worker(job_id: str, payload: dict) -> None:
             from pipelines import I2VPipeline, I2VPipelineConfig
 
             pipeline = I2VPipeline(I2VPipelineConfig(
-                lora_path=payload["lora_paths"] if payload["lora_enabled"] else None,
+                lora_path=LORA if payload["lora_enabled"] else None,
                 lora_scale=payload["lora_strength"],
             ))
             result = pipeline(
@@ -204,32 +201,6 @@ def index():
     return render_template("index.html")
 
 
-def _available_loras() -> dict[str, Path]:
-    """Return safe, stable identifiers for local adapter files."""
-    candidates = list(LORA_DIR.glob("*.safetensors")) if LORA_DIR.is_dir() else []
-    if LORA is not None and LORA.is_file() and LORA not in candidates:
-        candidates.append(LORA)
-    available: dict[str, Path] = {}
-    for path in candidates:
-        resolved = path.resolve()
-        try:
-            adapter_id = resolved.relative_to(ROOT.resolve()).as_posix()
-        except ValueError:
-            adapter_id = "configured/" + resolved.name
-        if adapter_id not in available:
-            available[adapter_id] = resolved
-    return available
-
-
-@app.get("/api/loras")
-def lora_options():
-    available = _available_loras()
-    return jsonify(adapters=[
-        {"id": adapter_id, "name": path.name}
-        for adapter_id, path in sorted(available.items(), key=lambda item: item[1].name.casefold())
-    ])
-
-
 @app.get("/api/status")
 def status():
     with _lock:
@@ -261,28 +232,16 @@ def run():
         return jsonify(error="Width and height must be multiples of 32."), 400
 
     lora_enabled = data.get("lora_enabled") is True
-    raw_lora_paths = data.get("lora_paths", [])
-    if not isinstance(raw_lora_paths, list) or any(not isinstance(item, str) for item in raw_lora_paths):
-        return jsonify(error="LoRA selections must be a list of adapter IDs."), 400
-    if len(raw_lora_paths) != len(set(raw_lora_paths)):
-        return jsonify(error="Duplicate LoRA selections are not allowed."), 400
-    available_loras = _available_loras()
-    if lora_enabled and not raw_lora_paths and LORA is not None and LORA.is_file():
-        try:
-            fallback_id = LORA.resolve().relative_to(ROOT.resolve()).as_posix()
-        except ValueError:
-            fallback_id = "configured/" + LORA.resolve().name
-        raw_lora_paths = [fallback_id]
-    unknown_loras = [item for item in raw_lora_paths if item not in available_loras]
-    if lora_enabled and (not raw_lora_paths or unknown_loras):
-        return jsonify(error="Select one or more available LoRA adapters."), 400
-    selected_lora_paths = [str(available_loras[item]) for item in raw_lora_paths]
     try:
         lora_strength = float(data.get("lora_strength", 1.0))
     except (TypeError, ValueError, OverflowError):
         return jsonify(error="Invalid LoRA strength."), 400
     if not math.isfinite(lora_strength):
         return jsonify(error="LoRA strength must be a finite number."), 400
+    if lora_enabled and (LORA is None or not LORA.is_file()):
+        if LORA is None:
+            return jsonify(error="No LoRA is configured. Set LORA in management/local_settings.py."), 503
+        return jsonify(error="Configured LoRA file is missing: " + str(LORA)), 503
     if not T2V_API.is_file() or not I2V_API.is_file():
         return jsonify(error="The reusable generation pipeline is missing."), 503
 
@@ -320,8 +279,7 @@ def run():
     payload = {
         "prompt": prompt, "width": width, "height": height,
         "frames": frames, "fps": fps, "steps": steps, "seed": resolved_seed,
-        "lora_enabled": lora_enabled, "lora_paths": selected_lora_paths,
-        "lora_strength": lora_strength,
+        "lora_enabled": lora_enabled, "lora_strength": lora_strength,
     }
     if image_path:
         payload["image_path"] = str(image_path)
