@@ -437,3 +437,25 @@ This validates both focused AV cross-attention directions and their AV modulatio
 
 - [x] Run bidirectional AV cross-attention test.
 - [ ] Test video and audio FFNs.
+
+
+### Video and audio FFNs — PASS on GTX 1650
+
+Command:
+```bat
+python -m engine.runtime.video_audio_ffn "C:\\Users\\User\\PycharmProjects\\pythonProject\\models\\diffusion_models\\sulphur-2-distilled-Q4_K_M.gguf" --block 1 --tokens 8 --audio-tokens 8
+```
+
+Result: `status=ok`, `test=gguf_video_audio_ffn`, using real GGUF FFN weights and per-modality scale/shift tables from block 1. Both video and audio FFN paths executed with tanh-approximate GELU and gated residuals. Output shapes: video [1,8,4096], audio [1,8,2048], FP16, finite; checksum 2352.3125.
+
+- CUDA device: NVIDIA GeForce GTX 1650.
+- Peak allocated CUDA memory: 144,777,216 bytes (~138.1 MiB).
+- Peak reserved CUDA memory: 159,383,552 bytes (~152.0 MiB).
+- Runtime: 3.336 seconds.
+- Allocations released; after-cleanup allocated memory 9,601,024 bytes.
+- Synthetic inputs: video/audio tokens and timestep modulation.
+- This is an FFN-stage diagnostic, not a full transformer-block forward.
+
+This validates both modality FFNs and their AdaLN/gated residual paths using real Sulphur block-1 weights on the GTX 1650.
+
+- [x] Run video and audio FFN test.
