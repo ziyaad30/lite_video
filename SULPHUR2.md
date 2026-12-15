@@ -728,3 +728,12 @@ This confirms that real Gemma capture, projection, and Sulphur connector conditi
 - Code commit: `862801d7a37ff891ba06d6e187d36cf8f4101091`.
 - The previous I2V attempt did not enter transformer sampling; no generation result is inferred.
 - Next validation: retry the same I2V job in `beta_app.py`. No separate test is required before this retry.
+
+### Standard LTX-2.3 LoRA mapping against Sulphur 2 — PASS
+
+- The adapter uses the standard `lora_unet_model_` key prefix and standard LTX-2.3 transformer target names; Sulphur-trained adapters do not require a separate prefix.
+- Fixed the over-escaped block-index regex in the shared canonical mapper (code commit `76d949f8240f86cb0115f8b607e9ccb7078d4389`).
+- Re-ran `python debugging\\test_uni_lora.py` against the real Sulphur 2 Q4_K_M GGUF and `plora_sulfer_v1.2.safetensors`.
+- Result: PASS; 576 adapter pairs, 576 transformer targets matched, 0 unmatched, 0 shape mismatches, 0 unpaired keys, and 0 unsupported adapter markers.
+- Numeric projection test passed for `transformer_blocks.13.attn1.to_gate_logits`: finite adapted output and non-zero delta norm `0.1375523` at strength 1.0 (rank 48, alpha 48).
+- This verifies canonical target mapping, shape compatibility, and numeric adapter application without loading the full transformer or modifying files. Visual verification through `beta_app.py` remains outstanding.
