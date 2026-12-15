@@ -584,6 +584,7 @@ def main():
     if args.blocks is None:
         args.blocks = "0,1,24,47" if args.real_conditioning else ",".join(str(i) for i in ALL_BLOCKS)
     started = time.perf_counter()
+    args.started = started
     try:
         result = run(args)
         print(json.dumps(result, separators=(",", ":")))
