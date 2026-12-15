@@ -92,9 +92,11 @@ def _capture_gemma_features(prompt: str, gemma_path: str, gpu_layers: int) -> to
     if not hasattr(binding, "llama_get_gemma3_layer_outputs"):
         raise RuntimeError("Installed llama_cpp is missing llama_get_gemma3_layer_outputs")
     n_ctx = max(512, int(GEMMA_N_CTX))
-    # Layer capture exposes the most recent llama_decode batch. Keep the
-    # complete prompt in one batch so capture returns every prompt position.
-    n_batch = max(int(GEMMA_N_BATCH), n_ctx)
+    # Capture API exposes only the most recent llama_decode batch. Keep
+    # llama.cpp's known-good 256-token batch size and explicitly capture each
+    # chunk; increasing n_batch to n_ctx can yield an empty (49, 0, 0) capture
+    # with the installed Gemma3 llama.cpp build.
+    n_batch = max(1, int(GEMMA_N_BATCH))
     llm = Llama(
         model_path=str(Path(gemma_path).expanduser()),
         n_gpu_layers=int(gpu_layers),
@@ -114,32 +116,45 @@ def _capture_gemma_features(prompt: str, gemma_path: str, gpu_layers: int) -> to
                 f"{n_ctx}; increase GEMMA_N_CTX in management/settings.py."
             )
         llm.reset()
-        llm.eval(tokens)
-        n_layers, n_tokens, n_embd = ctypes.c_int32(), ctypes.c_int32(), ctypes.c_int32()
-        ptr = binding.llama_get_gemma3_layer_outputs(
-            llm._ctx.ctx,
-            ctypes.byref(n_layers),
-            ctypes.byref(n_tokens),
-            ctypes.byref(n_embd),
-        )
-        actual = (n_layers.value, n_tokens.value, n_embd.value)
-        expected = (GEMMA_LAYERS, len(tokens), GEMMA_WIDTH)
-        if not ptr or actual != expected:
-            raise RuntimeError(f"Gemma layer capture shape {actual}; expected {expected}")
-        raw = np.ctypeslib.as_array(
-            ptr, shape=(n_layers.value * n_tokens.value * n_embd.value,)
-        )
-        states = raw.reshape(n_tokens.value, n_layers.value, n_embd.value).copy()
-        del raw
-        if not np.isfinite(states).all():
-            raise RuntimeError("Gemma capture contains NaN or Inf")
+        captured_chunks = []
+        for start in range(0, len(tokens), n_batch):
+            chunk = tokens[start:start + n_batch]
+            llm.eval(chunk)
+            n_layers = ctypes.c_int32()
+            n_tokens = ctypes.c_int32()
+            n_embd = ctypes.c_int32()
+            ptr = binding.llama_get_gemma3_layer_outputs(
+                llm._ctx.ctx,
+                ctypes.byref(n_layers),
+                ctypes.byref(n_tokens),
+                ctypes.byref(n_embd),
+            )
+            actual = (n_layers.value, n_tokens.value, n_embd.value)
+            expected = (GEMMA_LAYERS, len(chunk), GEMMA_WIDTH)
+            if not ptr or actual != expected:
+                raise RuntimeError(
+                    f"Gemma layer capture chunk {start // n_batch + 1} "
+                    f"shape {actual}; expected {expected}"
+                )
+            raw = np.ctypeslib.as_array(
+                ptr, shape=(n_layers.value * n_tokens.value * n_embd.value,)
+            )
+            chunk_states = raw.reshape(
+                n_tokens.value, n_layers.value, n_embd.value
+            ).copy()
+            del raw
+            if not np.isfinite(chunk_states).all():
+                raise RuntimeError("Gemma capture contains NaN or Inf")
+            captured_chunks.append(chunk_states)
+        states = np.concatenate(captured_chunks, axis=0)
+        del captured_chunks
         native_states = torch.from_numpy(states).to(dtype=torch.bfloat16)
         del states
         hidden = native_states.permute(0, 2, 1).unsqueeze(0).contiguous()
         del native_states
         variance = torch.mean(hidden.square(), dim=2, keepdim=True)
         normalized = hidden * torch.rsqrt(variance + 1e-6)
-        features = normalized.reshape(1, n_tokens.value, FEATURE_WIDTH).contiguous()
+        features = normalized.reshape(1, len(tokens), FEATURE_WIDTH).contiguous()
         del hidden, variance, normalized
         if not torch.isfinite(features).all():
             raise RuntimeError("V2 Gemma feature preparation produced NaN or Inf")
