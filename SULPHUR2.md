@@ -263,3 +263,16 @@ Updated `engine/runtime/adaln_timestep.py` on `lite_sulphur2_video` (commit `4dc
 - This is a code change only. It has **not** yet been run locally or validated on CUDA.
 
 Next: pull the branch and rerun the focused AdaLN test once. The next result will determine whether further tensor, shape, or numerical issues remain.
+
+
+### AdaLN BF16 staging test — raw array shape mismatch
+
+After pulling commit `4dc0a28`, the focused test was rerun:
+
+```json
+{"status":"error","test":"gguf_adaln_timestep","error_type":"ValueError","error":"cannot reshape array of size 2097152 into shape (4096,256)"}
+```
+
+The BF16 conversion change got past the previous F32-only type rejection, but the GGUF reader's exposed BF16 data array contains 2,097,152 elements where the logical tensor shape requires 1,048,576 values. The current implementation incorrectly treats the raw exposed array as one logical value per element. The exact representation (e.g. byte-oriented storage versus another reader representation) is not yet established; do not guess a reshape or reinterpretation.
+
+Next diagnostic: inspect the failing tensor's GGUF type, logical descriptor shape, `tensor.data.dtype`, and `tensor.data.shape` without reading/printing payload values or moving data to CUDA.
