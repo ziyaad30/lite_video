@@ -1027,3 +1027,9 @@ The future reusable `video_pipeline` must preserve the strict five-stage non-ove
 - Gemma dropdown now exposes the configured `settings.GEMMA_GGUF` filename only; execution and `IS_CHANGED` resolve that exact configured path directly.
 - Gemma no longer calls `folder_paths` for discovery or resolution. `GEMMA_N_BATCH` remains 512.
 - Local Windows/ComfyUI validation is still required.
+
+
+## Gemma conditioning worker validation passed (2026-12-16)
+- User supplied a successful real run: status `ok`; conditioning shape `[1, 1024, 6144]`; dtype `torch.float32`; device `cpu`; finite `true`; Gemma worker exit code `0`; conditioning device `cpu`.
+- This confirms the configured Gemma load, hidden-state capture, connector projection, and worker result transfer completed for this test. It supersedes earlier entries that described ComfyUI worker conditioning as still unvalidated.
+- Scope: this result validates conditioning only; downstream Sulphur 2 sampling/rendering is not claimed as tested by this result.
