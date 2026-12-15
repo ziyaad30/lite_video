@@ -1,23 +1,7 @@
 const $=id=>document.getElementById(id);
 const form=$("form"),prompt=$("prompt"),preview=$("preview");
-const loraEnabled=$("lora-enabled"),loraStrength=$("lora-strength"),loraSelect=$("lora-select");
-let availableLoras=[];
-function syncLoraControls(){loraStrength.disabled=!loraEnabled.checked;loraSelect.disabled=!loraEnabled.checked||availableLoras.length===0;}
-loraEnabled.addEventListener("change",()=>{syncLoraControls();saveUiSettings();});
-async function loadLoraOptions(){
- try{
-  const response=await fetch("/api/loras"),data=await response.json();
-  if(!response.ok)throw new Error(data.error||"Could not load LoRA adapters.");
-  availableLoras=Array.isArray(data.adapters)?data.adapters:[];
-  const previous=new Set(JSON.parse(localStorage.getItem(SETTINGS_STORAGE_KEY)||"{}").lora_paths||[]);
-  loraSelect.replaceChildren();
-  for(const adapter of availableLoras){const option=document.createElement("option");option.value=adapter.id;option.textContent=adapter.name;option.selected=previous.has(adapter.id)||(!previous.size&&availableLoras.length===1);loraSelect.append(option);}
-  $("lora-hint").textContent=availableLoras.length?availableLoras.length+" local adapter(s) available. Use Ctrl/Shift to select multiple.":"No adapters found in models/loras.";
-  syncLoraControls();
- }catch(error){$("lora-hint").textContent=error.message;syncLoraControls();}
-}
-loraSelect.addEventListener("change",saveUiSettings);
-loadLoraOptions();
+const loraEnabled=$("lora-enabled"),loraStrength=$("lora-strength");
+loraEnabled.addEventListener("change",()=>{loraStrength.disabled=!loraEnabled.checked;});
 let activeJob=null,pollHandle=null,startedAt=0,clockHandle=null,currentProgress=0;
 const formatClock=seconds=>{const n=Math.max(0,Math.floor(seconds));return [Math.floor(n/3600),Math.floor(n%3600/60),n%60].map(v=>String(v).padStart(2,"0")).join(":");};
 const setProgress=(value,label)=>{currentProgress=Math.max(0,Math.min(1,Number(value)||0));$("fill").style.width=Math.round(currentProgress*100)+"%";$("percent").textContent=Math.round(currentProgress*100)+"%";if(label)$("stage").textContent=label;updateTimer();};
@@ -58,7 +42,6 @@ function saveUiSettings(){
   const settings={};
   for(const id of persistedInputs)settings[id]=$(id).value;
   settings["lora-enabled"]=loraEnabled.checked;
-  settings.lora_paths=Array.from(loraSelect.selectedOptions,option=>option.value);
   localStorage.setItem(SETTINGS_STORAGE_KEY,JSON.stringify(settings));
  }catch(_error){}
 }
@@ -70,8 +53,7 @@ function restoreUiSettings(){
   if(!settings||typeof settings!=="object"||Array.isArray(settings))return;
   for(const id of persistedInputs)if(typeof settings[id]==="string")$(id).value=settings[id];
   if(typeof settings["lora-enabled"]==="boolean")loraEnabled.checked=settings["lora-enabled"];
-  if(Array.isArray(settings.lora_paths)){for(const option of loraSelect.options)option.selected=settings.lora_paths.includes(option.value);}
-  syncLoraControls();
+  loraStrength.disabled=!loraEnabled.checked;
  }catch(_error){}
 }
 restoreUiSettings();
@@ -106,7 +88,7 @@ form.addEventListener("submit",async e=>{
  const loraStrengthValue=Number(loraStrength.value);
  if(!prompt.value.trim()||!Number.isInteger(width)||!Number.isInteger(height)||width<=0||height<=0||!Number.isInteger(frames)||frames<9||frames>481||(frames-9)%8!==0||!Number.isInteger(steps)||steps<=0||!Number.isSafeInteger(seed)||seed < -1||width%32||height%32||(loraEnabled.checked&&!Number.isFinite(loraStrengthValue))){$("notice").textContent="Enter a prompt, valid dimensions (multiples of 32), and a frame count of 9, 17, 25, …, 481 and a positive whole-number step count. Seed must be -1 or a non-negative whole number.";$("notice").hidden=false;return;}
  $("generate").disabled=true;$("generate").textContent="GENERATING…";$("cancel").hidden=false;$("cancel").disabled=true;$("cancel").textContent="GENERATING…";$("output-state").textContent="GENERATING";$("state").textContent="GENERATING";setProgress(0.00,"Starting generation");startedAt=Date.now();currentProgress=0.00;updateTimer();clockHandle=setInterval(updateTimer,500);
- try{const selectedLoras=Array.from(loraSelect.selectedOptions,option=>option.value);if(loraEnabled.checked&&!selectedLoras.length){showNotice("Select at least one LoRA adapter.");$("generate").disabled=false;$("generate").textContent="▶ GENERATE VIDEO";return;}const payload={prompt:prompt.value.trim(),width,height,frames,steps,seed,lora_enabled:loraEnabled.checked,lora_paths:selectedLoras,lora_strength:loraEnabled.checked?loraStrengthValue:1.0};if(referenceFile){payload.image_base64=await fileAsBase64(referenceFile);}const r=await fetch("/api/run",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});const data=await r.json();if(!r.ok)throw new Error(data.error||"Could not start generation.");activeJob=data.job_id;$("cancel").disabled=false;$("cancel").textContent="CANCEL GENERATION";poll();}
+ try{const payload={prompt:prompt.value.trim(),width,height,frames,steps,seed,lora_enabled:loraEnabled.checked,lora_strength:loraEnabled.checked?loraStrengthValue:1.0};if(referenceFile){payload.image_base64=await fileAsBase64(referenceFile);}const r=await fetch("/api/run",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});const data=await r.json();if(!r.ok)throw new Error(data.error||"Could not start generation.");activeJob=data.job_id;$("cancel").disabled=false;$("cancel").textContent="CANCEL GENERATION";poll();}
  catch(err){fail(err.message);}
 });
 async function poll(){if(!activeJob)return;try{const r=await fetch("/api/jobs/"+activeJob);const j=await r.json();setProgress(j.progress||0,j.stage||"Generating");if(j.status==="complete"){$("cancel").disabled=true;$("cancel").textContent="CANCEL GENERATION";window.completedSeed=j.seed;preview.src=j.video_url;$("download").href=j.video_url+"/download";renderVideoMeta(j.width,j.height,j.duration,j.seed);$("download").hidden=false;$("state").textContent="COMPLETE";$("output-state").textContent="COMPLETE";$("generate").disabled=false;$("generate").innerHTML="<span>↻</span> GENERATE ANOTHER";clearInterval(clockHandle);currentProgress=1;updateTimer();activeJob=null;return;}if(j.status==="error"){fail(j.error||"Generation failed.");return;}if(j.status==="cancelled"){fail("Generation cancelled.");return;}pollHandle=setTimeout(poll,1000);}catch(err){fail(err.message);}}
