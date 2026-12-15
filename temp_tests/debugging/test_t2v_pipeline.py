@@ -35,7 +35,7 @@ def progress(event, started):
         print(f"\n[{event.get('stage', 'working')}] {elapsed:.1f}s", flush=True)
     elif event.get("event") == "block_progress":
         done, total = event.get("completed_pairs", 0), max(1, event.get("total_pairs", 1))
-        print(f"\rSampling {100*done/total:5.1f}% | step {event.get('step')}/{event.get('steps')} | block {event.get('last_block')} | {elapsed:.1f}s", end="", flush=True)
+        print(f"\rSampling {100*done/total:5.1f}% | pass {event.get('pass', 1)}/2 | step {event.get('step')}/{event.get('steps')} | block {event.get('last_block')} | {elapsed:.1f}s", end="", flush=True)
 
 
 def encode_reference(path):
@@ -191,8 +191,9 @@ def main():
         raise RuntimeError("generated_audio_latents_non_finite")
     if torch.equal(generated_audio_latents, audio_latents):
         raise RuntimeError("generated_audio_latents_unexpectedly_equal_reference")
-    # The zero mask preserves the supplied audio. Decode that exact latent for
-    # the final mux; the model's audio-head prediction is not a generated lane.
+    # Pass 1 preserves reference audio while generating video. Pass 2 freezes
+    # that video conditioning latent and denoises a fresh audio latent through
+    # the same joint AV transformer; only this generated audio is muxed.
     output_path = (
         Path(args.output).expanduser()
         if args.output else
