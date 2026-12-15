@@ -1,4 +1,5 @@
 """Isolated latent-tail continuation test using the reusable T2VPipeline API."""
+import argparse
 import gc
 import json
 import time
@@ -44,6 +45,11 @@ def require_ok(result, stage):
 
 
 def main():
+    parser = argparse.ArgumentParser(description="Test reusable T2V latent-tail continuation.")
+    parser.add_argument("--prompt", default=PROMPT, help="Prompt used for both initial generation and continuation.")
+    args = parser.parse_args()
+    prompt = args.prompt
+
     started = time.perf_counter()
     config = T2VPipelineConfig(
         width=WIDTH, height=HEIGHT, num_frames=INITIAL_FRAMES,
@@ -53,7 +59,7 @@ def main():
 
     print("[extend] Stage 1/2: generate initial 5-second clip and retain final latents.", flush=True)
     initial = pipe(
-        PROMPT,
+        prompt,
         output_path=INITIAL_OUTPUT,
         output_type="path",
         return_latents=True,
@@ -88,7 +94,7 @@ def main():
         flush=True,
     )
     continuation = pipe(
-        PROMPT,
+        prompt,
         width=WIDTH,
         height=HEIGHT,
         num_frames=CONTINUATION_FRAMES,
