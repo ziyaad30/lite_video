@@ -19,11 +19,11 @@ import torch
 import torch.nn.functional as F
 from gguf import GGUFReader
 
-from pipelines.runtime.video_attn1 import (
+from .video_attn1 import (
     DEFAULT_GGUF, WIDTH, HEADS, HEAD_DIM, cpu_values, index_block,
     linear_from_gguf, progress, snapshot,
 )
-from pipelines.runtime.ltx_video_rope import (
+from .ltx_video_rope import (
     make_video_patch_position_grid, video_split_rope_frequencies,
     apply_video_split_rope,
 )
