@@ -88,11 +88,15 @@ def _capture_gemma_features(prompt: str, gemma_path: str, gpu_layers: int) -> to
         raise FileNotFoundError(f"Gemma GGUF not found: {gemma_path}")
     if not hasattr(binding, "llama_get_gemma3_layer_outputs"):
         raise RuntimeError("Installed llama_cpp is missing llama_get_gemma3_layer_outputs")
+    n_ctx = max(512, int(GEMMA_N_CTX))
+    # Layer capture exposes the most recent llama_decode batch. Keep the
+    # complete prompt in one batch so capture returns every prompt position.
+    n_batch = max(int(GEMMA_N_BATCH), n_ctx)
     llm = Llama(
         model_path=str(Path(gemma_path).expanduser()),
         n_gpu_layers=int(gpu_layers),
-        n_ctx=max(512, int(GEMMA_N_CTX)),
-        n_batch=int(GEMMA_N_BATCH),
+        n_ctx=n_ctx,
+        n_batch=n_batch,
         logits_all=True,
         use_mmap=True,
         verbose=False,
@@ -101,6 +105,11 @@ def _capture_gemma_features(prompt: str, gemma_path: str, gpu_layers: int) -> to
         tokens = llm.tokenize(prompt.encode("utf-8"), add_bos=True)
         if not tokens:
             raise RuntimeError("Gemma tokenizer returned no tokens")
+        if len(tokens) > n_ctx:
+            raise ValueError(
+                f"Gemma prompt has {len(tokens)} tokens but GEMMA_N_CTX is "
+                f"{n_ctx}; increase GEMMA_N_CTX in management/settings.py."
+            )
         llm.reset()
         llm.eval(tokens)
         n_layers, n_tokens, n_embd = ctypes.c_int32(), ctypes.c_int32(), ctypes.c_int32()
