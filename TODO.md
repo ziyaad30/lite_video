@@ -551,7 +551,7 @@
 
 - [x] Reuse the prior validated adapter inventory and GGUF compatibility results: 1,056/1,056 adapter targets and shapes matched; no repeat local inspection required.
 - [x] Integrate the validated A/B + per-module alpha mapping into the shared streamed GGUF projection path for video, audio, AV attention, and both FFNs.
-- [ ] Apply the LoRA delta inside the one-projection-at-a-time GGUF linear path; do not merge or stage the full transformer or adapter on GPU.
+- [x] Apply the LoRA delta inside the one-projection-at-a-time GGUF linear path; do not merge or stage the full transformer or adapter on GPU.
 - [x] Expose optional adapter path and scale through both `T2VPipelineConfig` / `I2VPipelineConfig` and per-call overrides.
 - [x] Route T2V and I2V through the same LoRA-aware block executor; preserve the no-LoRA projection path.
 - [x] Add a CPU-only real-adapter/real-GGUF integration projection test. [ ] User-run test on Windows; [ ] full T2V/I2V CUDA generation with LoRA and no-LoRA comparison.
@@ -564,3 +564,14 @@
 - The beta Studio logger reads those three fields to display the current block and its position as `(n/48)`. Their absence in I2V caused the displayed `(?/?)` even though the sampler was reporting the step and completed block-step pairs correctly.
 - Code pushed to `lite_sulphur2_video`: `7d51083d4821a5f2834cb8065d31afbce20f35ce`.
 - Local Windows I2V run is pending; verify that the block position now displays `(1/48)` and increments through the run.
+
+
+## LoRA stacking — first implementation
+
+- [x] Add `LoRAStack` to `pipelines/runtime/lora.py`; preserve the existing `LoRAStore` single-adapter implementation.
+- [x] Apply each adapter's delta sequentially to the same projection output, producing an additive stack without merging weights or keeping multiple adapters' factors on GPU.
+- [x] Support one path or an ordered list of adapter paths, one shared strength or a per-adapter strength list, and reject duplicate paths / strength-count mismatches.
+- [x] Route reusable T2V and I2V pipeline execution through `LoRAStack`; expose adapter count in result metadata.
+- [x] Remove obsolete `temp_tests/test_transformer.py` and add root-level `lora_stack_tests.py`.
+- [ ] User-run `python lora_stack_tests.py`; then test two real adapters together on a short T2V run and a short I2V run.
+- [ ] Add multi-select adapter controls to Studio after the stack test passes.
