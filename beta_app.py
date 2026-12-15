@@ -2,9 +2,12 @@ from __future__ import annotations
 
 import base64
 import binascii
+import ctypes
+import gc
 import io
 import logging
 import math
+import os
 import secrets
 import threading
 import time
@@ -66,10 +69,26 @@ def _progress(job_id: str, event: dict) -> None:
                 pass
 
 
+def _trim_worker_memory() -> None:
+    """Return freed Python allocations to Windows after a generation thread."""
+    gc.collect()
+    if os.name != "nt":
+        return
+    from ctypes import wintypes
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    psapi = ctypes.WinDLL("psapi", use_last_error=True)
+    kernel32.GetCurrentProcess.restype = wintypes.HANDLE
+    psapi.EmptyWorkingSet.argtypes = [wintypes.HANDLE]
+    psapi.EmptyWorkingSet.restype = wintypes.BOOL
+    if not psapi.EmptyWorkingSet(kernel32.GetCurrentProcess()):
+        raise ctypes.WinError(ctypes.get_last_error())
+
+
 def _worker(job_id: str, payload: dict) -> None:
     output = OUTPUTS / f"{job_id}.mp4"
     image_path = Path(payload["image_path"]) if payload.get("image_path") else None
     OUTPUTS.mkdir(parents=True, exist_ok=True)
+    pipeline = result = None
 
     with _lock:
         job = _jobs.get(job_id)
@@ -141,6 +160,14 @@ def _worker(job_id: str, payload: dict) -> None:
             if job and job["status"] != "cancelled":
                 job.update(status="error", stage="Generation failed", error=str(exc)[:240])
     finally:
+        # Path-mode pipelines return only media metadata to the UI. Drop all
+        # worker references explicitly before trimming the process working set.
+        result = None
+        pipeline = None
+        try:
+            _trim_worker_memory()
+        except Exception:
+            app.logger.exception("Post-generation memory cleanup failed for job %s", job_id)
         if image_path:
             try:
                 image_path.unlink(missing_ok=True)
