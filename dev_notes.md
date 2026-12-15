@@ -936,3 +936,10 @@ The future reusable `video_pipeline` must preserve the strict five-stage non-ove
 - The existing Studio LoRA checkbox and strength control now pass the configured adapter path and scale into either reusable pipeline. The adapter remains opt-in and disabled by default. The app checks that the configured file exists before queueing.
 
 - Correction: the first draft added a redundant `debugging/inspect_lora.py` handoff. It has been removed; the adapter inventory and GGUF mapping were already validated in earlier commits. No local re-inspection is needed.
+
+### 2026-12-15 — Audio-reference noise-mask implementation
+- Read `TODO.md`, this file, and the current `SULPHUR2.md` audio-reference notes before editing.
+- Upstream ComfyUI confirms: `SolidMask(0)` is all-zero; `SetLatentNoiseMask` stores it as `noise_mask`; `LTXVConcatAVLatent` nests video/audio samples and their masks; the sampler consumes the mask. An all-zero mask preserves the reference latent.
+- The standalone pipeline now explicitly applies an all-zero mask to the reference conditioning lane at each denoising step. The transformer sees the clean reference audio latent.
+- A separate generated-audio latent lane is deliberately retained for the first listenable diagnostic. This is not the same as claiming the zero-masked ComfyUI latent is denoised; the reference lane conditions the transformer while the independent output lane receives audio-head updates.
+- Commits: pipeline `bbb0bf3`, test assertion `0e1648c`, SULPHUR2 log `44a2e37`. Real local generation remains pending.
