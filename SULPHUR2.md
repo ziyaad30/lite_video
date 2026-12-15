@@ -836,5 +836,5 @@ This confirms that real Gemma capture, projection, and Sulphur connector conditi
 ## 2026-12-16 — ComfyUI conditioning node added
 - Added the first registered node, Sulphur 2 Text Conditioning, with multiline prompt input, a standard CONDITIONING output, and a STRING diagnostics output.
 - Gemma/llama.cpp execution is isolated in a spawned worker. Only CPU conditioning tensors cross into ComfyUI; the worker exits before downstream sampling.
-- The node uses the configured model paths in management/settings.py and ComfyUI's native caching, with model asset fingerprints in IS_CHANGED.
+- The user selects Gemma from models/text_encoders, the aggregate connector projection from models/clip, and the Sulphur 2 GGUF connector-weight source from models/diffusion_models. File discovery uses ComfyUI folder_paths; no absolute model paths are taken from management/settings.py. ComfyUI owns prompt caching, with selected model asset fingerprints in IS_CHANGED.
 - Local validation is still required. The Sulphur 2 GGUF connector tensor compatibility with the existing aggregate projection/connector path has not yet been demonstrated by a ComfyUI run.
