@@ -955,3 +955,11 @@ The future reusable `video_pipeline` must preserve the strict five-stage non-ove
 - Upstream ComfyUI sampler source confirms the denoise-mask equations: model input combines the current sample for denoised regions with fixed-noise-corrupted latent for preserved regions; after prediction, output blends denoised result with clean latent. With an all-zero audio mask, final sampler audio remains exactly the encoded reference.
 - Corrected only the optional audio-reference branch. Ordinary T2V retains its existing equations. The model receives reference + sigma * fixed_noise; its denoised audio prediction is retained separately; the sampler audio output is blended to the exact reference latent.
 - Updated the harness to check exact audio-latent preservation and separately decode the generated prediction. No local test was run here.
+
+
+### 2026-12-15 — Correct joint AV audio-reference output
+- Re-read TODO.md, dev_notes.md, SULPHUR2.md, the current T2V pipeline, and the real-audio test before editing.
+- Removed the separate diagnostic audio prediction lane. It was not a sampler trajectory and must not be presented as generated audio.
+- Reference audio is the actual audio stream input at every AV denoising step: reference + sigma * fixed noise. The model's audio velocity is computed in the joint AV pass, then the all-zero mask restores the exact reference latent; video continues through normal denoising.
+- The harness now decodes/muxes the exact preserved reference audio latent. This matches the ComfyUI graph's zero-mask semantics; it does not synthesize a replacement audio track.
+- Ordinary no-reference T2V equations and audio updates are unchanged. No local generation test was run remotely.
