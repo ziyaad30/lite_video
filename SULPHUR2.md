@@ -123,3 +123,29 @@ python temp_tests\\test_transformer.py --tensor adaln_single
 ```
 
 Proceed one command at a time: provide exactly one command, wait for its output, record the result here, then provide the next command.
+
+
+## Top-level adaptive normalization modules
+
+Command:
+```bat
+python temp_tests\\test_transformer.py --tensor adaln_single
+```
+
+Result: 48 matching tensors; the inspector displayed the first 24 because its default display limit is 24. The output confirms multiple distinct adaptive-normalization families, not just the standard video/audio pair.
+
+Observed in the displayed 24:
+
+| Module | Timestep embedder dimensions | Output linear dimensions |
+|---|---|---|
+| `adaln_single` | 256 -> 4096 -> 4096 | [4096, 36864] |
+| `audio_adaln_single` | 256 -> 2048 -> 2048 | [2048, 18432] |
+| `audio_prompt_adaln_single` | 256 -> 2048 -> 2048 | [2048, 4096] |
+| `av_ca_a2v_gate_adaln_single` | 256 -> 4096 -> 4096 | [4096, 4096] |
+
+For these displayed modules, linear weights are BF16 and biases are F32. The full filter matched 48 tensors, but only 24 were shown; the remaining 24 names/shapes/types have not yet been recorded. No payloads were read and no CUDA was used.
+
+## Updated investigation status
+
+- [x] Inspect top-level `adaln_single` family (48 matches; 24 displayed).
+- [ ] Inspect all 48 matching tensors with `--all` or a sufficient limit to record the remaining module families.
