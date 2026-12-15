@@ -8,7 +8,7 @@ MODEL_ROOT = Path(r"C:\Users\User\PycharmProjects\pythonProject\models")
 
 # Gemma runtime settings. Keep encoder tuning centralized here.
 GEMMA_N_BATCH = 256
-GEMMA_N_CTX = 512
+GEMMA_N_CTX = 1024
 GEMMA_N_GPU_LAYERS = 15
 
 # Text encoder and LTX-2.3 conditioning assets.
