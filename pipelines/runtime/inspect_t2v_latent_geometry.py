@@ -19,7 +19,7 @@ if str(REPO_ROOT) not in sys.path:
 
 from safetensors import safe_open
 
-from management.settings import VIDEO_VAE, AUDIO_VAE
+from ...management.settings import VIDEO_VAE, AUDIO_VAE
 
 
 def checkpoint_config(path: Path, kind: str) -> dict:
