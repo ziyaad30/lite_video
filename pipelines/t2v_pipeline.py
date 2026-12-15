@@ -262,14 +262,24 @@ def _execute(args, progress_callback=None):
         torch.manual_seed(args.seed)
         video_latent = torch.randn(video_shape, device=device, dtype=dtype)
         audio_reference_mode = args.audio_reference_latents is not None
+        audio_reference_latents_cpu = None
         if audio_reference_mode:
-            audio_latent = torch.as_tensor(args.audio_reference_latents, device=device, dtype=dtype).contiguous()
-            if (audio_latent.ndim != 4 or tuple(audio_latent.shape[:2]) != tuple(audio_shape[:2])
-                    or tuple(audio_latent.shape[3:]) != tuple(audio_shape[3:])
-                    or int(audio_latent.shape[2]) != int(audio_shape[2])):
+            # Preserve the exact encoded reference on CPU for the returned
+            # latent. The transformer consumes an FP16 working copy; casting
+            # the source to FP16 must not be mistaken for sampler mutation.
+            audio_reference_latents_cpu = torch.as_tensor(
+                args.audio_reference_latents
+            ).detach().to(device="cpu").contiguous().clone()
+            if (audio_reference_latents_cpu.ndim != 4
+                    or tuple(audio_reference_latents_cpu.shape[:2]) != tuple(audio_shape[:2])
+                    or tuple(audio_reference_latents_cpu.shape[3:]) != tuple(audio_shape[3:])
+                    or int(audio_reference_latents_cpu.shape[2]) != int(audio_shape[2])):
                 raise ValueError("audio_reference_latent_geometry_mismatch")
-            if not finite(audio_latent):
+            if not finite(audio_reference_latents_cpu):
                 raise ValueError("audio_reference_latents_non_finite")
+            audio_latent = audio_reference_latents_cpu.to(
+                device=device, dtype=dtype
+            ).contiguous()
         else:
             audio_latent = torch.randn(audio_shape, device=device, dtype=dtype)
         video_sample, audio_sample = video_latent, audio_latent
@@ -495,7 +505,11 @@ def _execute(args, progress_callback=None):
         checksum = float(video_sample.float().sum().item() + audio_sample.float().sum().item())
         output_shapes = [list(video_sample.shape), list(audio_sample.shape)]
         video_latent_cpu = video_sample.detach().to(device="cpu", dtype=torch.float32).contiguous()
-        audio_latent_cpu = audio_sample.detach().to(device="cpu", dtype=torch.float32).contiguous()
+        audio_latent_cpu = (
+            audio_reference_latents_cpu
+            if audio_reference_mode
+            else audio_sample.detach().to(device="cpu", dtype=torch.float32).contiguous()
+        )
         del video_sample, audio_sample, v_context, a_context
         del tensors, input_tensors, video_grid, video_rope, audio_bounds, audio_rope
         del video_cross_bounds, video_cross_rope
