@@ -582,3 +582,22 @@ This confirms that real Gemma capture, projection, and Sulphur connector conditi
 - Existing synthetic-modulation behavior remains the default when the flag is omitted. No block weights, conditioning code, or production generation pipeline were changed.
 - Implementation commits: `093d955` (integration), `a8a9cf2` (AV gate rank correction).
 - Next validation: run the existing 48-block + real Gemma conditioning pass at the already-proven 8-token geometry, adding `--real-timestep-modulation`. This is one integration test; no larger-token benchmark is requested.
+
+
+### Real conditioning + real timestep/AdaLN + complete paired-stream block 0 — PASS
+
+- Command:
+  ```bat
+  python -m engine.runtime.sequential_paired_stream "C:\\Users\\User\\PycharmProjects\\pythonProject\\models\\diffusion_models\\sulphur-2-distilled-Q4_K_M.gguf" --real-conditioning --real-timestep-modulation --blocks 0 --video-tokens 8 --audio-tokens 8 --frames 2 --latent-height 2 --latent-width 2 --gpu-layers 15
+  ```
+- Result: `status=ok`, `test=gguf_sequential_paired_stream`; exactly block 0 completed using real GGUF weights.
+- Real production conditioning passed: Gemma capture, aggregate projection, connector weights; video context [1,1024,4096], audio context [1,1024,2048], all-valid attention mask.
+- Real timestep modulation passed: all eight real GGUF AdaLN modules; main, prompt, cross-attention AdaLN and AV modulation outputs finite. Timestep and AV scale multipliers both 1000.
+- Initial video/audio tokens and the reported timestep-modulation inputs remain synthetic; output shapes video [1,8,4096], audio [1,8,2048], FP16, finite; checksum -2603.203735.
+- GTX 1650 4 GiB: peak allocated CUDA memory 157,263,360 bytes (~150.0 MiB); peak reserved 394,264,576 bytes (~376 MiB); largest single matrix 134,217,728 bytes (128 MiB); minimum free CUDA memory 3,043,753,984 bytes.
+- Minimum system available RAM 7,595,197,440 bytes (~7.07 GiB). Reported process RSS peak 16,191,488 bytes.
+- Block GPU weights released at the boundary; final cleanup passed; final allocated CUDA memory 9,568,256 bytes; final reserved 23,068,672 bytes.
+- Runtime 59.006 seconds.
+- This validates the real-conditioning + real-AdaLN integration through one complete paired-stream block. The previously completed 48-block test used synthetic timestep modulation; repeating all 48 blocks is not required for this focused integration check.
+
+**Next step:** proceed to the next implementation task using this passing one-block integration baseline. Do not repeat the 48-block run unless a later change specifically affects multi-block sequencing or cleanup.
