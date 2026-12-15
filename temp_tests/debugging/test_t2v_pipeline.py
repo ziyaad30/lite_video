@@ -176,25 +176,26 @@ def main():
     )
     if result.get("status") != "ok":
         raise RuntimeError(result.get("error", "audio_reference_generation_failed"))
-    final_audio = result["latents"]["audio"]
-    preservation_error = float((final_audio - audio_latents).abs().max().item())
-    if preservation_error != 0.0:
-        raise RuntimeError(f"audio_reference_latents_changed:{preservation_error:.8g}")
+    generated_audio_latents = result["latents"]["audio"]
+    generated_audio_delta = float((generated_audio_latents - audio_latents).abs().mean().item())
+    if not torch.isfinite(generated_audio_latents).all() or generated_audio_delta <= 0.0:
+        raise RuntimeError("generated_audio_latents_invalid_or_unchanged")
 
     print("\n[audio-ref] Decoding generated video and generated audio; muxing model audio.", flush=True)
-    media = decode_video_and_mux(result["latents"]["video"], result["latents"]["audio"], args.output, frames)
+    media = decode_video_and_mux(result["latents"]["video"], generated_audio_latents, args.output, frames)
     print(json.dumps({
         "status": "ok", "test": "real_audio_reference_lipsync",
         "prompt": args.prompt, "audio_reference": str(audio_path.resolve()),
         "audio_output": "generated_by_sulphur",
         "audio_seconds": round(audio_seconds, 4), "audio_samples": audio_samples,
         "audio_latents": list(audio_latents.shape),
-        "audio_latent_preservation_max_error": preservation_error,
+        "audio_reference_conditioning": "fixed_reference_latent",
+        "generated_audio_latent_mean_delta": generated_audio_delta,
         "video_frames": frames, "video_seconds": round(video_seconds, 4),
         "resolution": [WIDTH, HEIGHT], "steps": STEPS, "media": media,
         "elapsed_seconds": round(time.perf_counter() - started, 1),
     }, separators=(",", ":")), flush=True)
-    del final_audio, audio_latents, result, pipe
+    del generated_audio_latents, audio_latents, result, pipe
     gc.collect()
 
 
