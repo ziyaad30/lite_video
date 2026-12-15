@@ -969,7 +969,7 @@ The future reusable `video_pipeline` must preserve the strict five-stage non-ove
 ## 2026-12-16 — First ComfyUI conditioning node
 - Added conditioning/comfy_node.py and registered Sulphur 2 Text Conditioning from root nodes.py.
 - Inputs: multiline prompt. Outputs: ComfyUI CONDITIONING plus a STRING diagnostics value suitable for Preview as Text.
-- The node reads all model paths from management/settings.py. Gemma encoding and connector execution run in a spawned worker; the worker transfers only CPU conditioning tensors back and exits, preventing llama.cpp/Gemma residency from overlapping the later sampler stage.
+- The user selects all three model assets through ComfyUI dropdowns: Gemma GGUF from models/text_encoders, aggregate connector projection safetensors from models/clip, and the Sulphur 2 GGUF connector-weight source from models/diffusion_models. The node discovers files through ComfyUI folder_paths; no absolute model paths are read from management/settings.py. GEMMA_N_GPU_LAYERS remains a runtime tuning setting. Gemma encoding and connector execution run in a spawned worker; only CPU conditioning tensors return and the worker exits before downstream sampling.
 - ComfyUI owns prompt caching. IS_CHANGED additionally fingerprints the configured model assets by path, size, and modification time; sampler settings are not inputs to this node.
 - Updated the conditioning module's settings import to work when loaded as a ComfyUI package.
 - Not yet locally tested. In particular, the configured Sulphur 2 GGUF must be verified to contain connector tensors compatible with the existing 2.3 aggregate projection/connector implementation. Do not treat registration or static review as a successful real conditioning run.
