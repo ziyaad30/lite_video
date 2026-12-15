@@ -66,8 +66,8 @@ class I2VPipelineConfig:
     safety_free_mib: int = 512
     blocks: str = DEFAULT_BLOCKS
     output_dir: Path = Path("outputs/generated")
-    lora_path: Path | None = None
-    lora_scale: float = 1.0
+    lora_path: Path | str | list[Path | str] | tuple[Path | str, ...] | None = None
+    lora_scale: float | list[float] | tuple[float, ...] = 1.0
 
 
 class I2VPipeline:
@@ -157,8 +157,8 @@ class I2VPipeline:
             vae=Path(c.video_vae),
             audio_vae=Path(c.audio_vae),
             output=output,
-            lora_path=([str(path) for path in selected_lora] if isinstance(selected_lora, (list, tuple)) else str(selected_lora)) if selected_lora else None,
-            lora_scale=float(selected_lora_scale),
+            lora_path=([str(path) for path in selected_lora] if isinstance(selected_lora, (list, tuple)) else str(selected_lora)) if selected_lora is not None else None,
+            lora_scale=selected_lora_scale,
         )
         capture = _ProgressCapture(progress_callback, cancel_callback)
         try:
