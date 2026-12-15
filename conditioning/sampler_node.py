@@ -36,7 +36,7 @@ class CustomSulphur2Sampler:
 
     @classmethod
     def IS_CHANGED(cls, conditioning, video_latent, audio_latent, sulphur2_model,
-                   steps, seed, frame_rate, safety_free_mib, unique_id):
+                   steps, seed, frame_rate, safety_free_mib, unique_id=None):
         del conditioning, video_latent, audio_latent, steps, seed, frame_rate, safety_free_mib, unique_id
         try:
             path = _resolve_model("diffusion_models", "diffusion_models", sulphur2_model, (".gguf",))
