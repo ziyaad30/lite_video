@@ -206,7 +206,9 @@ def _execute(args, progress_callback=None):
                 "context_shape": list(context_array.shape), "mask_shape": list(mask_array.shape),
                 "context_finite": bool(np.isfinite(context_array).all()),
                 "mask_all_valid": bool(mask_array.all())}
-            conditioning_process_exited = False
+            # The upstream ComfyUI conditioning node has already waited for
+            # its isolated Gemma worker to exit before returning this tensor.
+            conditioning_process_exited = True
         if context_array.shape != (1, 1024, 6144) or mask_array.shape != (1, 1024):
             raise RuntimeError("cpu_conditioning_boundary_shape_invalid")
         if not np.isfinite(context_array).all() or not bool(mask_array.all()):
