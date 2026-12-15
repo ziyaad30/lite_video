@@ -685,3 +685,8 @@
 - The sampler translates the pipeline's internal cancellation signal back into ComfyUI's native `InterruptProcessingException`, preserving normal queue-cancel behavior and preventing cancelled latents from being returned as successful outputs.
 - Code commits: `eeb9230`, `bac4695`.
 - Local queue-cancel behavior still needs verification in ComfyUI.
+
+
+## Sampler seed range
+
+- [x] Declare the full unsigned 64-bit seed range on the Custom Sulphur 2 Sampler input; use a representative long default seed. Local ComfyUI randomization behavior remains to be verified.
