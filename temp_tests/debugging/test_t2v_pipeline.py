@@ -23,7 +23,7 @@ from VAE.standalone_audio_vae.runtime import StandaloneAudioVAE
 from VAE.standalone_video_vae.runtime import StandaloneVideoVAE
 
 FPS = 24.0
-WIDTH, HEIGHT, STEPS = 256, 256, 1
+WIDTH, HEIGHT, STEPS = 512, 288, 2
 DEFAULT_PROMPT = "The person speaks the audio with accurate lip sync."
 OUTPUT = Path("outputs/generated/audio_reference_lipsync.mp4")
 AUDIO_DECODE_RATE = 44100
