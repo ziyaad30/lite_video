@@ -136,8 +136,9 @@ class T2VPipeline:
             raise ValueError("num_inference_steps_must_be_positive_integer")
         if min(values["width"],values["height"],values["frames"]) <= 0 or values["fps"] <= 0:
             raise ValueError("video_geometry_must_be_positive")
-        output = (Path(output_path) if output_path else
-                  (Path(c.output_dir) / "t2v.mp4" if output_type == "path" and decode_output else None))
+        output = (None if not decode_output else
+                  (Path(output_path) if output_path else
+                   (Path(c.output_dir) / "t2v.mp4" if output_type == "path" else None)))
         selected_lora = c.lora_path if lora_path is None else lora_path
         selected_lora_scale = c.lora_scale if lora_scale is None else lora_scale
         args=SimpleNamespace(prompt=prompt,gemma=str(c.gemma),projection=str(c.connector),
