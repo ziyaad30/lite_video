@@ -1,13 +1,14 @@
 """ComfyUI text-conditioning node for the Sulphur 2 pipeline.
 
 Model files are selected by the user and discovered through ComfyUI's
-registered model directories. Gemma/llama.cpp runs in a spawned process.
+registered model directories. Gemma/llama.cpp runs in a standalone Python subprocess.
 """
 from __future__ import annotations
 
 import io
 import json
-import multiprocessing
+import subprocess
+import sys
 import os
 from pathlib import Path
 
@@ -57,47 +58,6 @@ def _resolve_model(folder_type: str, required_directory: str,
     raise FileNotFoundError(
         f"Selected model was not found in ComfyUI/models/{required_directory}/: {selection}"
     )
-
-
-def _conditioning_worker(connection, prompt: str, gemma_path: str,
-                         projection_path: str, gguf_path: str,
-                         gpu_layers: int) -> None:
-    """Run the heavyweight Gemma/connector stage in an isolated process."""
-    try:
-        import torch
-        from .conditioning_v23 import encode_prompt_v23
-
-        result = encode_prompt_v23(
-            prompt=prompt,
-            gemma_path=gemma_path,
-            projection_path=projection_path,
-            gguf_path=gguf_path,
-            gpu_layers=gpu_layers,
-        )
-        cpu_result = []
-        for tensor, metadata in result:
-            cpu_tensor = tensor.detach().to(device="cpu").contiguous()
-            cpu_metadata = {
-                key: (value.detach().to(device="cpu").contiguous()
-                      if isinstance(value, torch.Tensor) else value)
-                for key, value in metadata.items()
-            }
-            cpu_result.append([cpu_tensor, cpu_metadata])
-
-        buffer = io.BytesIO()
-        torch.save(cpu_result, buffer)
-        connection.send_bytes(b"OK\0" + buffer.getvalue())
-    except BaseException as exc:
-        message = json.dumps({
-            "error": type(exc).__name__,
-            "message": str(exc)[:500],
-        }).encode("utf-8")
-        try:
-            connection.send_bytes(b"ERR\0" + message)
-        except (BrokenPipeError, EOFError, OSError):
-            pass
-    finally:
-        connection.close()
 
 
 def _asset_signature(path: Path) -> tuple:
@@ -177,32 +137,24 @@ class Sulphur2TextConditioning:
             "diffusion_models", "diffusion_models", sulphur2_model, (".gguf",)
         )
 
-        context = multiprocessing.get_context("spawn")
-        receive_conn, send_conn = context.Pipe(duplex=False)
-        process = context.Process(
-            target=_conditioning_worker,
-            args=(
-                send_conn,
-                prompt,
-                str(gemma_path),
-                str(projection_path),
-                str(gguf_path),
-                int(settings.GEMMA_N_GPU_LAYERS),
-            ),
-            name="Sulphur2-Gemma-Conditioning",
+        worker_script = Path(__file__).with_name("worker.py")
+        request = json.dumps({
+            "prompt": prompt, "gemma_path": str(gemma_path),
+            "projection_path": str(projection_path), "gguf_path": str(gguf_path),
+            "gpu_layers": int(settings.GEMMA_N_GPU_LAYERS),
+        }).encode("utf-8")
+        completed = subprocess.run(
+            [sys.executable, str(worker_script)], input=request,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            cwd=str(worker_script.parents[1]), check=False,
         )
-        process.start()
-        send_conn.close()
-        try:
-            payload = receive_conn.recv_bytes()
-        except EOFError as exc:
-            process.join()
+        payload = completed.stdout
+        if not payload:
+            detail = completed.stderr.decode("utf-8", errors="replace")[-500:]
             raise RuntimeError(
-                f"Conditioning worker exited without a result (exit code {process.exitcode})."
-            ) from exc
-        finally:
-            receive_conn.close()
-            process.join()
+                f"Conditioning subprocess returned no result "
+                f"(exit code {completed.returncode}): {detail}"
+            )
 
         if payload.startswith(b"ERR\0"):
             error = json.loads(payload[4:].decode("utf-8"))
@@ -223,7 +175,7 @@ class Sulphur2TextConditioning:
             "dtype": str(tensor.dtype),
             "device": str(tensor.device),
             "finite": bool(torch.isfinite(tensor).all().item()),
-            "gemma_process_exitcode": process.exitcode,
+            "gemma_process_exitcode": completed.returncode,
             "conditioning_device": "cpu",
         }, separators=(",", ":"))
         return (conditioning, diagnostics)
