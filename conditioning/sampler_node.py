@@ -22,7 +22,7 @@ class CustomSulphur2Sampler:
                 "audio_latent": ("LATENT",),
                 "sulphur2_model": (models or ["<no GGUF models found in models/diffusion_models>"],),
                 "steps": ("INT", {"default": 4, "min": 1}),
-                "seed": ("INT", {"default": 1234, "min": 0}),
+                "seed": ("INT", {"default": 874085480483534, "min": 0, "max": 0xFFFFFFFFFFFFFFFF}),
                 "frame_rate": ("FLOAT", {"default": 24.0, "min": 0.1, "max": 120.0}),
                 "safety_free_mib": ("INT", {"default": 512, "min": 0, "max": 16384}),
             },
