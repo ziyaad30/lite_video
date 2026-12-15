@@ -599,3 +599,10 @@ The earlier single-pass design was incorrect: an all-zero audio noise mask prese
 - [x] Keep ordinary no-reference T2V on its original single-pass sampler path.
 - [x] Update the real-WAV harness to decode and mux only the second-pass Sulphur-generated audio, never the supplied reference WAV.
 - [ ] Local GTX 1650 run pending. Verify finite updates in both passes, generated audio differs from reference latent, output duration, and audible AV alignment. Do not claim lip-sync success until reviewed.
+
+
+### Audio-reference timestep correction after block-16 FFN failure (2026-12-15)
+
+- [x] Corrected the two-pass mask implementation: a zero noise mask preserves latent values but does not set that modality's transformer timestep to zero. ComfyUI uses the same current sigma for both AV streams; the mask controls the latent blend, not timestep/AdaLN routing.
+- [x] Both modalities now receive the current sigma for main, prompt, AV scale/shift, AV gate, and output-head timestep paths in both passes.
+- [ ] Rerun the same real-WAV test. If FFN non-finite recurs, capture whether video or audio FFN first becomes non-finite and which pass/step/block; do not change sampler equations without that evidence.
