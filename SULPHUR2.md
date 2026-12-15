@@ -718,3 +718,13 @@ This confirms that real Gemma capture, projection, and Sulphur connector conditi
 - Production latent geometry: video [1,128,10,9,16] / 1,440 tokens; audio [1,8,76,16] / 76 tokens.
 - Both projection outputs are finite FP16. Peak CUDA allocated: 53,016,576 bytes (~50.6 MiB).
 - This verifies the corrected shared projection module used by both reusable pipelines. Next validation is an actual I2V job launched from `beta_app.py`.
+
+
+### Beta app I2V retry — AdaLN BF16 loading fix
+
+- The reusable I2V pipeline passed image encoding and cached text conditioning, then failed at the first sampling step with `expected_f32:adaln_single.emb.timestep_embedder.linear_1.weight`.
+- Cause: `pipelines/runtime/adaln_timestep.py:tensor_cpu` still accepted only F32, while the real Sulphur AdaLN timestep-embedder weights are BF16. The standalone engine implementation already handled BF16, but the reusable pipeline copy had not been brought into parity.
+- Fix: the reusable pipeline now restores GGUF BF16 byte payloads to their original 16-bit bit patterns, converts them to float32 for CPU staging, retains the F32 path, rejects unsupported tensor types, validates BF16 payload sizes, and checks finiteness.
+- Code commit: `862801d7a37ff891ba06d6e187d36cf8f4101091`.
+- The previous I2V attempt did not enter transformer sampling; no generation result is inferred.
+- Next validation: retry the same I2V job in `beta_app.py`. No separate test is required before this retry.
