@@ -646,3 +646,14 @@ This confirms that real Gemma capture, projection, and Sulphur connector conditi
 - Peak CUDA allocated 260,217,344 bytes (~248.2 MiB); peak reserved 482,344,960 bytes (~460 MiB); largest single GPU matrix 128 MiB; minimum free VRAM ~2.75 GiB.
 - Process RSS peaked at ~2.66 GiB; minimum system available RAM ~5.64 GiB.
 - GPU block weights released at every boundary; final cleanup returned allocated VRAM to ~9.1 MiB. Runtime 73.690 seconds.
+
+
+
+### Production-geometry 48-block command — harness failure; fixed
+
+- The attempted command used `--blocks all`, but `parse_blocks()` accepted only comma-separated integer indices and raised `ValueError` before any transformer block ran. This was a test-harness argument-parsing defect, not a model/VRAM failure.
+- The exception handler then raised a second `NameError`: the timer was stored as `args.started` while the handler referenced an undefined local `started`.
+- Fix: `parse_blocks("all")` now expands to block indices 0–47; invalid values produce a concise, explicit argument error. The timer is now initialised as a local before entering the guarded execution path, so error reporting cannot mask the original exception.
+- Fix commit: `65f67ff`.
+- No transformer execution occurred in the failed attempt. No model result should be inferred from it.
+- Next command: rerun the same requested production-geometry 48-block test after pulling the fix.
