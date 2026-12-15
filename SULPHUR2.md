@@ -832,3 +832,12 @@ This confirms that real Gemma capture, projection, and Sulphur connector conditi
 - Adjusted the smoke-test defaults after review: 512x288 (16:9) at 2 steps. This avoids the square 256x256/one-step setting while keeping the test substantially lighter than 608x320/4 steps.
 - Audio duration remains authoritative; the current 3-second reference at 24 FPS targets 73 frames.
 - Code commit: `840e18fde6861d095bbfc59ed8d985b67990be71`.
+
+
+## Audio-reference latent preservation correction — 2026-12-15
+
+- First local run failed after sampling at the exact-preservation assertion: `audio_reference_latents_changed:0.0019378662`.
+- Cause: the encoded reference was FP32, but the transformer-stage working copy was cast to FP16. The sampler correctly held that FP16 working copy fixed; however, the pipeline returned the FP16-rounded values converted back to FP32, which differed from the original encoded reference.
+- Fix: retain a detached CPU clone of the original reference latent, use a separate FP16 device copy only for transformer conditioning, and return the untouched CPU clone as the final audio latent. This keeps the source reference exact while preserving the transformer's existing FP16 execution path.
+- Code commit: `7bef278cb7469116ba58820f72352b2fc9787296`.
+- The previous run did not reach video decoding or muxing. The corrected exact-preservation check and full audio-reference generation remain pending local validation.
