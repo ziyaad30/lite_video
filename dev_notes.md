@@ -1079,3 +1079,8 @@ The future reusable `video_pipeline` must preserve the strict five-stage non-ove
 - The sampler translates the pipeline's internal cancellation signal back into ComfyUI's native `InterruptProcessingException`, preserving normal queue-cancel behavior and preventing cancelled latents from being returned as successful outputs.
 - Code commits: `eeb9230`, `bac4695`.
 - Local queue-cancel behavior still needs verification in ComfyUI.
+
+
+## 2026-12-16 — Sampler seed range
+
+The sampler seed input omitted `max`, leaving ComfyUI's integer widget without the intended full seed range. Updated it to `0..0xFFFFFFFFFFFFFFFF` and changed the default from `1234` to a representative 15-digit seed. This is a source-level correction; the user's local ComfyUI UI still needs to confirm randomized values are long.
