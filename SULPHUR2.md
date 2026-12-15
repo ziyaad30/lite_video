@@ -767,3 +767,12 @@ This confirms that real Gemma capture, projection, and Sulphur connector conditi
 - It no longer runs after every block. The existing per-block GPU cleanup/finite checks are unchanged.
 - Commit: `861c0509500c0f73a8b1e0a1edfbd46fc82206d3`.
 - Runtime verification is pending.
+
+
+## I2V working-set trim interval correction
+
+- Corrected both `pipelines/runtime/i2v_core.py` (reusable I2V pipeline) and `engine/i2v_pipeline.py` to follow the established seven-block cadence.
+- Windows `trim_working_set()` now runs after each 7 completed transformer block executions, using the cumulative completed-pair counter across sampling steps, rather than after every block.
+- Per-block CUDA cleanup, synchronization, finite checks, and allocation-baseline checks remain unchanged. A final-boundary trim is not added by this change.
+- Code commits: `db8ab118fff6e538483ca17cc5d1d1c0399a2a59`, `21c192ba50eacdfaf112e07366992a604fc8c248`.
+- Runtime timing has not yet been verified.
