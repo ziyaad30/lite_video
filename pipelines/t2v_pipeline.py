@@ -282,7 +282,15 @@ def _execute(args, progress_callback=None):
             ).contiguous()
         else:
             audio_latent = torch.randn(audio_shape, device=device, dtype=dtype)
+        # SetLatentNoiseMask(SolidMask(value=0)) semantics for the reference
+        # lane: zero means preserve the encoded audio latent without adding noise.
+        # A separate generated-audio lane is retained for this first diagnostic
+        # so the model's generated audio can be heard before any original-audio mux.
         audio_condition_latent = audio_latent if audio_reference_mode else None
+        audio_reference_noise_mask = (
+            torch.zeros_like(audio_condition_latent[:, :1, :, :1])
+            if audio_reference_mode else None
+        )
         audio_sample = torch.randn(audio_shape, device=device, dtype=dtype) if audio_reference_mode else audio_latent
         video_sample = video_latent
         context_video_clean = context_video_noise = None
@@ -385,7 +393,16 @@ def _execute(args, progress_callback=None):
                 video_sample[:, :, :context_video_count].copy_(context_video_clean + sigma * context_video_noise)
                 audio_sample[:, :, :context_audio_count].copy_(context_audio_clean + sigma * context_audio_noise)
             video_tokens_in = video_sample.permute(0, 2, 3, 4, 1).reshape(1, video_tokens, 128)
-            audio_model_input = audio_condition_latent if audio_reference_mode else audio_sample
+            if audio_reference_mode:
+                # Apply the reference noise mask to the conditioning lane:
+                # mask=0 selects the clean encoded reference at every sigma.
+                # The independent audio_sample remains the denoised output lane.
+                audio_model_input = (
+                    audio_condition_latent * (1.0 - audio_reference_noise_mask)
+                    + audio_sample * audio_reference_noise_mask
+                )
+            else:
+                audio_model_input = audio_sample
             audio_tokens_in = audio_model_input.permute(0, 2, 1, 3).reshape(1, audio_tokens, 128)
             video = project(video_tokens_in, input_tensors["patchify_proj.weight"],
                             input_tensors["patchify_proj.bias"], device)
@@ -510,7 +527,7 @@ def _execute(args, progress_callback=None):
         audio_latent_cpu = audio_sample.detach().to(device="cpu", dtype=torch.float32).contiguous()
         del video_sample, audio_sample, v_context, a_context
         if audio_condition_latent is not None:
-            del audio_condition_latent
+            del audio_condition_latent, audio_reference_noise_mask
         del tensors, input_tensors, video_grid, video_rope, audio_bounds, audio_rope
         del video_cross_bounds, video_cross_rope
         block_tensor_index = None
@@ -571,6 +588,9 @@ def _execute(args, progress_callback=None):
                 "cfg": False, "norm_eps": norm_eps,
                 "all_steps_finite": output_finite, "all_steps_updated_both_modalities": latents_updated,
                 "audio_reference_fixed": audio_reference_mode,
+                "audio_reference_noise_mask": "all_zero" if audio_reference_mode else None,
+                "audio_reference_preserved_in_conditioning": audio_reference_mode,
+                "generated_audio_uses_separate_denoised_lane": audio_reference_mode,
                 "step_summaries": step_summaries},
             "block_step_pairs_completed": completed_pairs,
             "block_step_pairs_total": total_pairs,
