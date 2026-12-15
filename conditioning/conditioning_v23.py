@@ -19,7 +19,10 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 from gguf import GGUFReader, dequantize
-try:\n    from ..management.settings import GEMMA_N_BATCH, GEMMA_N_CTX\nexcept ImportError:\n    from management.settings import GEMMA_N_BATCH, GEMMA_N_CTX
+try:
+    from ..management.settings import GEMMA_N_BATCH, GEMMA_N_CTX
+except ImportError:
+    from management.settings import GEMMA_N_BATCH, GEMMA_N_CTX
 from llama_cpp import Llama, llama_cpp as binding
 from safetensors import safe_open
 
