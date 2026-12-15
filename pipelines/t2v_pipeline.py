@@ -99,9 +99,13 @@ class T2VPipeline:
                  progress_callback=None, cancel_callback=None,
                  lora_path=None, lora_scale=None, return_latents=False,
                  video_context_latents=None, audio_context_latents=None,
-                 video_position_start_index=0, audio_position_start_index=0, decode_output=True):
-        if not isinstance(prompt, str) or not prompt.strip():
+                 video_position_start_index=0, audio_position_start_index=0, decode_output=True,
+                 conditioning_data=None, video_latent=None, audio_latent=None,
+                 video_noise_mask=None):
+        if conditioning_data is None and (not isinstance(prompt, str) or not prompt.strip()):
             raise ValueError("prompt_must_be_non_empty")
+        if prompt is None:
+            prompt = ""
         if output_type not in {"np", "pt", "path"}:
             raise ValueError("output_type_must_be_one_of_np_pt_path")
         c=self.config
@@ -133,7 +137,9 @@ class T2VPipeline:
             audio_context_latents=audio_context_latents,
             video_position_start_index=int(video_position_start_index),
             audio_position_start_index=int(audio_position_start_index),
-            decode_output=bool(decode_output))
+            decode_output=bool(decode_output), conditioning_data=conditioning_data,
+            video_latent=video_latent, audio_latent=audio_latent,
+            video_noise_mask=video_noise_mask)
         capture=_ProgressCapture(progress_callback, cancel_callback)
         with GPU_EXECUTION_LOCK:
             with contextlib.redirect_stderr(capture):
@@ -187,15 +193,23 @@ def _execute(args, progress_callback=None):
 
         # Stage 1: conditioning subprocess must terminate before transformer
         # reader/model access begins. It returns only CPU tensors.
-        context_array, mask_array, conditioning_info = run_conditioning_isolated(
-            args.prompt, str(args.gemma), str(args.projection),
-            str(args.gguf), args.gpu_layers,
-        )
+        if args.conditioning_data is None:
+            context_array, mask_array, conditioning_info = run_conditioning_isolated(
+                args.prompt, str(args.gemma), str(args.projection),
+                str(args.gguf), args.gpu_layers,
+            )
+            conditioning_process_exited = True
+        else:
+            context_array, mask_array = args.conditioning_data
+            conditioning_info = {"external_conditioning": True,
+                "context_shape": list(context_array.shape), "mask_shape": list(mask_array.shape),
+                "context_finite": bool(np.isfinite(context_array).all()),
+                "mask_all_valid": bool(mask_array.all())}
+            conditioning_process_exited = False
         if context_array.shape != (1, 1024, 6144) or mask_array.shape != (1, 1024):
             raise RuntimeError("cpu_conditioning_boundary_shape_invalid")
         if not np.isfinite(context_array).all() or not bool(mask_array.all()):
             raise RuntimeError("cpu_conditioning_boundary_data_invalid")
-        conditioning_process_exited = True
         print(json.dumps({"event":"stage","stage":"sampling","progress":0.00}),file=sys.stderr,flush=True)
         if args.lora_path is not None:
             print(f"[LoRA] Loading adapter: {args.lora_path}", file=sys.stderr, flush=True)
@@ -224,19 +238,52 @@ def _execute(args, progress_callback=None):
         if str(config.get("rope_type", "split")) != "split":
             raise RuntimeError("unsupported_checkpoint_rope_type")
 
-        video_cfg = checkpoint_config(video_vae_path, "video")
-        audio_cfg = checkpoint_config(audio_vae_path, "audio")
-        geometry = build_geometry(frames_count, fps, width, height, video_cfg, audio_cfg)
-        video_shape = tuple(geometry["video"]["latent_shape"])
-        audio_shape = tuple(geometry["audio"]["latent_shape"])
-        video_tokens = int(geometry["video"]["transformer_tokens"])
-        audio_tokens = int(audio_shape[2])
+        if args.video_latent is None:
+            if args.audio_latent is not None:
+                raise ValueError("video_and_audio_latents_must_be_provided_together")
+            video_cfg = checkpoint_config(video_vae_path, "video")
+            audio_cfg = checkpoint_config(audio_vae_path, "audio")
+            geometry = build_geometry(frames_count, fps, width, height, video_cfg, audio_cfg)
+            video_shape = tuple(geometry["video"]["latent_shape"])
+            audio_shape = tuple(geometry["audio"]["latent_shape"])
+            video_tokens = int(geometry["video"]["transformer_tokens"])
+            audio_tokens = int(audio_shape[2])
+        else:
+            if args.audio_latent is None:
+                raise ValueError("video_and_audio_latents_must_be_provided_together")
+            video_shape, audio_shape = tuple(args.video_latent.shape), tuple(args.audio_latent.shape)
+            if (len(video_shape) != 5 or len(audio_shape) != 4 or video_shape[:2] != (1,128)
+                    or audio_shape[:2] != (1,8) or audio_shape[3] != 16):
+                raise ValueError("invalid_comfy_video_or_audio_latent_shape")
+            frames_count = (video_shape[2] - 1) * 8 + 1
+            height, width = video_shape[3] * 32, video_shape[4] * 32
+            if frames_count < 9 or (frames_count - 9) % 8:
+                raise ValueError("video_latent_temporal_length_must_map_to_9_plus_8k_frames")
+            video_tokens, audio_tokens = int(np.prod(video_shape[2:])), int(audio_shape[2])
         tensors = index_tensors(reader)
         adaln.DEVICE, adaln.DTYPE = device, dtype
 
         torch.manual_seed(args.seed)
-        video_latent = torch.randn(video_shape, device=device, dtype=dtype)
-        audio_latent = torch.randn(audio_shape, device=device, dtype=dtype)
+        if args.video_latent is None:
+            video_latent = torch.randn(video_shape, device=device, dtype=dtype)
+            audio_latent = torch.randn(audio_shape, device=device, dtype=dtype)
+            video_clean = video_noise = video_mask = None
+        else:
+            video_clean = torch.as_tensor(args.video_latent, device=device, dtype=dtype).contiguous()
+            audio_clean = torch.as_tensor(args.audio_latent, device=device, dtype=dtype).contiguous()
+            video_mask = (torch.ones((1,1,video_shape[2],1,1), device=device, dtype=dtype)
+                          if args.video_noise_mask is None else
+                          torch.as_tensor(args.video_noise_mask, device=device, dtype=dtype).contiguous())
+            try:
+                torch.broadcast_shapes(tuple(video_mask.shape), video_shape)
+            except RuntimeError as exc:
+                raise ValueError("video_noise_mask_not_broadcastable") from exc
+            if (not bool(torch.isfinite(video_mask).all().item())
+                    or bool((video_mask < 0).any().item()) or bool((video_mask > 1).any().item())):
+                raise ValueError("video_noise_mask_must_be_finite_between_zero_and_one")
+            video_noise, audio_noise = torch.randn_like(video_clean), torch.randn_like(audio_clean)
+            video_latent = video_clean + video_noise * video_mask
+            audio_latent = audio_clean + audio_noise
         video_sample, audio_sample = video_latent, audio_latent
         context_video_clean = context_video_noise = None
         context_audio_clean = context_audio_noise = None
@@ -332,6 +379,8 @@ def _execute(args, progress_callback=None):
         latents_updated = False
 
         for step_index, (sigma, sigma_next) in enumerate(zip(sigmas[:-1], sigmas[1:]), 1):
+            if video_clean is not None:
+                video_sample.copy_(video_sample * video_mask + (video_clean + sigma * video_noise) * (1.0 - video_mask))
             if context_video_count:
                 video_sample[:, :, :context_video_count].copy_(context_video_clean + sigma * context_video_noise)
                 audio_sample[:, :, :context_audio_count].copy_(context_audio_clean + sigma * context_audio_noise)
@@ -445,6 +494,8 @@ def _execute(args, progress_callback=None):
             del v_t, a_t, v_av_scale_t, a_av_scale_t, v_av_gate_t, a_av_gate_t
             del outputs, specs
             video_sample, audio_sample = video_next, audio_next
+            if video_clean is not None:
+                video_sample.copy_(video_sample * video_mask + (video_clean + sigma_next * video_noise) * (1.0 - video_mask))
             if context_video_count:
                 video_sample[:, :, :context_video_count].copy_(context_video_clean + sigma_next * context_video_noise)
                 audio_sample[:, :, :context_audio_count].copy_(context_audio_clean + sigma_next * context_audio_noise)
