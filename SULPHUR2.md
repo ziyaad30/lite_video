@@ -788,15 +788,4 @@ This confirms that real Gemma capture, projection, and Sulphur connector conditi
 - Visual result: FAIL. User screenshots show the initial five seconds are visually coherent, while the appended three seconds have severe colour distortion (red/orange clipping) and horizontal banding. The failure begins at the extension boundary.
 - The exact context-prefix equality check proves only that the retained prefix was copied unchanged; it does not validate the newly generated suffix. Finite latent checks and successful VAE decode likewise do not establish visual quality.
 - Current evidence does not yet isolate the cause. The continuation uses the same two-step sigma schedule as the initial pass, a new seed, fixed-noise context preservation, and absolute temporal RoPE offsets. Do not label this a successful extension.
-- Next diagnostic must distinguish whether the appended latent suffix is already out-of-distribution before VAE decode or whether the issue appears during merged-sequence decoding. Capture compact per-section latent statistics (min/max/mean/std and finite status) for the initial sequence, preserved context, and appended suffix; compare a continuation-only decode against the merged decode without writing intermediate latent tensors to disk. Keep the initial five-second output as the control.
-
-
-### Latent-tail visual isolation diagnostic — implemented
-
-- Updated only the isolated harness `temp_tests/debugging/test_t2v_pipeline.py`; production T2V/I2V paths are unchanged.
-- The next run reports compact min/max/mean/std/finite statistics for initial video/audio latents, preserved context, and newly appended suffix latents.
-- It also decodes the continuation sequence by itself to `outputs/generated/latent_extend_continuation_only.mp4`, then decodes the merged timeline as before. This separates a suffix-latent/model-generation problem from a merged-sequence VAE temporal-boundary problem.
-- No intermediate latent tensors are written to disk.
-- The harness has a top-of-file reminder to read `TODO.md` and `dev_notes.md` before editing project files.
-- Next single test: `python temp_tests\\debugging\\test_t2v_pipeline.py --prompt "A small red fox walks through a snowy forest at sunrise."`.
-- The additional decode increases runtime; inspect the continuation-only video and compact latent statistics alongside the merged result before changing production code.
+- The latent-tail extension remains a known visual failure; no active diagnostic harness is retained.
