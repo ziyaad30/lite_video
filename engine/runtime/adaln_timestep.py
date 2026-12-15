@@ -56,13 +56,19 @@ def tensor_cpu(tensor):
     tensor_type = str(tensor.tensor_type.name)
     if tensor_type not in ("F32", "BF16"):
         raise RuntimeError("unsupported_adaln_tensor_type:" + tensor_type + ":" + str(tensor.name))
-    arr = np.asarray(tensor.data).reshape(shape_of(tensor))
-    # NumPy BF16 arrays are not consistently accepted by torch.from_numpy.
-    # Convert BF16 values to F32 on CPU, then stage them to the existing
-    # FP16 execution dtype in stage_f16().
+    arr = np.asarray(tensor.data)
+    logical_shape = shape_of(tensor)
     if tensor_type == "BF16":
-        arr = arr.astype(np.float32)
-    elif not arr.flags.writeable:
+        # GGUFReader exposes BF16 payloads as raw uint8 bytes (two bytes per
+        # logical value), not as a NumPy BF16 dtype. Reinterpret each pair of
+        # bytes as its original 16-bit BF16 bit pattern before conversion.
+        if arr.nbytes != math.prod(logical_shape) * 2:
+            raise RuntimeError("bf16_payload_size_mismatch:" + str(tensor.name))
+        bits = arr.view(np.uint16).reshape(logical_shape)
+        values = torch.from_numpy(np.array(bits, copy=True)).view(torch.bfloat16)
+        return values.to(dtype=torch.float32)
+    arr = arr.reshape(logical_shape)
+    if not arr.flags.writeable:
         arr = np.array(arr, copy=True)
     return torch.from_numpy(arr)
 
