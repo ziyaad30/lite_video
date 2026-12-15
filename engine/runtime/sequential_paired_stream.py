@@ -280,6 +280,43 @@ def execute_block(reader, block, video, audio, v_context, a_context,
     return video_next, audio_next, max_matrix_bytes
 
 
+def build_real_timestep_modulations(reader, device, dtype):
+    """Run the eight checkpoint AdaLN MLPs once and share their outputs across blocks."""
+    from engine.runtime.adaln_timestep import read_config, index_tensors, run_adaln
+    from engine.runtime.adaln_timestep import VIDEO_TIMESTEP, AUDIO_TIMESTEP, VIDEO_SIGMA, AUDIO_SIGMA
+    config = read_config(reader)
+    if not bool(config.get("cross_attention_adaln", False)): raise RuntimeError("checkpoint_cross_attention_adaln_disabled")
+    if not bool(config.get("use_prompt_adaln_single", True)): raise RuntimeError("prompt_adaln_disabled")
+    tscale = float(config.get("timestep_scale_multiplier", 1000.0))
+    avscale = float(config.get("av_ca_timestep_scale_multiplier", 1.0))
+    if tscale == 0 or not torch.isfinite(torch.tensor([tscale, avscale])).all(): raise RuntimeError("invalid_timestep_scale_config")
+    av_factor = avscale / tscale
+    tensors = index_tensors(reader)
+    specs = (("video_main", "adaln_single", 4096, 9, VIDEO_TIMESTEP * tscale),
+             ("audio_main", "audio_adaln_single", 2048, 9, AUDIO_TIMESTEP * tscale),
+             ("video_prompt", "prompt_adaln_single", 4096, 2, VIDEO_SIGMA * tscale),
+             ("audio_prompt", "audio_prompt_adaln_single", 2048, 2, AUDIO_SIGMA * tscale),
+             ("video_av", "av_ca_video_scale_shift_adaln_single", 4096, 4, VIDEO_TIMESTEP * tscale),
+             ("audio_av", "av_ca_audio_scale_shift_adaln_single", 2048, 4, AUDIO_TIMESTEP * tscale),
+             ("a2v_gate", "av_ca_a2v_gate_adaln_single", 4096, 1, AUDIO_SIGMA * tscale * av_factor),
+             ("v2a_gate", "av_ca_v2a_gate_adaln_single", 2048, 1, VIDEO_SIGMA * tscale * av_factor))
+    outputs = {}
+    for label, prefix, width, coefficient, timestep in specs:
+        value = run_adaln(tensors, prefix, width, coefficient, timestep)
+        outputs[label] = value.to(device=device, dtype=dtype)
+        del value
+        torch.cuda.synchronize()
+        gc.collect()
+    result = {"video_t": outputs["video_main"], "audio_t": outputs["audio_main"],
+              "video_prompt_t": outputs["video_prompt"], "audio_prompt_t": outputs["audio_prompt"],
+              "video_av_scale_t": outputs["video_av"].reshape(1, 1, 4 * 4096),
+              "audio_av_scale_t": outputs["audio_av"].reshape(1, 1, 4 * 2048),
+              "video_av_gate_t": outputs["a2v_gate"], "audio_av_gate_t": outputs["v2a_gate"]}
+    if not all(bool(torch.isfinite(v).all().item()) for v in result.values()): raise RuntimeError("non_finite_real_timestep_modulation")
+    return result, {"real_gguf_adaln": True, "timestep_scale_multiplier": tscale,
+                    "av_ca_timestep_scale_multiplier": avscale, "prompt_adaln": True,
+                    "cross_attention_adaln": True, "outputs_finite": True}
+
 def parse_blocks(value: str) -> tuple[int, ...]:
     blocks = tuple(int(part.strip()) for part in value.split(",") if part.strip())
     if not blocks or len(set(blocks)) != len(blocks) or any(b < 0 or b >= 48 for b in blocks):
@@ -363,12 +400,22 @@ def run(args):
 
     video = torch.randn((1, args.video_tokens, VIDEO_WIDTH), device=device, dtype=dtype)
     audio = torch.randn((1, args.audio_tokens, AUDIO_WIDTH), device=device, dtype=dtype)
-    v_t = torch.randn((1, args.video_tokens, 9, VIDEO_WIDTH), device=device, dtype=dtype) * 0.01
-    a_t = torch.randn((1, args.audio_tokens, 9, AUDIO_WIDTH), device=device, dtype=dtype) * 0.01
-    v_av_scale_t = torch.zeros((1, 1, 4 * VIDEO_WIDTH), device=device, dtype=dtype)
-    a_av_scale_t = torch.zeros((1, 1, 4 * AUDIO_WIDTH), device=device, dtype=dtype)
-    v_av_gate_t = torch.zeros((1, 1, VIDEO_WIDTH), device=device, dtype=dtype)
-    a_av_gate_t = torch.zeros((1, 1, AUDIO_WIDTH), device=device, dtype=dtype)
+    timestep_modulation_info = None
+    timestep_values = None
+    if args.real_timestep_modulation:
+        timestep_values, timestep_modulation_info = build_real_timestep_modulations(reader, device, dtype)
+        v_t, a_t = timestep_values["video_t"], timestep_values["audio_t"]
+        v_prompt_t, a_prompt_t = timestep_values["video_prompt_t"], timestep_values["audio_prompt_t"]
+        v_av_scale_t, a_av_scale_t = timestep_values["video_av_scale_t"], timestep_values["audio_av_scale_t"]
+        v_av_gate_t, a_av_gate_t = timestep_values["video_av_gate_t"], timestep_values["audio_av_gate_t"]
+    else:
+        v_t = torch.randn((1, 1, 9, VIDEO_WIDTH), device=device, dtype=dtype) * 0.01
+        a_t = torch.randn((1, 1, 9, AUDIO_WIDTH), device=device, dtype=dtype) * 0.01
+        v_prompt_t = a_prompt_t = None
+        v_av_scale_t = torch.zeros((1, 1, 4 * VIDEO_WIDTH), device=device, dtype=dtype)
+        a_av_scale_t = torch.zeros((1, 1, 4 * AUDIO_WIDTH), device=device, dtype=dtype)
+        v_av_gate_t = torch.zeros((1, 1, VIDEO_WIDTH), device=device, dtype=dtype)
+        a_av_gate_t = torch.zeros((1, 1, AUDIO_WIDTH), device=device, dtype=dtype)
 
     v_grid = make_video_patch_position_grid(
         args.frames, args.latent_height, args.latent_width, fps=args.fps,
@@ -402,6 +449,7 @@ def run(args):
             reader, block, video, audio, v_context, a_context, v_t, a_t,
             v_av_scale_t, a_av_scale_t, v_av_gate_t, a_av_gate_t,
             v_grid, a_rope, v_av_rope, device, dtype, safety_bytes,
+            v_prompt_t=v_prompt_t, a_prompt_t=a_prompt_t,
         )
         torch.cuda.synchronize()
         peak_alloc = int(torch.cuda.max_memory_allocated())
@@ -455,6 +503,8 @@ def run(args):
     output_shapes = [list(video.shape), list(audio.shape)]
     del video, audio, v_context, a_context, v_t, a_t
     del v_av_scale_t, a_av_scale_t, v_av_gate_t, a_av_gate_t
+    if args.real_timestep_modulation:
+        del v_prompt_t, a_prompt_t, timestep_values
     del v_grid, a_bounds, a_rope, v_bounds, v_av_rope, reader
     gc.collect()
     torch.cuda.empty_cache()
@@ -468,6 +518,7 @@ def run(args):
         "real_full_transformer_blocks": len(completed),
         "production_conditioning": bool(args.real_conditioning),
         "conditioning": conditioning_info,
+        "real_timestep_modulation": timestep_modulation_info,
         "synthetic_inputs": [
             "initial_video_tokens", "initial_audio_tokens",
             *( [] if args.real_conditioning else ["video_text_context", "audio_text_context"] ),
@@ -505,6 +556,8 @@ def main():
     parser.add_argument("--blocks", default=None)
     parser.add_argument("--real-conditioning", action="store_true",
                         help="Use real Gemma/projection/connector text contexts.")
+    parser.add_argument("--real-timestep-modulation", action="store_true",
+                        help="Use all eight real Sulphur GGUF timestep/AdaLN modules.")
     parser.add_argument("--prompt", default="A small red fox walks through a snowy forest at sunrise.")
     parser.add_argument("--gemma", default=None)
     parser.add_argument("--projection", default=None)
