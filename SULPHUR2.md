@@ -876,3 +876,12 @@ This confirms that real Gemma capture, projection, and Sulphur connector conditi
 - Updated the real-audio harness to assert exact reference-latent preservation and separately decode/listen to the generated prediction.
 - The source workflow's video-sized all-zero SolidMask is represented after sampler mask preparation on the audio latent grid; resizing leaves its values all zero.
 - Code-only correction; no local generation result is claimed. Next test: the existing real 3-second WAV test.
+
+
+## Audio-reference joint AV correction — 2026-12-15
+
+- The previous "generated audio prediction" was only a per-step model prediction from the noisy reference latent, not an independent denoising trajectory. Treating it as generated output was incorrect.
+- Removed that separate diagnostic output. Reference audio participates in the same AV transformer execution as video at each sigma. The model's audio velocity is computed jointly, then the all-zero audio mask restores the exact encoded reference latent; video follows its normal sampler update.
+- The test harness now decodes and muxes the preserved reference audio latent, which is the correct output for a zero-mask reference-audio workflow. This is audio-conditioned video generation, not audio replacement/synthesis.
+- Ordinary T2V without an audio reference retains its prior sampler path.
+- Code and harness updated; no local Windows run is claimed. Next validation is one real 3-second audio-reference test.
