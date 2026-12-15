@@ -1020,3 +1020,10 @@ The future reusable `video_pipeline` must preserve the strict five-stage non-ove
 - Restored `GEMMA_N_BATCH = 512` in `management/settings.py`, as requested. The previous reduction to 256 was based on an unverified diagnosis and is reverted.
 - Kept the chunked capture logic; it now uses 512-token chunks. The Gemma model lookup remains `models/clip/`.
 - Windows/ComfyUI execution remains to be validated locally.
+
+## Gemma resolver corrected to exact configured file (2026-12-16)
+
+- The previous fix still used ComfyUI's `folder_paths` category mechanism for Gemma. That was not sufficient to guarantee `models/clip`.
+- Gemma dropdown now exposes the configured `settings.GEMMA_GGUF` filename only; execution and `IS_CHANGED` resolve that exact configured path directly.
+- Gemma no longer calls `folder_paths` for discovery or resolution. `GEMMA_N_BATCH` remains 512.
+- Local Windows/ComfyUI validation is still required.
