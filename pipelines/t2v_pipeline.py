@@ -57,8 +57,8 @@ class T2VPipelineConfig:
     safety_free_mib: int = 512
     blocks: str = DEFAULT_BLOCKS
     output_dir: Path = Path("outputs/generated")
-    lora_path: Path | None = None
-    lora_scale: float = 1.0
+    lora_path: Path | str | list[Path | str] | tuple[Path | str, ...] | None = None
+    lora_scale: float | list[float] | tuple[float, ...] = 1.0
 
 class _ProgressCapture(io.StringIO):
     def __init__(self, callback, cancel_callback=None):
@@ -128,7 +128,7 @@ class T2VPipeline:
             seed=values["seed"],width=values["width"],height=values["height"],
             frames=values["frames"],fps=values["fps"],steps=values["steps"],
             blocks=c.blocks,output=str(output) if output is not None else None,video_vae=str(c.video_vae),audio_vae=str(c.audio_vae),
-            lora_path=([str(path) for path in selected_lora] if isinstance(selected_lora, (list, tuple)) else str(selected_lora)) if selected_lora else None,lora_scale=float(selected_lora_scale),
+            lora_path=([str(path) for path in selected_lora] if isinstance(selected_lora, (list, tuple)) else str(selected_lora)) if selected_lora is not None else None,lora_scale=selected_lora_scale,
             return_latents=bool(return_latents), video_context_latents=video_context_latents,
             audio_context_latents=audio_context_latents,
             video_position_start_index=int(video_position_start_index),
@@ -201,7 +201,7 @@ def _execute(args, progress_callback=None):
             print(f"[LoRA] Loading adapter: {args.lora_path}", file=sys.stderr, flush=True)
             from pipelines.runtime.lora import LoRAStack
             lora_store = LoRAStack(args.lora_path, args.lora_scale)
-            print(f"[LoRA] Loaded {lora_store.adapter_count} adapters / {lora_store.module_count} modules; strength={args.lora_scale:g}", file=sys.stderr, flush=True)
+            print(f"[LoRA] Loaded {lora_store.adapter_count} adapters / {lora_store.module_count} modules; strengths={lora_store.scales}", file=sys.stderr, flush=True)
         else:
             print("[LoRA] Disabled for this T2V run.", file=sys.stderr, flush=True)
 
@@ -497,7 +497,8 @@ def _execute(args, progress_callback=None):
             "ffmpeg": Path(ffmpeg_path).name if ffmpeg_path else None,
             "real_gguf_weights": True,
             "lora": {"enabled": lora_store is not None,
-                     "scale": float(args.lora_scale) if lora_store is not None else 0.0,
+                     "scale": (lora_store.scales[0] if lora_store.adapter_count == 1 else list(lora_store.scales)) if lora_store is not None else 0.0,
+                      "scales": list(lora_store.scales) if lora_store is not None else [],
                      "adapter_modules": lora_store.module_count if lora_store is not None else 0,
                      "adapter_count": lora_store.adapter_count if lora_store is not None else 0},
             "production_geometry": {
