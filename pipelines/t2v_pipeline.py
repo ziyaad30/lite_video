@@ -117,9 +117,7 @@ class T2VPipeline:
                  progress_callback=None, cancel_callback=None,
                  lora_path=None, lora_scale=None, return_latents=False,
                  video_context_latents=None, audio_context_latents=None,
-                 video_position_start_index=0, audio_position_start_index=0,
-                 audio_latent_count=None, decode_output=True,
-                 audio_reference_latents=None):
+                 video_position_start_index=0, audio_position_start_index=0, decode_output=True):
         if not isinstance(prompt, str) or not prompt.strip():
             raise ValueError("prompt_must_be_non_empty")
         if output_type not in {"np", "pt", "path"}:
@@ -153,8 +151,7 @@ class T2VPipeline:
             audio_context_latents=audio_context_latents,
             video_position_start_index=int(video_position_start_index),
             audio_position_start_index=int(audio_position_start_index),
-            audio_latent_count=audio_latent_count, decode_output=bool(decode_output),
-            audio_reference_latents=audio_reference_latents)
+            decode_output=bool(decode_output))
         capture=_ProgressCapture(progress_callback, cancel_callback)
         with GPU_EXECUTION_LOCK:
             with contextlib.redirect_stderr(capture):
@@ -250,10 +247,6 @@ def _execute(args, progress_callback=None):
         geometry = build_geometry(frames_count, fps, width, height, video_cfg, audio_cfg)
         video_shape = tuple(geometry["video"]["latent_shape"])
         audio_shape = tuple(geometry["audio"]["latent_shape"])
-        if args.audio_latent_count is not None:
-            if isinstance(args.audio_latent_count, bool) or int(args.audio_latent_count) != args.audio_latent_count or int(args.audio_latent_count) <= 0:
-                raise ValueError("audio_latent_count_must_be_a_positive_integer")
-            audio_shape = (audio_shape[0], audio_shape[1], int(args.audio_latent_count), audio_shape[3])
         video_tokens = int(geometry["video"]["transformer_tokens"])
         audio_tokens = int(audio_shape[2])
         tensors = index_tensors(reader)
@@ -261,60 +254,11 @@ def _execute(args, progress_callback=None):
 
         torch.manual_seed(args.seed)
         video_latent = torch.randn(video_shape, device=device, dtype=dtype)
-        audio_reference_mode = args.audio_reference_latents is not None
-        audio_reference_latents_cpu = None
-        if audio_reference_mode:
-            # Preserve the exact encoded reference on CPU for the returned
-            # latent. The transformer consumes an FP16 working copy; casting
-            # the source to FP16 must not be mistaken for sampler mutation.
-            audio_reference_latents_cpu = torch.as_tensor(
-                args.audio_reference_latents
-            ).detach().to(device="cpu").contiguous().clone()
-            if (audio_reference_latents_cpu.ndim != 4
-                    or tuple(audio_reference_latents_cpu.shape[:2]) != tuple(audio_shape[:2])
-                    or tuple(audio_reference_latents_cpu.shape[3:]) != tuple(audio_shape[3:])
-                    or int(audio_reference_latents_cpu.shape[2]) != int(audio_shape[2])):
-                raise ValueError("audio_reference_latent_geometry_mismatch")
-            if not finite(audio_reference_latents_cpu):
-                raise ValueError("audio_reference_latents_non_finite")
-            audio_latent = audio_reference_latents_cpu.to(
-                device=device, dtype=dtype
-            ).contiguous()
-            del audio_reference_latents_cpu
-        else:
-            audio_latent = torch.randn(audio_shape, device=device, dtype=dtype)
-        # SetLatentNoiseMask(SolidMask(value=0)): the reference audio is
-        # noised with fixed noise for the model input, then restored exactly
-        # after each joint AV prediction by the all-zero denoise mask.
-        audio_condition_latent = audio_latent if audio_reference_mode else None
-        # Match the graph's Create Solid Mask geometry (target video W x H),
-        # then resize it to the audio latent's (time, frequency) mask grid as
-        # sampler mask preparation does. All-zero values remain exactly zero.
-        if audio_reference_mode:
-            video_sized_reference_mask = torch.zeros(
-                (1, 1, height, width), device=device, dtype=dtype
-            )
-            audio_reference_noise_mask = torch.nn.functional.interpolate(
-                video_sized_reference_mask,
-                size=(int(audio_shape[2]), int(audio_shape[3])),
-                mode="bilinear", align_corners=False,
-            )
-            del video_sized_reference_mask
-        else:
-            audio_reference_noise_mask = None
-        # Reuse one fixed noise tensor for the preserved reference at every sigma.
-        audio_reference_noise = (
-            torch.randn_like(audio_condition_latent) if audio_reference_mode else None
-        )
-        # The audio stream participates in every AV transformer step, then
-        # the all-zero denoise mask restores the supplied reference latent.
-        audio_sample = audio_latent
-        video_sample = video_latent
+        audio_latent = torch.randn(audio_shape, device=device, dtype=dtype)
+        video_sample, audio_sample = video_latent, audio_latent
         context_video_clean = context_video_noise = None
         context_audio_clean = context_audio_noise = None
         context_video_count = context_audio_count = 0
-        if audio_reference_mode and (args.video_context_latents is not None or args.audio_context_latents is not None):
-            raise ValueError("audio_reference_and_latent_tail_context_are_mutually_exclusive")
         if (args.video_context_latents is None) != (args.audio_context_latents is None):
             raise ValueError("video_and_audio_context_latents_must_be_provided_together")
         if args.video_context_latents is not None:
@@ -400,199 +344,138 @@ def _execute(args, progress_callback=None):
         max_matrix_bytes = 0
         min_free_bytes = int(torch.cuda.mem_get_info()[0])
         completed_pairs = 0
-        pass_count = 2 if audio_reference_mode else 1
-        total_pairs = len(blocks) * steps * pass_count
+        total_pairs = len(blocks) * steps
         step_summaries = []
         output_finite = True
         latents_updated = False
 
-        for pass_index in range(pass_count):
-            reference_audio_pass = audio_reference_mode and pass_index == 0
-            generated_audio_pass = audio_reference_mode and pass_index == 1
-            if generated_audio_pass:
-                video_condition_latent = video_sample.detach().clone()
-                video_condition_noise = torch.randn_like(video_condition_latent)
-                video_sample = video_condition_latent
-                audio_sample = torch.randn(audio_shape, device=device, dtype=dtype)
-            for step_index, (sigma, sigma_next) in enumerate(zip(sigmas[:-1], sigmas[1:]), 1):
-                if context_video_count:
-                    video_sample[:, :, :context_video_count].copy_(context_video_clean + sigma * context_video_noise)
-                    audio_sample[:, :, :context_audio_count].copy_(context_audio_clean + sigma * context_audio_noise)
-                video_model_input = (
-                    video_condition_latent + sigma * video_condition_noise
-                    if generated_audio_pass else video_sample
+        for step_index, (sigma, sigma_next) in enumerate(zip(sigmas[:-1], sigmas[1:]), 1):
+            if context_video_count:
+                video_sample[:, :, :context_video_count].copy_(context_video_clean + sigma * context_video_noise)
+                audio_sample[:, :, :context_audio_count].copy_(context_audio_clean + sigma * context_audio_noise)
+            video_tokens_in = video_sample.permute(0, 2, 3, 4, 1).reshape(1, video_tokens, 128)
+            audio_tokens_in = audio_sample.permute(0, 2, 1, 3).reshape(1, audio_tokens, 128)
+            video = project(video_tokens_in, input_tensors["patchify_proj.weight"],
+                            input_tensors["patchify_proj.bias"], device)
+            audio = project(audio_tokens_in, input_tensors["audio_patchify_proj.weight"],
+                            input_tensors["audio_patchify_proj.bias"], device)
+            del video_tokens_in, audio_tokens_in
+            if not finite(video, audio):
+                raise RuntimeError(f"input_projection_non_finite_step:{step_index}")
+
+            specs = {
+                "video_main": ("adaln_single", VIDEO_WIDTH, 9, sigma * tscale),
+                "audio_main": ("audio_adaln_single", AUDIO_WIDTH, 9, sigma * tscale),
+                "video_prompt": ("prompt_adaln_single", VIDEO_WIDTH, 2, sigma * tscale),
+                "audio_prompt": ("audio_prompt_adaln_single", AUDIO_WIDTH, 2, sigma * tscale),
+                "video_av": ("av_ca_video_scale_shift_adaln_single", VIDEO_WIDTH, 4, sigma * tscale),
+                "audio_av": ("av_ca_audio_scale_shift_adaln_single", AUDIO_WIDTH, 4, sigma * tscale),
+                "a2v_gate": ("av_ca_a2v_gate_adaln_single", VIDEO_WIDTH, 1, sigma * tscale * av_factor),
+                "v2a_gate": ("av_ca_v2a_gate_adaln_single", AUDIO_WIDTH, 1, sigma * tscale * av_factor),
+            }
+            outputs = {label: run_adaln(tensors, prefix, width, coeff, timestep)
+                       for label, (prefix, width, coeff, timestep) in specs.items()}
+            v_t = outputs["video_main"].expand(1, video_tokens, 9, VIDEO_WIDTH)
+            a_t = outputs["audio_main"].expand(1, audio_tokens, 9, AUDIO_WIDTH)
+            v_av_scale_t = outputs["video_av"].reshape(1, 1, 4 * VIDEO_WIDTH)
+            a_av_scale_t = outputs["audio_av"].reshape(1, 1, 4 * AUDIO_WIDTH)
+            v_av_gate_t = outputs["a2v_gate"].reshape(1, 1, VIDEO_WIDTH)
+            a_av_gate_t = outputs["v2a_gate"].reshape(1, 1, AUDIO_WIDTH)
+            video_output_embedding = output_timestep_embedding(tensors, "adaln_single", VIDEO_WIDTH, sigma * tscale)
+            audio_output_embedding = output_timestep_embedding(tensors, "audio_adaln_single", AUDIO_WIDTH, sigma * tscale)
+            torch.cuda.synchronize(device)
+            baseline_allocated = snapshot()["allocated_bytes"]
+            safety_bytes = args.safety_free_mib * 1024 * 1024
+            torch.cuda.reset_peak_memory_stats(device)
+
+            for position, block in enumerate(blocks, 1):
+                video, audio, matrix_bytes = execute_block(
+                    reader, block, video, audio, v_context, a_context,
+                    v_t, a_t, v_av_scale_t, a_av_scale_t, v_av_gate_t, a_av_gate_t,
+                    video_grid, audio_rope, video_cross_rope, device, dtype, safety_bytes,
+                    v_prompt_t=outputs["video_prompt"], a_prompt_t=outputs["audio_prompt"],
+                    lora_store=lora_store, tensor_index=block_tensor_index,
                 )
-                video_tokens_in = video_model_input.permute(0, 2, 3, 4, 1).reshape(1, video_tokens, 128)
-                if reference_audio_pass:
-                    audio_model_input = audio_condition_latent + sigma * audio_reference_noise
-                else:
-                    audio_model_input = audio_sample
-                audio_tokens_in = audio_model_input.permute(0, 2, 1, 3).reshape(1, audio_tokens, 128)
-                video = project(video_tokens_in, input_tensors["patchify_proj.weight"],
-                                input_tensors["patchify_proj.bias"], device)
-                audio = project(audio_tokens_in, input_tensors["audio_patchify_proj.weight"],
-                                input_tensors["audio_patchify_proj.bias"], device)
-                del video_tokens_in, audio_tokens_in
+                torch.cuda.synchronize(device)
+                max_peak_allocated = max(max_peak_allocated, int(torch.cuda.max_memory_allocated(device)))
+                max_peak_reserved = max(max_peak_reserved, int(torch.cuda.max_memory_reserved(device)))
+                max_matrix_bytes = max(max_matrix_bytes, matrix_bytes)
+                min_free_bytes = min(min_free_bytes, int(torch.cuda.mem_get_info()[0]))
+                gc.collect()
+                torch.cuda.empty_cache()
+                torch.cuda.synchronize(device)
+                after = snapshot()
+                if after["allocated_bytes"] > baseline_allocated + 4 * 1024 * 1024:
+                    raise RuntimeError(f"block_gpu_release_failed:step={step_index},block={block}")
                 if not finite(video, audio):
-                    raise RuntimeError(f"input_projection_non_finite_step:{step_index}")
-    
-                # ComfyUI's noise mask blends latent values; it does not
-                # change the model timestep. Both AV modalities receive sigma.
-                video_timestep = sigma
-                audio_timestep = sigma
-                specs = {
-                    "video_main": ("adaln_single", VIDEO_WIDTH, 9, video_timestep * tscale),
-                    "audio_main": ("audio_adaln_single", AUDIO_WIDTH, 9, audio_timestep * tscale),
-                    "video_prompt": ("prompt_adaln_single", VIDEO_WIDTH, 2, video_timestep * tscale),
-                    "audio_prompt": ("audio_prompt_adaln_single", AUDIO_WIDTH, 2, audio_timestep * tscale),
-                    "video_av": ("av_ca_video_scale_shift_adaln_single", VIDEO_WIDTH, 4, video_timestep * tscale),
-                    "audio_av": ("av_ca_audio_scale_shift_adaln_single", AUDIO_WIDTH, 4, audio_timestep * tscale),
-                    "a2v_gate": ("av_ca_a2v_gate_adaln_single", VIDEO_WIDTH, 1, audio_timestep * tscale * av_factor),
-                    "v2a_gate": ("av_ca_v2a_gate_adaln_single", AUDIO_WIDTH, 1, video_timestep * tscale * av_factor),
-                }
-                outputs = {label: run_adaln(tensors, prefix, width, coeff, timestep)
-                           for label, (prefix, width, coeff, timestep) in specs.items()}
-                v_t = outputs["video_main"].expand(1, video_tokens, 9, VIDEO_WIDTH)
-                a_t = outputs["audio_main"].expand(1, audio_tokens, 9, AUDIO_WIDTH)
-                v_av_scale_t = outputs["video_av"].reshape(1, 1, 4 * VIDEO_WIDTH)
-                a_av_scale_t = outputs["audio_av"].reshape(1, 1, 4 * AUDIO_WIDTH)
-                v_av_gate_t = outputs["a2v_gate"].reshape(1, 1, VIDEO_WIDTH)
-                a_av_gate_t = outputs["v2a_gate"].reshape(1, 1, AUDIO_WIDTH)
-                video_output_embedding = output_timestep_embedding(
-                    tensors, "adaln_single", VIDEO_WIDTH, video_timestep * tscale
-                )
-                audio_output_embedding = output_timestep_embedding(
-                    tensors, "audio_adaln_single", AUDIO_WIDTH, audio_timestep * tscale
-                )
-                torch.cuda.synchronize(device)
-                baseline_allocated = snapshot()["allocated_bytes"]
-                safety_bytes = args.safety_free_mib * 1024 * 1024
+                    raise RuntimeError(f"block_output_non_finite:step={step_index},block={block}")
+                completed_pairs += 1
+                # Windows working-set trimming is expensive; do it once per 7
+                # completed transformer blocks, not after every block.
+                if completed_pairs % 7 == 0:
+                    if not trim_working_set() and sys.platform == "win32":
+                        raise RuntimeError("working_set_trim_failed")
+                # Emit progress after every completed transformer block.
+                print(json.dumps({
+                        "event": "block_progress", "step": step_index, "steps": steps,
+                        "completed_pairs": completed_pairs, "total_pairs": total_pairs,
+                        "completed_blocks": position, "total_blocks": len(blocks),
+                        "last_block": block, "allocated_bytes": after["allocated_bytes"],
+                        "reserved_bytes": after["reserved_bytes"], "free_bytes": after["free_bytes"],
+                        "peak_allocated_bytes": max_peak_allocated,
+                        "peak_reserved_bytes": max_peak_reserved,
+                        "elapsed_seconds": round(time.perf_counter() - started, 3),
+                }, separators=(",", ":")), file=sys.stderr, flush=True)
                 torch.cuda.reset_peak_memory_stats(device)
-    
-                for position, block in enumerate(blocks, 1):
-                    video, audio, matrix_bytes = execute_block(
-                        reader, block, video, audio, v_context, a_context,
-                        v_t, a_t, v_av_scale_t, a_av_scale_t, v_av_gate_t, a_av_gate_t,
-                        video_grid, audio_rope, video_cross_rope, device, dtype, safety_bytes,
-                        v_prompt_t=outputs["video_prompt"], a_prompt_t=outputs["audio_prompt"],
-                        lora_store=lora_store, tensor_index=block_tensor_index,
-                    )
-                    torch.cuda.synchronize(device)
-                    max_peak_allocated = max(max_peak_allocated, int(torch.cuda.max_memory_allocated(device)))
-                    max_peak_reserved = max(max_peak_reserved, int(torch.cuda.max_memory_reserved(device)))
-                    max_matrix_bytes = max(max_matrix_bytes, matrix_bytes)
-                    min_free_bytes = min(min_free_bytes, int(torch.cuda.mem_get_info()[0]))
-                    gc.collect()
-                    torch.cuda.empty_cache()
-                    torch.cuda.synchronize(device)
-                    after = snapshot()
-                    if after["allocated_bytes"] > baseline_allocated + 4 * 1024 * 1024:
-                        raise RuntimeError(f"block_gpu_release_failed:step={step_index},block={block}")
-                    if not finite(video, audio):
-                        raise RuntimeError(f"block_output_non_finite:step={step_index},block={block}")
-                    completed_pairs += 1
-                    # Windows working-set trimming is expensive; do it once per 7
-                    # completed transformer blocks, not after every block.
-                    if completed_pairs % 7 == 0:
-                        if not trim_working_set() and sys.platform == "win32":
-                            raise RuntimeError("working_set_trim_failed")
-                    # Emit progress after every completed transformer block.
-                    print(json.dumps({
-                            "event": "block_progress", "pass": pass_index + 1,
-                            "step": step_index, "steps": steps,
-                            "completed_pairs": completed_pairs, "total_pairs": total_pairs,
-                            "completed_blocks": position, "total_blocks": len(blocks),
-                            "last_block": block, "allocated_bytes": after["allocated_bytes"],
-                            "reserved_bytes": after["reserved_bytes"], "free_bytes": after["free_bytes"],
-                            "peak_allocated_bytes": max_peak_allocated,
-                            "peak_reserved_bytes": max_peak_reserved,
-                            "elapsed_seconds": round(time.perf_counter() - started, 3),
-                    }, separators=(",", ":")), file=sys.stderr, flush=True)
-                    torch.cuda.reset_peak_memory_stats(device)
-    
-                video_velocity_tokens = output_head(video, video_output_embedding, tensors, "video", VIDEO_WIDTH, norm_eps)
-                audio_velocity_tokens = output_head(audio, audio_output_embedding, tensors, "audio", AUDIO_WIDTH, norm_eps)
-                video_velocity = video_velocity_tokens.reshape(
-                    video_shape[0], video_shape[2], video_shape[3], video_shape[4], 128
-                ).permute(0, 4, 1, 2, 3).contiguous()
-                audio_velocity = audio_velocity_tokens.reshape(
-                    audio_shape[0], audio_shape[2], audio_shape[1], audio_shape[3]
-                ).permute(0, 2, 1, 3).contiguous()
-                if tuple(video_velocity.shape) != video_shape or tuple(audio_velocity.shape) != audio_shape:
-                    raise RuntimeError(f"output_unpatchify_shape_mismatch:step={step_index}")
-                video_x0 = video_model_input - sigma * video_velocity
-                video_prediction_next = video_model_input + (
-                    (video_model_input - video_x0) / sigma
-                ) * (sigma_next - sigma)
-                video_next = video_condition_latent if generated_audio_pass else video_prediction_next
-                if reference_audio_pass:
-                    audio_x0 = audio_model_input - sigma * audio_velocity
-                    audio_prediction_next = audio_model_input + (
-                        (audio_model_input - audio_x0) / sigma
-                    ) * (sigma_next - sigma)
-                    audio_next = (
-                        audio_prediction_next * audio_reference_noise_mask
-                        + audio_condition_latent * (1.0 - audio_reference_noise_mask)
-                    )
-                else:
-                    audio_x0 = audio_sample - sigma * audio_velocity
-                    audio_next = audio_sample + (
-                        (audio_sample - audio_x0) / sigma
-                    ) * (sigma_next - sigma)
-                    audio_prediction_next = audio_next
-                step_finite = finite(
-                    video_velocity, audio_velocity, video_x0, audio_x0,
-                    video_next, audio_next, audio_prediction_next
-                )
-                if not step_finite:
-                    raise RuntimeError(f"denoising_step_non_finite:{step_index}")
-                video_changed = not torch.equal(video_next, video_sample)
-                audio_changed = not torch.equal(audio_next, audio_sample)
-                if reference_audio_pass:
-                    step_changed = video_changed
-                elif generated_audio_pass:
-                    step_changed = audio_changed
-                else:
-                    step_changed = video_changed and audio_changed
-                if not step_changed:
-                    raise RuntimeError(f"denoising_step_latents_unchanged:{step_index}")
-                output_finite = output_finite and step_finite
-                latents_updated = latents_updated or step_changed
-                step_checksum = float(video_next.float().sum().item() + audio_prediction_next.float().sum().item())
-                if not np.isfinite(step_checksum):
-                    raise RuntimeError(f"denoising_step_checksum_non_finite:{step_index}")
-                step_summaries.append({"step": step_index, "pass": pass_index + 1,
-                                       "sigma": sigma, "sigma_next": sigma_next,
-                                       "finite": step_finite, "video_updated": video_changed,
-                                       "audio_updated": audio_changed,
-                                       "checksum": round(step_checksum, 6)})
-                del video, audio, video_velocity_tokens, audio_velocity_tokens
-                del video_velocity, audio_velocity, video_x0, audio_x0
-                del video_output_embedding, audio_output_embedding
-                del v_t, a_t, v_av_scale_t, a_av_scale_t, v_av_gate_t, a_av_gate_t
-                del outputs, specs
-                video_sample = video_next
-                audio_sample = audio_next
-                if context_video_count:
-                    video_sample[:, :, :context_video_count].copy_(context_video_clean + sigma_next * context_video_noise)
-                    audio_sample[:, :, :context_audio_count].copy_(context_audio_clean + sigma_next * context_audio_noise)
-                del video_next, audio_next, audio_prediction_next, audio_model_input
-                del video_model_input, video_prediction_next
-                torch.cuda.synchronize(device)
-                if not finite(video_sample, audio_sample):
-                    raise RuntimeError(f"updated_latents_non_finite:{step_index}")
-    
+
+            video_velocity_tokens = output_head(video, video_output_embedding, tensors, "video", VIDEO_WIDTH, norm_eps)
+            audio_velocity_tokens = output_head(audio, audio_output_embedding, tensors, "audio", AUDIO_WIDTH, norm_eps)
+            video_velocity = video_velocity_tokens.reshape(
+                video_shape[0], video_shape[2], video_shape[3], video_shape[4], 128
+            ).permute(0, 4, 1, 2, 3).contiguous()
+            audio_velocity = audio_velocity_tokens.reshape(
+                audio_shape[0], audio_shape[2], audio_shape[1], audio_shape[3]
+            ).permute(0, 2, 1, 3).contiguous()
+            if tuple(video_velocity.shape) != video_shape or tuple(audio_velocity.shape) != audio_shape:
+                raise RuntimeError(f"output_unpatchify_shape_mismatch:step={step_index}")
+            video_x0 = video_sample - sigma * video_velocity
+            audio_x0 = audio_sample - sigma * audio_velocity
+            video_next = video_sample + ((video_sample - video_x0) / sigma) * (sigma_next - sigma)
+            audio_next = audio_sample + ((audio_sample - audio_x0) / sigma) * (sigma_next - sigma)
+            step_finite = finite(video_velocity, audio_velocity, video_x0, audio_x0, video_next, audio_next)
+            if not step_finite:
+                raise RuntimeError(f"denoising_step_non_finite:{step_index}")
+            step_changed = (not torch.equal(video_next, video_sample)
+                            and not torch.equal(audio_next, audio_sample))
+            if not step_changed:
+                raise RuntimeError(f"denoising_step_latents_unchanged:{step_index}")
+            output_finite = output_finite and step_finite
+            latents_updated = latents_updated or step_changed
+            step_checksum = float(video_next.float().sum().item() + audio_next.float().sum().item())
+            if not np.isfinite(step_checksum):
+                raise RuntimeError(f"denoising_step_checksum_non_finite:{step_index}")
+            step_summaries.append({"step": step_index, "sigma": sigma, "sigma_next": sigma_next,
+                                   "finite": step_finite, "video_audio_updated": step_changed,
+                                   "checksum": round(step_checksum, 6)})
+            del video, audio, video_velocity_tokens, audio_velocity_tokens
+            del video_velocity, audio_velocity, video_x0, audio_x0
+            del video_output_embedding, audio_output_embedding
+            del v_t, a_t, v_av_scale_t, a_av_scale_t, v_av_gate_t, a_av_gate_t
+            del outputs, specs
+            video_sample, audio_sample = video_next, audio_next
+            if context_video_count:
+                video_sample[:, :, :context_video_count].copy_(context_video_clean + sigma_next * context_video_noise)
+                audio_sample[:, :, :context_audio_count].copy_(context_audio_clean + sigma_next * context_audio_noise)
+            del video_next, audio_next
+            torch.cuda.synchronize(device)
+            if not finite(video_sample, audio_sample):
+                raise RuntimeError(f"updated_latents_non_finite:{step_index}")
+
         checksum = float(video_sample.float().sum().item() + audio_sample.float().sum().item())
         output_shapes = [list(video_sample.shape), list(audio_sample.shape)]
         video_latent_cpu = video_sample.detach().to(device="cpu", dtype=torch.float32).contiguous()
-        audio_latent_cpu = audio_sample.detach().to(
-            device="cpu", dtype=torch.float32
-        ).contiguous()
+        audio_latent_cpu = audio_sample.detach().to(device="cpu", dtype=torch.float32).contiguous()
         del video_sample, audio_sample, v_context, a_context
-        if audio_condition_latent is not None:
-            del audio_condition_latent, audio_reference_noise_mask, audio_reference_noise
-        if audio_reference_mode:
-            del video_condition_latent, video_condition_noise
         del tensors, input_tensors, video_grid, video_rope, audio_bounds, audio_rope
         del video_cross_bounds, video_cross_rope
         block_tensor_index = None
@@ -645,21 +528,12 @@ def _execute(args, progress_callback=None):
                 "video_self_rope", "audio_self_rope", "video_cross_rope",
                 "all_eight_real_adaln_paths", "real_gemma_projection_connector_context",
                 "real_video_audio_output_heads", "real_output_timestep_embeddings",
-                *(["fixed_audio_reference_latents", "generated_audio_with_video_conditioning_second_pass"] if audio_reference_mode else []),
             ],
             "sampler": {"steps": steps, "sigma_schedule": list(sigmas),
                 "canonical_eight_step_schedule": steps == 8,
                 "schedule_method": "piecewise_linear_resample_of_canonical_distilled_schedule",
                 "cfg": False, "norm_eps": norm_eps,
-                "all_steps_finite": output_finite, "all_video_steps_updated": latents_updated,
-                "audio_reference_fixed": audio_reference_mode,
-                "audio_reference_noise_mask": "all_zero" if audio_reference_mode else None,
-                "audio_reference_preserved_in_conditioning": audio_reference_mode,
-                "audio_reference_masked_input": "reference_plus_sigma_fixed_noise" if audio_reference_mode else None,
-                "audio_reference_sampler_output": "generated_audio_from_video_conditioned_second_pass" if audio_reference_mode else None,
-                "audio_reference_sampling_passes": pass_count,
-                "video_conditioning_noise_mask": "all_zero" if audio_reference_mode else None,
-                "reference_lane_timestep": 0.0 if audio_reference_mode else None,
+                "all_steps_finite": output_finite, "all_steps_updated_both_modalities": latents_updated,
                 "step_summaries": step_summaries},
             "block_step_pairs_completed": completed_pairs,
             "block_step_pairs_total": total_pairs,
