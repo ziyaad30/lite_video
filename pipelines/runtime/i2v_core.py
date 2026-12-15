@@ -18,20 +18,20 @@ import numpy as np
 import torch
 from gguf import GGUFReader
 
-from pipelines.runtime.i2v_preprocess import preprocess_reference_image
+from .i2v_preprocess import preprocess_reference_image
 from VAE.standalone_video_vae.runtime import StandaloneVideoVAE
-from pipelines.runtime.generation import (
+from .generation import (
     DEFAULT_BLOCKS, run_conditioning_isolated, parse_blocks, make_sigma_schedule,
     output_timestep_embedding, output_head,
 )
-from pipelines.runtime.inspect_t2v_latent_geometry import build_geometry, checkpoint_config
-from pipelines.runtime.transformer_input_projection import read_config, project
-import pipelines.runtime.adaln_timestep as adaln
-from pipelines.runtime.adaln_timestep import index_tensors, run_adaln
-from pipelines.runtime.ltx_video_rope import make_video_patch_position_grid
-from pipelines.runtime.audio_block_prefix import audio_position_bounds, audio_split_rope
-from pipelines.runtime.bidirectional_av_cross_attention import temporal_bounds
-from pipelines.runtime.sequential_paired_stream import (
+from .inspect_t2v_latent_geometry import build_geometry, checkpoint_config
+from .transformer_input_projection import read_config, project
+from . import adaln_timestep as adaln
+from .adaln_timestep import index_tensors, run_adaln
+from .ltx_video_rope import make_video_patch_position_grid
+from .audio_block_prefix import audio_position_bounds, audio_split_rope
+from .bidirectional_av_cross_attention import temporal_bounds
+from .sequential_paired_stream import (
     VIDEO_WIDTH, AUDIO_WIDTH, GGUFNameIndex, execute_block, snapshot, finite,
     ram_snapshot, trim_working_set,
 )
@@ -72,7 +72,7 @@ def encode_reference(path: Path, width: int, height: int, vae_path: Path):
 
 def decode_i2v_latents_and_mux(video_latent, audio_latent, args):
     """Decode both modalities sequentially, then mux and verify one MP4."""
-    from pipelines.runtime.generation import _write_joined_media
+    from .generation import _write_joined_media
     from VAE.standalone_audio_vae.runtime import StandaloneAudioVAE
 
     video_vae = audio_vae = None
@@ -206,7 +206,7 @@ def run(args):
         )
         if args.lora_path is not None:
             print(f"[LoRA] Loading adapter: {args.lora_path}", file=sys.stderr, flush=True)
-            from pipelines.runtime.lora import LoRAStack
+            from .lora import LoRAStack
             lora_store = LoRAStack(args.lora_path, args.lora_scale)
             print(f"[LoRA] Loaded {lora_store.adapter_count} adapters / {lora_store.module_count} modules; strengths={lora_store.scales}", file=sys.stderr, flush=True)
         else:
