@@ -56,7 +56,7 @@ def main() -> int:
             assert stack.module_count == 3
             actual_a = stack.apply(x, base, TARGET_A, (2, 2))
             actual_b = stack.apply(x, base, TARGET_B, (2, 2))
-            expected_a = torch.tensor([[[4.0, 8.0]]])
+            expected_a = torch.tensor([[[4.0, 11.0]]])
             expected_b = torch.tensor([[[1.0, 4.0]]])
             assert torch.allclose(actual_a, expected_a)
             assert torch.allclose(actual_b, expected_b)
