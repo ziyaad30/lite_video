@@ -2,7 +2,7 @@
 """Reusable CPU-only tests for additive multi-adapter LoRA stacking.
 
 Run from the repository root:
-    python lora_stack_tests.py
+    python temp_tests\\lora_stack_tests.py
 
 Creates tiny temporary safetensors adapters; does not load model weights,
 use CUDA, modify checkpoints, or write persistent test artifacts.
