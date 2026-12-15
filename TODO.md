@@ -649,3 +649,13 @@
 - [ ] Restart ComfyUI and confirm both custom nodes register without import errors.
 - [ ] Run a small T2V graph using bypass=true and verify both latent outputs update and remain finite.
 - [ ] Run a small I2V graph using bypass=false and verify the masked first-frame latent is preserved while later frames are sampled.
+
+
+### Sampler adapter follow-up fixes
+
+- Removed the UI maximum from sampler steps; only non-positive step counts are rejected by the pipeline.
+- Corrected soft-mask handling so the incoming video latent is blended with its preserved source once before sampling and again at each denoising boundary. Mask value 0 keeps the source latent; value 1 allows full denoising.
+- Adjusted final CUDA cleanup validation to compare against the pre-existing allocation baseline, because ComfyUI may own CUDA allocations before this node starts.
+- External conditioning correctly records that the upstream isolated Gemma worker has already exited.
+- Latest code commit: `fc926b3f141108b75cea0d0edf125cf70622cc8a`.
+- These are source-level corrections; local ComfyUI validation remains pending.
