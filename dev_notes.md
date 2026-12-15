@@ -936,3 +936,11 @@ The future reusable `video_pipeline` must preserve the strict five-stage non-ove
 - The existing Studio LoRA checkbox and strength control now pass the configured adapter path and scale into either reusable pipeline. The adapter remains opt-in and disabled by default. The app checks that the configured file exists before queueing.
 
 - Correction: the first draft added a redundant `debugging/inspect_lora.py` handoff. It has been removed; the adapter inventory and GGUF mapping were already validated in earlier commits. No local re-inspection is needed.
+
+
+### 2026-12-15 — Studio console progress ownership
+
+- The reusable T2V/I2V APIs now forward structured progress events only through their supplied callbacks; the _ProgressCapture classes no longer print stage or sampling percentages unconditionally.
+- beta_app.py::_progress(job_id, event) is the owner of beta Studio console logging. It logs stage transitions and per-block sampling details (step, block, completed block-step pairs, percentage, elapsed time) with app.logger.info while continuing to update the UI job state under the existing lock.
+- Standalone callers can now choose their own output format in their callback without duplicate [T2V] / [I2V] console lines. Non-JSON stderr diagnostics remain forwarded by the capture layer.
+- Remote code changes were pushed to branch lite_sulphur2_video. A local Windows Studio run is still required to verify the console output end-to-end.
