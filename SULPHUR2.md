@@ -805,3 +805,12 @@ This confirms that real Gemma capture, projection, and Sulphur connector conditi
 - The pipeline proceeded into transformer sampling (step 1/2, block 1/48; 1/96 block-step pairs). This confirms the previous 270-token / 14-token capture-shape failure is resolved for this prompt.
 - At the reported point, sampling was still in progress; this is not yet a complete T2V generation pass.
 - Observed progress: sampling began at 52.9 seconds elapsed; first block-step progress reported 10 seconds elapsed and ETA 16:09.
+
+## Enhanced-prompt T2V end-to-end verification — PASS
+
+- User ran `local_t2v.py` with the enhanced timestamped prompt after the Gemma long-prompt capture batch fix.
+- Conditioning: prompt-cache MISS; Gemma prompt preparation completed and final prepared conditioning was saved. LoRA disabled for this run.
+- Sampling: 2 steps across 48 transformer blocks; all 96/96 block-step pairs completed. Reported sampling elapsed time: 11m03s.
+- Decode/export: complete. Output MP4: `C:\\Users\\User\\Desktop\\tests\\lite_video\\outputs\\t2v_test_383007983.mp4`; 145 video frames at 544×256 / 24 FPS, with stereo 48 kHz audio (288,480 samples). Both video and audio streams verified; file size 310,376 bytes.
+- Total reported elapsed time: 752.5 seconds (12m32.5s); decoding stage began at 718.1 seconds.
+- Result: complete end-to-end T2V PASS. This confirms the longer enhanced prompt works beyond conditioning and through all transformer block-step pairs, VAE decoding, and audio/video mux/export. This is a successful media-generation result, not a visual-quality assessment; the user has not yet reported subjective review of the MP4.
