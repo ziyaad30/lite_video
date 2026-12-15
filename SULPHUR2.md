@@ -623,3 +623,14 @@ This confirms that real Gemma capture, projection, and Sulphur connector conditi
 - Config confirmed: timestep scale 1000, AV timestep scale 1000, cross-attention AdaLN enabled, prompt AdaLN enabled, split RoPE.
 - All projected outputs finite; FP16; peak CUDA allocated 53,016,576 bytes (~50.6 MiB).
 - This validates real input projection at the 512×288 / 73-frame latent geometry. Latent values remain synthetic; no VAE encoding or denoising was performed.
+
+
+### Production-geometry paired-stream block 0 — PASS
+
+- Test: `python -m engine.runtime.sequential_paired_stream ... --real-conditioning --real-timestep-modulation --blocks 0 --video-tokens 1440 --audio-tokens 76 --frames 10 --latent-height 9 --latent-width 16 --gpu-layers 15`.
+- Executed one complete real GGUF paired-stream transformer block at the 512×288 / 73-frame token geometry established by the input-projection test: video [1,1440,4096], audio [1,76,2048].
+- Real Gemma capture, aggregate projection, connector weights, all-valid 1024-token contexts, and all eight real GGUF AdaLN paths passed. Prompt and cross-attention AdaLN enabled.
+- Initial video/audio tokens and timestep modulation inputs remain synthetic; the test validates the real block and production conditioning/modulation integration, not a complete denoising step.
+- FP16 outputs finite; checksum -483070.720825.
+- Peak CUDA allocated 257,858,048 bytes (~245.8 MiB); peak reserved 396,361,728 bytes (~378 MiB); largest single GPU matrix 128 MiB; minimum free VRAM ~2.83 GiB.
+- Block GPU weights released at the boundary; final cleanup returned allocated VRAM to 9,568,256 bytes (~9.1 MiB). Runtime 57.303 seconds.
