@@ -24,13 +24,13 @@ def main() -> int:
             ])
         buffer = io.BytesIO()
         torch.save(cpu_result, buffer)
-        sys.stdout.buffer.write(b"OK\\0" + buffer.getvalue())
+        sys.stdout.buffer.write(b"OK\0" + buffer.getvalue())
         sys.stdout.buffer.flush()
         return 0
     except BaseException as exc:
         payload = json.dumps({"error": type(exc).__name__, "message": str(exc)[:500]},
                              separators=(",", ":")).encode("utf-8")
-        sys.stdout.buffer.write(b"ERR\\0" + payload)
+        sys.stdout.buffer.write(b"ERR\0" + payload)
         sys.stdout.buffer.flush()
         return 1
 
