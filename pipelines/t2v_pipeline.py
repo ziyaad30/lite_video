@@ -560,7 +560,11 @@ def _execute(args, progress_callback=None):
         checksum = float(video_sample.float().sum().item() + audio_sample.float().sum().item())
         output_shapes = [list(video_sample.shape), list(audio_sample.shape)]
         video_latent_cpu = video_sample.detach().to(device="cpu", dtype=torch.float32).contiguous()
-        audio_latent_cpu = audio_sample.detach().to(device="cpu", dtype=torch.float32).contiguous()
+        audio_latent_cpu = (
+            audio_reference_latents_cpu.clone()
+            if audio_reference_mode else
+            audio_sample.detach().to(device="cpu", dtype=torch.float32).contiguous()
+        )
         audio_prediction_cpu = (
             audio_prediction_sample.detach().to(device="cpu", dtype=torch.float32).contiguous()
             if audio_reference_mode else None
