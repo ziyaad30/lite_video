@@ -908,3 +908,12 @@ python temp_tests\\debugging\\test_t2v_pipeline.py --audio_ref "C:\\Users\\User\
 ```
 
 Expected compact JSON must report `audio_output=sulphur_generated_audio_conditioned_on_video`, `sampling_passes=2`, `audio_output_is_original_reference=false`, and a media `audio_source=sulphur_generated_audio_latents`. Inspect the resulting video/audio for actual speech alignment before changing any further sampler behavior.
+
+
+## Block-16 FFN non-finite correction — shared AV timestep (2026-12-15)
+
+The first local run of the two-pass reference-audio path failed at `non_finite:block=16:ffn`. Code audit found a concrete inconsistency: the two-pass implementation had assigned timestep zero to the zero-masked modality while still feeding it `clean_latent + sigma * fixed_noise`. The ComfyUI noise mask preserves/blends latent values; it does not override the model's timestep. Both AV streams use the current shared sigma.
+
+Corrected the pipeline so both modalities receive the current sigma in all main/prompt/AV modulation and output-head timestep paths in both passes. Commit: `8319d86293f0c7ff73afc546321fc4a72a24d14b`.
+
+This is a justified correction to the timestep/input mismatch, not yet a confirmed resolution of the FFN failure. Rerun the same real-WAV test once. If it still fails, the next diagnostic must identify whether video or audio FFN first becomes non-finite and report pass/step/block before any further sampler change.
