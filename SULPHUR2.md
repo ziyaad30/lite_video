@@ -852,3 +852,13 @@ This confirms that real Gemma capture, projection, and Sulphur connector conditi
 - Only after the user confirms the generated audio/video result should a subsequent output replace the generated audio track with the original reference WAV.
 - Code commits: pipeline conditioning/output separation `3189185`, audio sampler update `3c1824a`, metadata `2b7f0c8`, harness generated-audio decode/mux `dc36038`, harness validation `5f5ff2e`.
 - Pending: local execution and user review of the generated-audio output. No claim of successful audio generation or lip-sync quality is made.
+
+## Audio-reference mask correction — zero-mask conditioning lane
+
+- ComfyUI source was checked directly: `SolidMask(value=0)` creates an all-zero mask; `SetLatentNoiseMask` attaches it as `noise_mask`; `LTXVConcatAVLatent` combines the video/audio streams and their masks in a nested AV latent. ComfyUI's sampler consumes the mask; this is not equivalent to merely passing reference audio tokens as an extra prompt.
+- Updated `pipelines/t2v_pipeline.py` to create an explicit all-zero audio-reference noise mask and apply it to the audio conditioning lane at every denoising step. With mask 0, the clean encoded reference latent is selected and remains the transformer's audio input.
+- The first diagnostic must still let the user hear the model's generated audio before switching the final mux to the original WAV. Therefore the implementation retains a separate Gaussian audio output lane, updated by the model's audio output head while the masked reference lane remains fixed. This is deliberately a two-lane diagnostic: the fixed reference is conditioning; the separate lane is the generated audio candidate. It is **not** claiming that ComfyUI's zero-masked latent itself is denoised.
+- The test harness now asserts the all-zero mask contract and reports the separate generated-audio lane. It continues to decode/mux generated audio for this first validation; original-WAV mux remains a later step after the user confirms the generated audio.
+- Code commits: `bbb0bf3` (explicit reference noise mask) and `0e1648c` (harness contract assertion).
+- Local validation pending. One real 3-second audio-reference generation is the next gate; do not repeat earlier latent-extension tests.
+
