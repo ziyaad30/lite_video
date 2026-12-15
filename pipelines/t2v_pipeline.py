@@ -435,15 +435,17 @@ def _execute(args, progress_callback=None):
                 if not finite(video, audio):
                     raise RuntimeError(f"input_projection_non_finite_step:{step_index}")
     
+                video_timestep = 0.0 if generated_audio_pass else sigma
+                audio_timestep = 0.0 if reference_audio_pass else sigma
                 specs = {
-                    "video_main": ("adaln_single", VIDEO_WIDTH, 9, sigma * tscale),
-                    "audio_main": ("audio_adaln_single", AUDIO_WIDTH, 9, sigma * tscale),
-                    "video_prompt": ("prompt_adaln_single", VIDEO_WIDTH, 2, sigma * tscale),
-                    "audio_prompt": ("audio_prompt_adaln_single", AUDIO_WIDTH, 2, sigma * tscale),
-                    "video_av": ("av_ca_video_scale_shift_adaln_single", VIDEO_WIDTH, 4, sigma * tscale),
-                    "audio_av": ("av_ca_audio_scale_shift_adaln_single", AUDIO_WIDTH, 4, sigma * tscale),
-                    "a2v_gate": ("av_ca_a2v_gate_adaln_single", VIDEO_WIDTH, 1, sigma * tscale * av_factor),
-                    "v2a_gate": ("av_ca_v2a_gate_adaln_single", AUDIO_WIDTH, 1, sigma * tscale * av_factor),
+                    "video_main": ("adaln_single", VIDEO_WIDTH, 9, video_timestep * tscale),
+                    "audio_main": ("audio_adaln_single", AUDIO_WIDTH, 9, audio_timestep * tscale),
+                    "video_prompt": ("prompt_adaln_single", VIDEO_WIDTH, 2, video_timestep * tscale),
+                    "audio_prompt": ("audio_prompt_adaln_single", AUDIO_WIDTH, 2, audio_timestep * tscale),
+                    "video_av": ("av_ca_video_scale_shift_adaln_single", VIDEO_WIDTH, 4, video_timestep * tscale),
+                    "audio_av": ("av_ca_audio_scale_shift_adaln_single", AUDIO_WIDTH, 4, audio_timestep * tscale),
+                    "a2v_gate": ("av_ca_a2v_gate_adaln_single", VIDEO_WIDTH, 1, audio_timestep * tscale * av_factor),
+                    "v2a_gate": ("av_ca_v2a_gate_adaln_single", AUDIO_WIDTH, 1, video_timestep * tscale * av_factor),
                 }
                 outputs = {label: run_adaln(tensors, prefix, width, coeff, timestep)
                            for label, (prefix, width, coeff, timestep) in specs.items()}
@@ -453,8 +455,12 @@ def _execute(args, progress_callback=None):
                 a_av_scale_t = outputs["audio_av"].reshape(1, 1, 4 * AUDIO_WIDTH)
                 v_av_gate_t = outputs["a2v_gate"].reshape(1, 1, VIDEO_WIDTH)
                 a_av_gate_t = outputs["v2a_gate"].reshape(1, 1, AUDIO_WIDTH)
-                video_output_embedding = output_timestep_embedding(tensors, "adaln_single", VIDEO_WIDTH, sigma * tscale)
-                audio_output_embedding = output_timestep_embedding(tensors, "audio_adaln_single", AUDIO_WIDTH, sigma * tscale)
+                video_output_embedding = output_timestep_embedding(
+                    tensors, "adaln_single", VIDEO_WIDTH, video_timestep * tscale
+                )
+                audio_output_embedding = output_timestep_embedding(
+                    tensors, "audio_adaln_single", AUDIO_WIDTH, audio_timestep * tscale
+                )
                 torch.cuda.synchronize(device)
                 baseline_allocated = snapshot()["allocated_bytes"]
                 safety_bytes = args.safety_free_mib * 1024 * 1024
@@ -489,7 +495,8 @@ def _execute(args, progress_callback=None):
                             raise RuntimeError("working_set_trim_failed")
                     # Emit progress after every completed transformer block.
                     print(json.dumps({
-                            "event": "block_progress", "step": step_index, "steps": steps,
+                            "event": "block_progress", "pass": pass_index + 1,
+                            "step": step_index, "steps": steps,
                             "completed_pairs": completed_pairs, "total_pairs": total_pairs,
                             "completed_blocks": position, "total_blocks": len(blocks),
                             "last_block": block, "allocated_bytes": after["allocated_bytes"],
@@ -648,6 +655,8 @@ def _execute(args, progress_callback=None):
                 "audio_reference_masked_input": "reference_plus_sigma_fixed_noise" if audio_reference_mode else None,
                 "audio_reference_sampler_output": "generated_audio_from_video_conditioned_second_pass" if audio_reference_mode else None,
                 "audio_reference_sampling_passes": pass_count,
+                "video_conditioning_noise_mask": "all_zero" if audio_reference_mode else None,
+                "reference_lane_timestep": 0.0 if audio_reference_mode else None,
                 "step_summaries": step_summaries},
             "block_step_pairs_completed": completed_pairs,
             "block_step_pairs_total": total_pairs,
