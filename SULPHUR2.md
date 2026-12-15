@@ -887,3 +887,24 @@ This confirms that real Gemma capture, projection, and Sulphur connector conditi
 - Code and harness updated; no local Windows run is claimed. Next validation is one real 3-second audio-reference test.
 
 - The real-audio harness now uses a unique timestamped output filename by default (unless `--output` is explicitly supplied), preventing the previous run's MP4 from being mistaken for the current result.
+
+
+## Audio-reference generated-audio correction — two-pass joint AV sampling (2026-12-15)
+
+The previous single-pass implementation incorrectly decoded the all-zero-masked reference audio as the output. That preserved the reference recording instead of producing Sulphur-generated audio, so it did not meet the requested workflow.
+
+The implementation is now structured as two full passes through the same paired 48-block AV transformer:
+
+1. **Audio-conditioned video pass:** the supplied Audio-VAE latent is the preserved audio lane (all-zero audio denoise mask, fixed sigma-scaled noise at model input). The video lane is denoised. Joint audio-to-video cross-attention lets the reference speech condition video motion.
+2. **Video-conditioned generated-audio pass:** the first-pass generated video latent becomes the preserved video lane (all-zero video denoise mask, fixed sigma-scaled noise at model input). A fresh Gaussian audio latent is denoised. Joint video-to-audio cross-attention conditions Sulphur's generated audio on the generated video.
+
+Zero-mask lanes use zero modality timestep for their main/prompt/AV scale-shift paths and output-head timestep; cross-attention gate timestep follows the source modality. The active generation lane uses the current sigma. Ordinary T2V without reference audio remains on its original single-pass path.
+
+The harness now decodes the second-pass generated audio latent and muxes that audio only. It does not mux or decode the supplied reference recording as final audio. The two-pass implementation and harness are pushed, but **no local Windows/GPU test has been run** and no lip-sync quality is claimed.
+
+Next local test (one command):
+```bat
+python temp_tests\\debugging\\test_t2v_pipeline.py --audio_ref "C:\\Users\\User\\PycharmProjects\\Text2Video\\output.wav"
+```
+
+Expected compact JSON must report `audio_output=sulphur_generated_audio_conditioned_on_video`, `sampling_passes=2`, `audio_output_is_original_reference=false`, and a media `audio_source=sulphur_generated_audio_latents`. Inspect the resulting video/audio for actual speech alignment before changing any further sampler behavior.
