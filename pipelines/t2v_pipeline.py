@@ -280,6 +280,7 @@ def _execute(args, progress_callback=None):
             audio_latent = audio_reference_latents_cpu.to(
                 device=device, dtype=dtype
             ).contiguous()
+            del audio_reference_latents_cpu
         else:
             audio_latent = torch.randn(audio_shape, device=device, dtype=dtype)
         # SetLatentNoiseMask(SolidMask(value=0)): the reference audio is
