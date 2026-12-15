@@ -231,3 +231,23 @@ Command:
 ```bat
 python engine\\runtime\\adaln_timestep.py
 ```
+
+
+### AdaLN runtime test — confirmed BF16 rejection
+
+Command:
+```bat
+python engine\\runtime\\adaln_timestep.py
+```
+
+Result:
+```json
+{"status":"error","test":"gguf_adaln_timestep","error_type":"RuntimeError","error":"expected_f32:adaln_single.emb.timestep_embedder.linear_1.weight"}
+```
+
+This reproduces the previously identified dtype incompatibility in the actual AdaLN runtime test. The first rejected tensor is `adaln_single.emb.timestep_embedder.linear_1.weight`, whose GGUF descriptor type is BF16. The test stops at this first mismatch; it does not establish whether later tensors or forward execution work.
+
+- [x] Capture the current AdaLN test's first failure against the Sulphur GGUF.
+- [ ] Update the AdaLN staging path to safely accept the required GGUF BF16 weights while preserving existing F32 behavior and shape conventions.
+- [ ] Re-run the focused AdaLN test and record the next result.
+
