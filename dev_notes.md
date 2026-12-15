@@ -965,3 +965,15 @@ The future reusable `video_pipeline` must preserve the strict five-stage non-ove
 - Ordinary no-reference T2V equations and audio updates are unchanged. No local generation test was run remotely.
 
 - The audio-reference test harness now writes a timestamped MP4 by default; an explicit `--output` still overrides it. This prevents stale-output ambiguity between runs.
+
+
+### 2026-12-15 — Corrected audio-reference generation: two-pass joint AV sampling
+
+- Supersedes the earlier single-pass notes that described either an independent audio prediction or decoding the zero-masked reference as the final output. Both were wrong for the requested generated-audio result.
+- ComfyUI's zero noise mask preserves that modality's clean latent after sampling while still presenting the preserved latent with fixed sigma-scaled noise to the model. That lane is conditioning, not a generated output.
+- Pass 1 now uses reference audio as the preserved audio lane while the video lane is denoised. The paired transformer performs audio-to-video cross-attention, allowing the reference speech features to condition generated video.
+- Pass 2 freezes the generated video as the preserved video lane and initializes a fresh Gaussian audio latent. The same paired transformer denoises audio while video-to-audio cross-attention conditions it on the generated video. The final audio latent is this second-pass output and is decoded by the standalone Audio VAE; the reference WAV is never muxed.
+- The zero-mask lane receives timestep zero in its modality's main/prompt/AV scale-shift paths and output-head timestep. AV cross-attention gate timestep follows the source/opposite modality. The active generation lane receives the current sigma.
+- Ordinary no-reference T2V remains a single pass with its previous update equations. The reference path performs two full sampling passes; runtime and memory implications must be measured on the GTX 1650.
+- Updated the test harness to require both passes, finite generated audio, a generated latent distinct from the reference, and a Sulphur-generated audio mux. This is an implementation change only; no local Windows/GPU execution or lip-sync quality result is claimed.
+- Latest implementation commits: pipeline d58733b, zero-mask timestep routing 512e02d, harness generated-audio contract 56a97a8 / progress-comment correction 64eea31, CPU reference cleanup bd4ffc4.
