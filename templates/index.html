@@ -5,7 +5,7 @@
 <meta name="theme-color" content="#101311"><title>Lite Video — Studio</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="{{ url_for('static',filename='css/app.css') }}?v=lora-stack-ui-1">
+<link rel="stylesheet" href="{{ url_for('static',filename='css/app.css') }}?v=lora-prompt-seed-1">
 </head>
 <body><div class="shell">
 <header class="topbar"><a class="brand" href="/"><span class="brand-mark"><i></i><i></i><i></i></span><span class="brand-name">LITE<span>VIDEO</span></span><span class="brand-tag">LOCAL STUDIO</span></a><span class="local"><i></i> LOCAL WORKSPACE</span></header>
@@ -32,8 +32,8 @@
 <label class="setting"><span>FRAMES</span><input id="frames" type="number" min="9" max="481" step="8" value="73" required></label>
 <label class="setting"><span>STEPS</span><input id="steps" type="number" min="1" step="1" value="2" required></label>
 </div><div class="dimensions seed-options"><label class="setting"><span>SEED</span><input id="seed" type="number" min="-1" step="1" value="-1" required></label></div>
-<div class="section-label">LoRA STACK</div><div class="lora-options"><label class="lora-toggle"><input id="lora-enabled" type="checkbox"><span>ENABLE LoRA <small>OPTIONAL</small></span></label><label class="field-label" for="lora-select">ADAPTERS <small>SELECT MULTIPLE</small></label><select id="lora-select" multiple size="4" disabled aria-label="Select one or more LoRA adapters"></select><label class="setting lora-strength-setting"><span>SHARED STRENGTH</span><input id="lora-strength" type="number" step="0.05" value="1.0" disabled></label><p class="hint" id="lora-hint">Loading local adapters from models/loras…</p></div><p class="hint">Width and height must be multiples of 32. Frames must be 9 + 8k (9–481, 24 FPS; up to 20 seconds). Steps must be a positive whole number. Seed -1 is random; any other integer is used exactly.</p>
+<div class="dimensions lora-options"><label class="lora-toggle"><input id="lora-enabled" type="checkbox"><span>ENABLE LoRA <small>OPTIONAL</small></span></label><label class="setting"><span>STRENGTH</span><input id="lora-strength" type="number" step="0.05" value="1.0" disabled></label></div><p class="hint">Width and height must be multiples of 32. Frames must be 9 + 8k (9–481, 24 FPS; up to 20 seconds). Steps must be a positive whole number. Seed -1 is random; any other integer is used exactly.</p>
 <div class="generation-actions"><button class="generate" id="generate" type="submit"><span>▶</span> GENERATE VIDEO</button><button class="cancel-generate" id="cancel" type="button" disabled>CANCEL GENERATION</button></div>
 <p class="notice" id="notice" hidden></p></form></aside>
 </main><footer><span>LITE VIDEO <b>·</b> LOCAL STUDIO</span><span>MODEL WEIGHTS STAY ON YOUR MACHINE</span></footer>
-</div><script src="{{ url_for('static',filename='js/app.js') }}?v=lora-stack-ui-1"></script></body></html>
+</div><script src="{{ url_for('static',filename='js/app.js') }}?v=lora-seed-meta-fix-1"></script></body></html>
