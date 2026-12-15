@@ -459,3 +459,25 @@ Result: `status=ok`, `test=gguf_video_audio_ffn`, using real GGUF FFN weights an
 This validates both modality FFNs and their AdaLN/gated residual paths using real Sulphur block-1 weights on the GTX 1650.
 
 - [x] Run video and audio FFN test.
+
+
+### Combined video block prefix — PASS on GTX 1650
+
+Command:
+```bat
+python -m engine.runtime.video_block_prefix "C:\\Users\\User\\PycharmProjects\\pythonProject\\models\\diffusion_models\\sulphur-2-distilled-Q4_K_M.gguf" --block 1 --tokens 8 --context-tokens 8 --frames 2 --latent-height 2 --latent-width 2
+```
+
+Result: `status=ok`, `test=gguf_video_block_prefix`, using real GGUF weights from block 1. Sequentially executed video self-attention with AdaLN/residual followed by video text cross-attention with AdaLN/residual. Output [1,8,4096], FP16, finite; checksum 785.435059.
+
+- CUDA device: NVIDIA GeForce GTX 1650.
+- Peak allocated CUDA memory: 44,376,576 bytes (~42.3 MiB).
+- Peak reserved CUDA memory: 58,720,256 bytes (~56.0 MiB).
+- Runtime: 1.805 seconds.
+- Allocations released; after-cleanup allocated memory 9,568,256 bytes.
+- Synthetic inputs: video tokens, text context (8 tokens), timestep modulation, and 2x2x2 latent patch geometry.
+- Omitted: audio self/text attention, bidirectional AV cross-attention, and both FFNs. This remains a video-prefix integration test, not a full transformer-block forward.
+
+This validates the combined video self-attention/text-cross-attention prefix using real Sulphur block-1 weights on the GTX 1650.
+
+- [x] Run combined video block-prefix test.
