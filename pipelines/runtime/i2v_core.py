@@ -1,4 +1,5 @@
 #!/usr/bin/env python
+# STOP: READ TODO.md AND dev_notes.md BEFORE EDITING ANY FILE.
 """Independent LTX-2.3 image-conditioned generation core.
 
 The reference image is encoded with Scalerack cover-resize, center-crop, and
@@ -377,9 +378,13 @@ def run(args):
                 print(json.dumps({
                     "event": "block_progress", "step": step_index, "steps": args.steps,
                     "completed_pairs": completed_pairs, "total_pairs": total_pairs,
-                    "block": block, "allocated_bytes": after["allocated_bytes"],
+                    "completed_blocks": position, "total_blocks": len(blocks),
+                    "last_block": block, "allocated_bytes": after["allocated_bytes"],
+                    "reserved_bytes": after["reserved_bytes"],
                     "free_bytes": after["free_bytes"],
-                    "elapsed_seconds": round(time.perf_counter() - started, 2),
+                    "peak_allocated_bytes": max_peak_allocated,
+                    "peak_reserved_bytes": max_peak_reserved,
+                    "elapsed_seconds": round(time.perf_counter() - started, 3),
                 }, separators=(",", ":")), file=sys.stderr, flush=True)
                 torch.cuda.reset_peak_memory_stats(device)
 
