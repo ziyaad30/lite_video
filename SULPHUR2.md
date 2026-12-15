@@ -667,3 +667,17 @@ This confirms that real Gemma capture, projection, and Sulphur connector conditi
 - No transformer block completion was reported for this attempt; the failure occurred at runner setup after earlier initialization work.
 - Fix commit: `e31a81b`.
 - Next: pull and rerun the same command; no changes to model math or block execution.
+
+
+## Full production-geometry paired-stream run — all 48 blocks PASS
+
+- Test: `engine.runtime.sequential_paired_stream`, `--real-conditioning --real-timestep-modulation --blocks all`.
+- Geometry: video tokens 1440, audio tokens 76, 10 latent frames, latent 9×16 (512×288 / 73-frame target geometry).
+- Real execution: all 48/48 GGUF transformer blocks; real Gemma capture, aggregate projection, connector weights, and all eight real GGUF AdaLN paths.
+- Synthetic inputs remain: initial video/audio tokens and video/audio/AV timestep modulation inputs. This is a complete paired-stream transformer execution test, not a full denoising/generation test.
+- Outputs: video [1,1440,4096], audio [1,76,2048], FP16, finite; checksum 2493696.984375.
+- GTX 1650 memory: peak allocated 260,217,344 bytes (~248.2 MiB); peak reserved 482,344,960 bytes (~460 MiB); largest single GPU matrix 128 MiB; minimum free VRAM 2,955,673,600 bytes (~2.75 GiB).
+- System memory: peak process RSS 3,644,997,632 bytes (~3.40 GiB); minimum available system RAM 5,088,813,056 bytes (~4.74 GiB).
+- Cleanup: per-block GPU weights released at every boundary; final allocated VRAM returned to 9,568,256 bytes (~9.1 MiB), reserved 23 MiB.
+- Working-set trimming supported; 7 trim events; elapsed 282.14 seconds.
+- Result: PASS. This also verifies the `--blocks all` parser and timer/error-reporting fixes.
