@@ -65,7 +65,7 @@ def encode_reference(path):
     return latents, sample_count / AUDIO_DECODE_RATE, sample_count
 
 
-def decode_video_and_mux(video_latents, audio_path, output_path, frames):
+def decode_video_and_mux(video_latents, audio_latents, output_path, frames):
     vae = StandaloneVideoVAE(str(T2VPipelineConfig().video_vae), allow_tiled_fallback=True)
     try:
         video = vae.decode(video_latents)
@@ -75,10 +75,38 @@ def decode_video_and_mux(video_latents, audio_path, output_path, frames):
     if list(video.shape) != [1, frames, HEIGHT, WIDTH, 3]:
         raise RuntimeError(f"video_vae_output_shape_invalid:{list(video.shape)}")
     pixels = video[0].detach().to("cpu", dtype=torch.float32).clamp(0, 1).mul(255).round().to(torch.uint8).numpy()
+    del video
+    gc.collect()
+    torch.cuda.empty_cache()
+    torch.cuda.synchronize()
+
+    # Decode Sulphur's generated audio latent separately after the Video VAE
+    # has closed, following the project's strict sequential VAE residency rule.
+    audio_vae = StandaloneAudioVAE(str(AUDIO_VAE), device="cuda")
+    try:
+        generated_audio = audio_vae.decode(audio_latents)
+        generated_sample_rate = audio_vae.output_sample_rate
+        generated_audio = generated_audio.detach().to("cpu", dtype=torch.float32).contiguous()
+    finally:
+        audio_vae.close()
+    if generated_audio.ndim != 3 or generated_audio.shape[0] != 1 or generated_audio.shape[1] not in (1, 2):
+        raise RuntimeError(f"generated_audio_shape_invalid:{list(generated_audio.shape)}")
     ffmpeg = _ffmpeg_executable()
     output_path = Path(output_path).resolve()
     output_path.parent.mkdir(parents=True, exist_ok=True)
     silent = output_path.with_name(output_path.stem + ".video_only.mp4")
+    generated_wav = output_path.with_name(output_path.stem + ".generated_audio.wav")
+    audio_write = subprocess.run(
+        [ffmpeg, "-y", "-loglevel", "error", "-f", "f32le",
+         "-ar", str(generated_sample_rate), "-ac", str(generated_audio.shape[1]),
+         "-i", "pipe:0", "-c:a", "pcm_s16le", str(generated_wav)],
+        input=generated_audio[0].numpy().T.reshape(-1).astype("<f4", copy=False).tobytes(),
+        capture_output=True,
+    )
+    if audio_write.returncode or not generated_wav.is_file():
+        raise RuntimeError("generated_audio_wav_write_failed:" + audio_write.stderr.decode("utf-8", "replace")[-240:])
+    del generated_audio
+    gc.collect()
     enc = subprocess.Popen(
         [ffmpeg, "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24",
          "-video_size", f"{WIDTH}x{HEIGHT}", "-framerate", str(FPS), "-i", "pipe:0",
@@ -97,19 +125,21 @@ def decode_video_and_mux(video_latents, audio_path, output_path, frames):
     if code:
         raise RuntimeError("video_encode_failed:" + err.decode("utf-8", "replace")[-240:])
     mux = subprocess.run(
-        [ffmpeg, "-y", "-loglevel", "error", "-i", str(silent), "-i", str(audio_path),
+        [ffmpeg, "-y", "-loglevel", "error", "-i", str(silent), "-i", str(generated_wav),
          "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac",
          "-b:a", "192k", "-shortest", "-movflags", "+faststart", str(output_path)],
         capture_output=True, text=True,
     )
     silent.unlink(missing_ok=True)
+    generated_wav.unlink(missing_ok=True)
     if mux.returncode or not output_path.is_file():
-        raise RuntimeError("reference_audio_mux_failed:" + mux.stderr[-240:])
+        raise RuntimeError("generated_audio_mux_failed:" + mux.stderr[-240:])
     return {
         "path": str(output_path), "bytes": output_path.stat().st_size,
         "video_frames": frames, "width": WIDTH, "height": HEIGHT, "fps": FPS,
-        "audio_source": str(Path(audio_path).resolve()),
-        "audio_is_original_reference": True,
+        "audio_source": "sulphur_generated_audio_latents",
+        "audio_is_original_reference": False,
+        "generated_audio_sample_rate": generated_sample_rate,
     }
 
 
@@ -151,11 +181,12 @@ def main():
     if preservation_error != 0.0:
         raise RuntimeError(f"audio_reference_latents_changed:{preservation_error:.8g}")
 
-    print("\n[audio-ref] Decoding generated video; muxing original reference audio.", flush=True)
-    media = decode_video_and_mux(result["latents"]["video"], audio_path, args.output, frames)
+    print("\n[audio-ref] Decoding generated video and generated audio; muxing model audio.", flush=True)
+    media = decode_video_and_mux(result["latents"]["video"], result["latents"]["audio"], args.output, frames)
     print(json.dumps({
         "status": "ok", "test": "real_audio_reference_lipsync",
         "prompt": args.prompt, "audio_reference": str(audio_path.resolve()),
+        "audio_output": "generated_by_sulphur",
         "audio_seconds": round(audio_seconds, 4), "audio_samples": audio_samples,
         "audio_latents": list(audio_latents.shape),
         "audio_latent_preservation_max_error": preservation_error,
