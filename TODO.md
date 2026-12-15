@@ -527,6 +527,7 @@
 - [x] Extract the validated real-input paired video/audio generation path into `engine/`; production imports do not reference `debugging/`.
 - [x] Add runtime geometry arguments for width, height, frames, FPS and positive sampler steps; width/height are validated against the model's 32-pixel geometry requirement.
 - [x] Add Flask job management, structured stage/block progress, cancellation, MP4 playback and download routes.
+- [x] Route beta Studio console progress logging through beta_app.py's progress callback; keep reusable T2V/I2V pipeline APIs free of unconditional progress-console output.
 - [x] Replace the disabled UI shell with the clean Krea-inspired video Studio: prompt, width and height only; square-corner controls; no logs or diagnostic console.
 - [x] Pull and run the Studio locally with configured model assets; verify UI-triggered generation produces playable video with audio.
 
