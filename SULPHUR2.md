@@ -348,3 +348,25 @@ python -m engine.runtime.video_attn1 "C:\\Users\\User\\PycharmProjects\\pythonPr
 ```
 
 The explicit Sulphur GGUF path is required because the script's built-in default points to an LTX-2.3 file. The attention test has **not** yet executed; rerun once using the corrected module invocation.
+
+
+### Video self-attention (`attn1`) — PASS on GTX 1650
+
+Command (module invocation; explicit Sulphur GGUF path):
+```bat
+python -m engine.runtime.video_attn1 "C:\\Users\\User\\PycharmProjects\\pythonProject\\models\\diffusion_models\\sulphur-2-distilled-Q4_K_M.gguf" --block 1 --module attn1 --tokens 8 --context-tokens 8 --frames 2 --latent-height 2 --latent-width 2
+```
+
+Result: `status=ok`, `test=gguf_video_self_attention`, using real GGUF weights from block 1. The video self-attention path completed with gated attention enabled and split video RoPE applied using the latent patch grid. Output shape [1,8,4096], FP16, finite output; checksum 4022.493652. Position geometry [2,2,2], 24 FPS, scale factors [8,32,32], context length 8.
+
+- CUDA device: NVIDIA GeForce GTX 1650.
+- Peak allocated CUDA memory: 43,393,024 bytes (~41.4 MiB).
+- Peak reserved CUDA memory: 56,623,104 bytes (~54.0 MiB).
+- Runtime: 2.89 seconds.
+- Allocations were released; post-cleanup allocated memory was 9,568,256 bytes.
+- This is a focused `attn1` submodule test, **not** a complete transformer-block forward. Text attention, AV cross-attention, FFN, and block modulation were omitted.
+
+This validates the real Sulphur block-1 video self-attention weights, gate path, RoPE application, and finite output on the GTX 1650. It does not yet validate `attn2` or full-block execution.
+
+- [x] Run focused video `attn1` test with real Sulphur weights.
+- [ ] Run focused video `attn2` test.
