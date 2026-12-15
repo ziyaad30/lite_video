@@ -176,6 +176,11 @@ def main():
     )
     if result.get("status") != "ok":
         raise RuntimeError(result.get("error", "audio_reference_generation_failed"))
+    sampler_info = result.get("sampler", {})
+    if (sampler_info.get("audio_reference_noise_mask") != "all_zero"
+            or sampler_info.get("audio_reference_preserved_in_conditioning") is not True
+            or sampler_info.get("generated_audio_uses_separate_denoised_lane") is not True):
+        raise RuntimeError("audio_reference_noise_mask_contract_failed")
     generated_audio_latents = result["latents"]["audio"]
     generated_audio_delta = float((generated_audio_latents - audio_latents).abs().mean().item())
     if not torch.isfinite(generated_audio_latents).all() or generated_audio_delta <= 0.0:
@@ -190,6 +195,8 @@ def main():
         "audio_seconds": round(audio_seconds, 4), "audio_samples": audio_samples,
         "audio_latents": list(audio_latents.shape),
         "audio_reference_conditioning": "fixed_reference_latent",
+        "audio_reference_noise_mask": "all_zero",
+        "generated_audio_lane": "separate_denoised_output_for_diagnostic",
         "generated_audio_latent_mean_delta": generated_audio_delta,
         "video_frames": frames, "video_seconds": round(video_seconds, 4),
         "resolution": [WIDTH, HEIGHT], "steps": STEPS, "media": media,
