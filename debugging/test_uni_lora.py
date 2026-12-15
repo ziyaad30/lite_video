@@ -31,6 +31,7 @@ from safetensors import safe_open
 
 from management.settings import LORA as DEFAULT_LORA, LTX_GGUF as DEFAULT_GGUF
 from pipelines.runtime.video_attn1 import cpu_values
+from pipelines.runtime.lora import canonical_lora_stem
 
 
 # Each entry is (down suffix, up suffix). Down is [rank, in], up is [out, rank].
@@ -72,21 +73,15 @@ def parse_args():
 
 
 def canonical_target(raw: str, base_aliases: dict[str, str]) -> str | None:
-    """Resolve a LoRA target to an exact GGUF transformer weight name."""
-    candidates = [raw]
-    value = raw
+    """Resolve standard LTX-2.3 ComfyUI keys to Sulphur GGUF tensor names."""
+    normalized = canonical_lora_stem(raw)
+    candidates = [normalized]
+    value = normalized
     for prefix in PREFIXES:
         if value.startswith(prefix):
             candidates.append(value[len(prefix):])
-    if value.startswith("lora_unet_"):
-        candidates.append(value[len("lora_unet_"):].replace("_", "."))
-    if value.startswith("lycoris_"):
-        candidates.append(value[len("lycoris_"):].replace("_", "."))
-    if value.startswith("lora_unet__"):
-        candidates.append(value[len("lora_unet_"):].replace("_", "."))
-
     for candidate in candidates:
-        candidate = candidate.removesuffix(".weight")
+        candidate = candidate.removeprefix("diffusion_model.").removesuffix(".weight")
         if candidate in base_aliases:
             return base_aliases[candidate]
     return None
