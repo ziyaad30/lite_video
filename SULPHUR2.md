@@ -696,3 +696,15 @@ This confirms that real Gemma capture, projection, and Sulphur connector conditi
 - System RAM: process RSS 3,669,651,456 bytes (~3.42 GiB); minimum available system RAM 4,222,671,872 bytes (~3.93 GiB).
 - Elapsed 554.011 seconds (~9m14s).
 - Scope: this is the first complete real-input-conditioned two-step T2V generation and media-export pass. The 2-step sigma schedule is a resampled distilled schedule, not the canonical eight-step schedule.
+
+
+## Beta app I2V integration failure — shared pipeline projection fix
+
+- User tested the existing `beta_app.py`; the app correctly dispatched through `pipelines.I2VPipeline` and `pipelines.runtime.i2v_core`. The failure was not an app-routing problem.
+- Failure: `pipelines/runtime/transformer_input_projection.py:f32_tensor` rejected the real Sulphur `patchify_proj.weight` because it assumed every input projection weight was GGUF F32.
+- The equivalent engine-side projection implementation had already been corrected to dequantize non-F32 GGUF tensor types, but the reusable pipeline copy had not received that fix.
+- Fix: the shared `pipelines/runtime/transformer_input_projection.py` now uses `gguf.quants.dequantize` for non-F32 tensors, validates the decoded element count and finite values, reshapes using GGUF dimensions, and returns CPU float32 tensors before staging to the active device. F32 tensors retain the direct path.
+- Code commit: `838bf4b2d0666f098187e24d4d044eb8b3849fb4`.
+- This shared fix covers both reusable T2V and I2V pipeline input projections; no duplicate Sulphur-only projection path was added.
+- `beta_app.py` already imports and invokes `pipelines.T2VPipeline` / `pipelines.I2VPipeline`; it remains the intended UI entry point.
+- Status: fix committed; focused real-GGUF input-projection verification is the next check. The user's failed I2V attempt did not complete transformer sampling.
