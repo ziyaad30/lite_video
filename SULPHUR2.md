@@ -391,3 +391,26 @@ This validates the focused video text cross-attention `attn2` path with real Sul
 
 - [x] Run focused video `attn2` test with real Sulphur weights.
 - [ ] Test audio self-attention paths.
+
+
+### Audio self-attention + text cross-attention prefix — PASS on GTX 1650
+
+Command:
+```bat
+python -m engine.runtime.audio_block_prefix "C:\\Users\\User\\PycharmProjects\\pythonProject\\models\\diffusion_models\\sulphur-2-distilled-Q4_K_M.gguf" --block 1 --tokens 8 --context-tokens 8
+```
+
+Result: `status=ok`, `test=gguf_audio_block_prefix`, using real GGUF weights from block 1. Executed audio self-attention with 1D split temporal RoPE and AdaLN residual, followed by audio text cross-attention with AdaLN residual. Output [1,8,2048], FP16, finite; checksum -45.925537. Audio positions came from causal audio patchifier bounds; RoPE theta 10000, max position 20.0, frequency count 1024.
+
+- CUDA device: NVIDIA GeForce GTX 1650.
+- Peak allocated CUDA memory: 18,616,832 bytes (~17.8 MiB).
+- Peak reserved CUDA memory: 23,068,672 bytes (~22.0 MiB).
+- Runtime: 0.945 seconds.
+- Allocations released; after-cleanup allocated memory 9,568,256 bytes.
+- Synthetic inputs: audio tokens, text context, timestep modulation.
+- Omitted: video stream, bidirectional AV cross-attention, video FFN, audio FFN. This is not a full transformer-block forward.
+
+This validates the focused audio self-attention and audio text cross-attention prefix using real Sulphur block-1 weights on the GTX 1650.
+
+- [x] Run audio self-attention + text cross-attention prefix.
+- [ ] Test bidirectional audio/video cross-attention.
