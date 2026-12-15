@@ -178,3 +178,18 @@ This completes the top-level adaptive-normalization inventory. No tensor payload
 ### Updated status
 
 - [x] Inspect all 48 top-level adaptive-normalization tensors; eight module families recorded.
+
+
+### Transformer-block tensor inventory scan
+
+Command:
+```bat
+python temp_tests\\test_transformer.py --tensor transformer_blocks.
+```
+
+Result:
+- 4,128 tensors match the `transformer_blocks.` prefix.
+- Default display limit showed the first 24 tensors from block 0, including both `attn1` and `attn2` Q/K/V/output projections, Q/K normalization, and gate-logit projections.
+- The full descriptor still contains 4,444 tensors.
+- This prefix count alone does **not** establish the number of blocks; the inspector needs to report the distinct block indices (or the maximum index) without dumping thousands of tensor records.
+- Inspection remained descriptor-only: no payload reads, CUDA, or file writes.
