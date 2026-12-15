@@ -17,8 +17,8 @@ from ..management.settings import (
     LTX_GGUF, GEMMA_GGUF, CONNECTOR_PROJECTION, VIDEO_VAE, AUDIO_VAE,
 )
 from .runtime.generation import DEFAULT_BLOCKS
-from pipelines.runtime.i2v_core import run as _run
-from pipelines.runtime.session import GPU_EXECUTION_LOCK, PipelineCancelledError
+from .runtime.i2v_core import run as _run
+from .runtime.session import GPU_EXECUTION_LOCK, PipelineCancelledError
 
 
 class _ProgressCapture(io.StringIO):
