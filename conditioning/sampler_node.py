@@ -1,0 +1,125 @@
+"""ComfyUI adapter for the streamed Sulphur 2 paired AV sampler."""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import torch
+
+from ..management import settings
+from ..pipelines.t2v_pipeline import T2VPipeline, T2VPipelineConfig
+from .comfy_node import _list_models, _resolve_model
+
+
+class CustomSulphur2Sampler:
+    @classmethod
+    def INPUT_TYPES(cls):
+        models = _list_models("diffusion_models", "diffusion_models", (".gguf",))
+        return {
+            "required": {
+                "conditioning": ("CONDITIONING",),
+                "video_latent": ("LATENT",),
+                "audio_latent": ("LATENT",),
+                "sulphur2_model": (models or ["<no GGUF models found in models/diffusion_models>"],),
+                "steps": ("INT", {"default": 4, "min": 1, "max": 10000}),
+                "seed": ("INT", {"default": 1234, "min": 0, "max": 0xffffffffffffffff}),
+                "frame_rate": ("FLOAT", {"default": 24.0, "min": 0.1, "max": 120.0}),
+                "safety_free_mib": ("INT", {"default": 512, "min": 0, "max": 16384}),
+            }
+        }
+
+    RETURN_TYPES = ("LATENT", "LATENT", "STRING")
+    RETURN_NAMES = ("video_latent", "audio_latent", "diagnostics")
+    FUNCTION = "sample"
+    CATEGORY = "Sulphur 2/sampling"
+
+    @classmethod
+    def IS_CHANGED(cls, conditioning, video_latent, audio_latent, sulphur2_model,
+                   steps, seed, frame_rate, safety_free_mib):
+        del conditioning, video_latent, audio_latent, steps, seed, frame_rate, safety_free_mib
+        try:
+            path = _resolve_model("diffusion_models", "diffusion_models", sulphur2_model, (".gguf",))
+            stat = path.stat()
+            return (str(path), stat.st_size, stat.st_mtime_ns)
+        except (OSError, ValueError):
+            return float("nan")
+
+    def sample(self, conditioning, video_latent, audio_latent, sulphur2_model,
+               steps, seed, frame_rate, safety_free_mib):
+        if not isinstance(conditioning, (list, tuple)) or not conditioning:
+            raise ValueError("conditioning_input_is_empty")
+        item = conditioning[0]
+        if not isinstance(item, (list, tuple)) or len(item) < 2:
+            raise ValueError("conditioning_entry_must_contain_tensor_and_metadata")
+        context = item[0]
+        metadata = item[1]
+        if not torch.is_tensor(context):
+            raise TypeError("conditioning_context_must_be_a_tensor")
+        context = context.detach().to(device="cpu", dtype=torch.float32).contiguous()
+        mask = metadata.get("attention_mask")
+        if mask is None:
+            mask = torch.ones(context.shape[:2], dtype=torch.bool)
+        else:
+            mask = torch.as_tensor(mask).detach().to(device="cpu", dtype=torch.bool).contiguous()
+        if tuple(context.shape) != (1, 1024, 6144) or tuple(mask.shape) != (1, 1024):
+            raise ValueError("conditioning_must_be_1x1024x6144_with_1x1024_mask")
+        if not bool(torch.isfinite(context).all().item()) or not bool(mask.all().item()):
+            raise ValueError("conditioning_must_be_finite_with_valid_mask")
+
+        if not isinstance(video_latent, dict) or "samples" not in video_latent:
+            raise ValueError("video_latent_must_contain_samples")
+        if not isinstance(audio_latent, dict) or "samples" not in audio_latent:
+            raise ValueError("audio_latent_must_contain_samples")
+        video_samples = video_latent["samples"]
+        audio_samples = audio_latent["samples"]
+        if not torch.is_tensor(video_samples) or not torch.is_tensor(audio_samples):
+            raise TypeError("video_and_audio_samples_must_be_tensors")
+
+        noise_mask = video_latent.get("noise_mask")
+        if noise_mask is not None:
+            noise_mask = torch.as_tensor(noise_mask).detach().to(device="cpu", dtype=torch.float32).contiguous()
+
+        model_path = _resolve_model(
+            "diffusion_models", "diffusion_models", sulphur2_model, (".gguf",)
+        )
+        config = T2VPipelineConfig(
+            transformer=Path(model_path),
+            num_inference_steps=int(steps),
+            seed=int(seed),
+            frame_rate=float(frame_rate),
+            safety_free_mib=int(safety_free_mib),
+        )
+        pipeline = T2VPipeline(config)
+        result = pipeline(
+            "", output_type="pt", return_latents=True, decode_output=False,
+            conditioning_data=(context.numpy(), mask.numpy()),
+            video_latent=video_samples.detach().to(device="cpu").contiguous(),
+            audio_latent=audio_samples.detach().to(device="cpu").contiguous(),
+            video_noise_mask=noise_mask,
+        )
+        latents = result.get("latents")
+        if not isinstance(latents, dict) or "video" not in latents or "audio" not in latents:
+            raise RuntimeError("sampler_did_not_return_both_latent_streams")
+
+        video_out = dict(video_latent)
+        audio_out = dict(audio_latent)
+        video_out["samples"] = latents["video"]
+        audio_out["samples"] = latents["audio"]
+        diagnostics = {
+            "status": "ok",
+            "sampler": "Custom Sulphur 2 Sampler",
+            "steps": int(steps),
+            "seed": int(seed),
+            "mode": "i2v" if noise_mask is not None else "t2v",
+            "video_shape": list(latents["video"].shape),
+            "audio_shape": list(latents["audio"].shape),
+            "video_noise_mask_preserved": noise_mask is not None,
+            "finite": bool(torch.isfinite(latents["video"]).all().item()
+                           and torch.isfinite(latents["audio"]).all().item()),
+            "block_step_pairs_completed": result.get("block_step_pairs_completed"),
+        }
+        return (video_out, audio_out, json.dumps(diagnostics, separators=(",", ":")))
+
+
+NODE_CLASS_MAPPINGS = {"CustomSulphur2Sampler": CustomSulphur2Sampler}
+NODE_DISPLAY_NAME_MAPPINGS = {"CustomSulphur2Sampler": "Custom Sulphur 2 Sampler"}
