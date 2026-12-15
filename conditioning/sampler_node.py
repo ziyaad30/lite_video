@@ -25,7 +25,8 @@ class CustomSulphur2Sampler:
                 "seed": ("INT", {"default": 1234, "min": 0}),
                 "frame_rate": ("FLOAT", {"default": 24.0, "min": 0.1, "max": 120.0}),
                 "safety_free_mib": ("INT", {"default": 512, "min": 0, "max": 16384}),
-            }
+            },
+            "hidden": {"unique_id": "UNIQUE_ID"},
         }
 
     RETURN_TYPES = ("LATENT", "LATENT", "STRING")
@@ -35,7 +36,7 @@ class CustomSulphur2Sampler:
 
     @classmethod
     def IS_CHANGED(cls, conditioning, video_latent, audio_latent, sulphur2_model,
-                   steps, seed, frame_rate, safety_free_mib):
+                   steps, seed, frame_rate, safety_free_mib, unique_id):
         del conditioning, video_latent, audio_latent, steps, seed, frame_rate, safety_free_mib
         try:
             path = _resolve_model("diffusion_models", "diffusion_models", sulphur2_model, (".gguf",))
@@ -90,8 +91,27 @@ class CustomSulphur2Sampler:
             safety_free_mib=int(safety_free_mib),
         )
         pipeline = T2VPipeline(config)
+        progress = None
+        try:
+            import comfy.utils
+            progress = comfy.utils.ProgressBar(1, node_id=str(unique_id))
+        except (ImportError, AttributeError, TypeError):
+            progress = None
+
+        def report_progress(event):
+            if not isinstance(event, dict) or event.get("event") != "block_progress":
+                return
+            total_pairs = int(event.get("total_pairs", 0))
+            completed_pairs = int(event.get("completed_pairs", 0))
+            if progress is not None and total_pairs > 0:
+                progress.update_absolute(
+                    completed_pairs,
+                    total=total_pairs,
+                )
+
         result = pipeline(
             "", output_type="pt", return_latents=True, decode_output=False,
+            progress_callback=report_progress,
             conditioning_data=(context.numpy(), mask.numpy()),
             video_latent=video_samples.detach().to(device="cpu").contiguous(),
             audio_latent=audio_samples.detach().to(device="cpu").contiguous(),
@@ -117,6 +137,7 @@ class CustomSulphur2Sampler:
             "finite": bool(torch.isfinite(latents["video"]).all().item()
                            and torch.isfinite(latents["audio"]).all().item()),
             "block_step_pairs_completed": result.get("block_step_pairs_completed"),
+            "block_step_pairs_total": result.get("block_step_pairs_total"),
         }
         return (video_out, audio_out, json.dumps(diagnostics, separators=(",", ":")))
 
