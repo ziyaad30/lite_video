@@ -198,3 +198,20 @@ Result:
 ### Diagnostic helper enhancement
 
 Added `--block-summary` to `temp_tests/test_transformer.py` (commits `ea20b60` and regex correction `f72fa48`). It reports distinct block indices and per-block tensor counts without printing thousands of descriptors. This is a descriptor-only scan and does not read tensor payloads or use CUDA.
+
+
+### Transformer block inventory — confirmed
+
+Command:
+```bat
+python temp_tests\\test_transformer.py --block-summary
+```
+
+Result:
+- Exactly 48 transformer blocks, indexed 0 through 47.
+- Every block has exactly 86 tensors.
+- Total block tensors: 48 × 86 = 4,128, matching the prefix-filter count.
+- Full GGUF tensor count: 4,444; therefore 316 tensors are outside the `transformer_blocks.N.` namespace.
+- Descriptor-only inspection; no payload reads, CUDA, or file writes.
+
+This confirms the Sulphur 2 GGUF has a 48-block transformer stack. It does not by itself establish compatibility with the current runtime implementation.
