@@ -291,6 +291,11 @@ def _execute(args, progress_callback=None):
             torch.zeros_like(audio_condition_latent[:, :1, :, :1])
             if audio_reference_mode else None
         )
+        # ComfyUI's inpaint sampler feeds preserved regions as
+        # latent_image + sigma * fixed_noise, not as a clean latent.
+        audio_reference_noise = (
+            torch.randn_like(audio_condition_latent) if audio_reference_mode else None
+        )
         audio_sample = torch.randn(audio_shape, device=device, dtype=dtype) if audio_reference_mode else audio_latent
         video_sample = video_latent
         context_video_clean = context_video_noise = None
@@ -397,10 +402,14 @@ def _execute(args, progress_callback=None):
                 # Apply the reference noise mask to the conditioning lane:
                 # mask=0 selects the clean encoded reference at every sigma.
                 # The independent audio_sample remains the denoised output lane.
+                preserved_reference_input = (
+                    audio_condition_latent + sigma * audio_reference_noise
+                )
                 audio_model_input = (
-                    audio_condition_latent * (1.0 - audio_reference_noise_mask)
+                    preserved_reference_input * (1.0 - audio_reference_noise_mask)
                     + audio_sample * audio_reference_noise_mask
                 )
+                del preserved_reference_input
             else:
                 audio_model_input = audio_sample
             audio_tokens_in = audio_model_input.permute(0, 2, 1, 3).reshape(1, audio_tokens, 128)
@@ -527,7 +536,7 @@ def _execute(args, progress_callback=None):
         audio_latent_cpu = audio_sample.detach().to(device="cpu", dtype=torch.float32).contiguous()
         del video_sample, audio_sample, v_context, a_context
         if audio_condition_latent is not None:
-            del audio_condition_latent, audio_reference_noise_mask
+            del audio_condition_latent, audio_reference_noise_mask, audio_reference_noise
         del tensors, input_tensors, video_grid, video_rope, audio_bounds, audio_rope
         del video_cross_bounds, video_cross_rope
         block_tensor_index = None
