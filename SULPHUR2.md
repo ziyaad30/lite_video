@@ -611,3 +611,15 @@ This confirms that real Gemma capture, projection, and Sulphur connector conditi
 - Fix: input projection loading now uses the GGUF `dequantize` implementation for non-F32 tensors, while retaining direct F32 handling. Tensor shape, element count, and finite-value checks remain enforced.
 - Fix commit: `3433e5d`.
 - Next: rerun this same focused projection test only; no transformer-block rerun.
+
+
+### Real video/audio input projections at 512×288, 73 frames — PASS
+
+- Test: `python -m engine.runtime.transformer_input_projection`.
+- Uses real Sulphur GGUF patchify projection weights with synthetic FP16 latent tensors and audited VAE geometry; does not instantiate either VAE or execute transformer blocks.
+- Video latent [1,128,10,9,16] → 1,440 tokens [1,1440,128] → real video projection output [1,1440,4096].
+- Audio latent [1,8,76,16] → 76 tokens [1,76,128] → real audio projection output [1,76,2048].
+- Checkpoint weights: video patchify BF16 [4096,128], bias F32 [4096]; audio patchify BF16 [2048,128], bias F32 [2048]. Both AdaLN linear weights also confirmed BF16 with expected dimensions.
+- Config confirmed: timestep scale 1000, AV timestep scale 1000, cross-attention AdaLN enabled, prompt AdaLN enabled, split RoPE.
+- All projected outputs finite; FP16; peak CUDA allocated 53,016,576 bytes (~50.6 MiB).
+- This validates real input projection at the 512×288 / 73-frame latent geometry. Latent values remain synthetic; no VAE encoding or denoising was performed.
