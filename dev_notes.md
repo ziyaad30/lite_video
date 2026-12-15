@@ -964,3 +964,12 @@ The future reusable `video_pipeline` must preserve the strict five-stage non-ove
 - Removed the obsolete `temp_tests/test_transformer.py`; the empty `temp_tests` directory is thereby removed from the branch.
 - User ran `python temp_tests\\lora_stack_tests.py` on Windows — PASS (2026-12-15). Compact JSON: `status=ok`, `check_count=8`, all eight checks true, `adapter_count=2`, `cuda_used=false`, `full_transformer_loaded=false`, `temporary_files_only=true`.
 - This validates the stack's synthetic CPU arithmetic, validation, and handle cleanup. It does not yet validate real adapter files against the Sulphur GGUF or CUDA generation. Next gate: two real adapters in short T2V and I2V jobs.
+
+
+### Studio multi-select LoRA controls — implemented (2026-12-15)
+
+- Replaced the single configured-LoRA UI row with a multi-select adapter list populated by the local `/api/loras` endpoint. Discovery is restricted to `models/loras/*.safetensors`, plus the existing configured `LORA` path when present.
+- The API returns opaque local adapter IDs and display filenames; generation requests submit IDs, not arbitrary filesystem paths. The server resolves IDs against its current allowlist, rejects malformed/duplicate/unknown selections, and passes the resolved ordered path list to both T2V and I2V configs.
+- One shared strength is applied to the selected stack. Selected adapters persist in browser settings. A sole available adapter is preselected for backward-friendly first use.
+- The previous single-adapter runtime path and disabled-by-default behavior remain intact. CPU-only stack arithmetic test passed 8/8 before this UI work.
+- Static implementation review completed; local Flask/browser validation and real multi-adapter T2V/I2V generation remain pending.
