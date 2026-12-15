@@ -789,3 +789,10 @@ This confirms that real Gemma capture, projection, and Sulphur connector conditi
 - The exact context-prefix equality check proves only that the retained prefix was copied unchanged; it does not validate the newly generated suffix. Finite latent checks and successful VAE decode likewise do not establish visual quality.
 - Current evidence does not yet isolate the cause. The continuation uses the same two-step sigma schedule as the initial pass, a new seed, fixed-noise context preservation, and absolute temporal RoPE offsets. Do not label this a successful extension.
 - The latent-tail extension remains a known visual failure; no active diagnostic harness is retained.
+
+
+## Gemma long-prompt layer-capture batch fix
+
+- Diagnosed the conditioning failure where Gemma tokenized 270 prompt positions but layer capture returned 14: `GEMMA_N_BATCH=256` split the prompt into 256 + 14, while the capture API exposed only the final decode batch.
+- Updated `conditioning/conditioning_v23.py` to set the decode batch to at least the configured context size, keeping every supported prompt position in one capture batch. Added an explicit error when token count exceeds `GEMMA_N_CTX`, with the setting to increase.
+- This addresses prompts up to the configured context window; the current setting is 512 tokens. Local validation is pending.
