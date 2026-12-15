@@ -634,3 +634,15 @@ This confirms that real Gemma capture, projection, and Sulphur connector conditi
 - FP16 outputs finite; checksum -483070.720825.
 - Peak CUDA allocated 257,858,048 bytes (~245.8 MiB); peak reserved 396,361,728 bytes (~378 MiB); largest single GPU matrix 128 MiB; minimum free VRAM ~2.83 GiB.
 - Block GPU weights released at the boundary; final cleanup returned allocated VRAM to 9,568,256 bytes (~9.1 MiB). Runtime 57.303 seconds.
+
+
+### Production-geometry representative paired-stream blocks 0, 1, 24, 47 — PASS
+
+- Test: `python -m engine.runtime.sequential_paired_stream ... --real-conditioning --real-timestep-modulation --blocks 0,1,24,47 --video-tokens 1440 --audio-tokens 76 --frames 10 --latent-height 9 --latent-width 16 --gpu-layers 15`.
+- Four representative real GGUF blocks, including both endpoints and interior blocks, completed at production token geometry: video [1,1440,4096], audio [1,76,2048].
+- Real Gemma capture, aggregate projection, connector weights, 1024-token contexts, and all eight real GGUF AdaLN paths passed; prompt and cross-attention AdaLN enabled.
+- Initial latent tokens and timestep modulation inputs remain synthetic; this validates representative real block execution, not a full denoising pass.
+- FP16 outputs finite; checksum 2841927.898438.
+- Peak CUDA allocated 260,217,344 bytes (~248.2 MiB); peak reserved 482,344,960 bytes (~460 MiB); largest single GPU matrix 128 MiB; minimum free VRAM ~2.75 GiB.
+- Process RSS peaked at ~2.66 GiB; minimum system available RAM ~5.64 GiB.
+- GPU block weights released at every boundary; final cleanup returned allocated VRAM to ~9.1 MiB. Runtime 73.690 seconds.
