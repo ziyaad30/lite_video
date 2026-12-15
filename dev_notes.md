@@ -964,3 +964,12 @@ The future reusable `video_pipeline` must preserve the strict five-stage non-ove
 - Removed the obsolete `temp_tests/test_transformer.py`; the empty `temp_tests` directory is thereby removed from the branch.
 - User ran `python temp_tests\\lora_stack_tests.py` on Windows — PASS (2026-12-15). Compact JSON: `status=ok`, `check_count=8`, all eight checks true, `adapter_count=2`, `cuda_used=false`, `full_transformer_loaded=false`, `temporary_files_only=true`.
 - This validates the stack's synthetic CPU arithmetic, validation, and handle cleanup. It does not yet validate real adapter files against the Sulphur GGUF or CUDA generation. Next gate: two real adapters in short T2V and I2V jobs.
+
+
+## 2026-12-16 — First ComfyUI conditioning node
+- Added conditioning/comfy_node.py and registered Sulphur 2 Text Conditioning from root nodes.py.
+- Inputs: multiline prompt. Outputs: ComfyUI CONDITIONING plus a STRING diagnostics value suitable for Preview as Text.
+- The node reads all model paths from management/settings.py. Gemma encoding and connector execution run in a spawned worker; the worker transfers only CPU conditioning tensors back and exits, preventing llama.cpp/Gemma residency from overlapping the later sampler stage.
+- ComfyUI owns prompt caching. IS_CHANGED additionally fingerprints the configured model assets by path, size, and modification time; sampler settings are not inputs to this node.
+- Updated the conditioning module's settings import to work when loaded as a ComfyUI package.
+- Not yet locally tested. In particular, the configured Sulphur 2 GGUF must be verified to contain connector tensors compatible with the existing 2.3 aggregate projection/connector implementation. Do not treat registration or static review as a successful real conditioning run.
