@@ -681,3 +681,18 @@ This confirms that real Gemma capture, projection, and Sulphur connector conditi
 - Cleanup: per-block GPU weights released at every boundary; final allocated VRAM returned to 9,568,256 bytes (~9.1 MiB), reserved 23 MiB.
 - Working-set trimming supported; 7 trim events; elapsed 282.14 seconds.
 - Result: PASS. This also verifies the `--blocks all` parser and timer/error-reporting fixes.
+
+
+## First complete real-input-conditioned T2V generation — PASS
+
+- Test: `python -m engine.t2v_pipeline --steps 2 --width 512 --height 288 --frames 73 --fps 24 --output outputs/debugging/sulphur2_t2v_2step.mp4`.
+- End-to-end result: PASS. Produced a verified MP4 with 73 video frames at 512×288 / 24 FPS and stereo audio at 48 kHz (144,480 samples); output size 1,190,031 bytes.
+- Real conditioning: isolated Gemma child process produced finite [1,1024,6144] context and all-valid [1,1024] mask. Child exited before transformer GGUF reader opened; llama_cpp was absent from the transformer process.
+- Real model inputs and execution: Gaussian video/audio latents, both input projections, video/audio self-RoPE, video cross-RoPE, all eight real AdaLN paths, real Gemma projection/connector context, real video/audio output heads, and real output timestep embeddings.
+- Production geometry: video latent [1,128,10,9,16] / 1440 tokens; audio latent [1,8,76,16] / 76 tokens.
+- Sampling: 2 steps, sigma schedule [1.0, 0.975, 0.0], finite at every step; both modalities updated at both steps. All 96/96 block-step pairs completed. Final latent updates verified; checksum 3931.050781.
+- Decode/export: standalone video VAE output [1,73,288,512,3]; standalone audio VAE output [1,2,144480] at 48 kHz; FFmpeg mux verified both streams.
+- GTX 1650: peak CUDA allocated 307,331,584 bytes (~293 MiB); peak reserved 664,797,184 bytes (~634 MiB); minimum free VRAM 2,773,221,376 bytes (~2.58 GiB); final allocated after cleanup 9,568,256 bytes (~9.1 MiB).
+- System RAM: process RSS 3,669,651,456 bytes (~3.42 GiB); minimum available system RAM 4,222,671,872 bytes (~3.93 GiB).
+- Elapsed 554.011 seconds (~9m14s).
+- Scope: this is the first complete real-input-conditioned two-step T2V generation and media-export pass. The 2-step sigma schedule is a resampled distilled schedule, not the canonical eight-step schedule.
