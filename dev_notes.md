@@ -1033,3 +1033,13 @@ The future reusable `video_pipeline` must preserve the strict five-stage non-ove
 - User supplied a successful real run: status `ok`; conditioning shape `[1, 1024, 6144]`; dtype `torch.float32`; device `cpu`; finite `true`; Gemma worker exit code `0`; conditioning device `cpu`.
 - This confirms the configured Gemma load, hidden-state capture, connector projection, and worker result transfer completed for this test. It supersedes earlier entries that described ComfyUI worker conditioning as still unvalidated.
 - Scope: this result validates conditioning only; downstream Sulphur 2 sampling/rendering is not claimed as tested by this result.
+
+
+### 2026-12-16 — ComfyUI paired-stream sampler adapter
+
+- Added conditioning/sampler_node.py and registered Custom Sulphur 2 Sampler in nodes.py.
+- The adapter extracts the existing conditioning tensor/mask, accepts the video and audio latent dictionaries from ComfyUI, calls the existing 48-block paired-stream sampler, and returns the two sampled latent dictionaries separately.
+- Extended T2VPipeline with optional external conditioning, AV latent inputs, and video noise-mask support. Existing standalone calls continue through the original Gemma/latent initialization path when those optional inputs are absent.
+- External-latent mode derives video geometry from the incoming latent shape, validates video/audio channel layouts, and avoids loading/decoding the VAEs.
+- Mask handling follows ComfyUI's latent convention: mask 0 preserves the supplied image latent; mask 1 allows denoising. The input mask is retained in the returned video latent dictionary.
+- Static review only. No Python/ComfyUI runtime is available in this remote editing session; local Windows import, T2V, and I2V runs remain required. Do not claim runtime acceptance before those tests.
