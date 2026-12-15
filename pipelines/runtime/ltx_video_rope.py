@@ -29,7 +29,8 @@ def make_video_position_grid(tokens: int, device: torch.device, *,
 def make_video_patch_position_grid(frames: int, latent_height: int, latent_width: int, *,
                                     fps: float, device: torch.device,
                                     scale_factors: tuple[int, int, int] = (8, 32, 32),
-                                    causal_fix: bool = True) -> torch.Tensor:
+                                    causal_fix: bool = True,
+                                     temporal_start_index: int = 0) -> torch.Tensor:
     """Build LTX video RoPE bounds from latent geometry in patchify token order.
 
     This models the standard patch_size=1 video patchifier: tokens are ordered
@@ -37,13 +38,13 @@ def make_video_patch_position_grid(frames: int, latent_height: int, latent_width
     pixel-space coordinates, causal time is corrected, and time is expressed
     in seconds before RoPE midpoint evaluation.
     """
-    if min(frames, latent_height, latent_width) <= 0 or fps <= 0:
+    if min(frames, latent_height, latent_width) <= 0 or fps <= 0 or temporal_start_index < 0:
         raise ValueError("positive_video_geometry_and_fps_required")
     if len(scale_factors) != 3 or any(int(v) <= 0 for v in scale_factors):
         raise ValueError("scale_factors_must_be_three_positive_integers")
     time_scale, height_scale, width_scale = (int(v) for v in scale_factors)
     t, y, x = torch.meshgrid(
-        torch.arange(0, frames, device=device, dtype=torch.float32),
+        torch.arange(0, frames, device=device, dtype=torch.float32) + int(temporal_start_index),
         torch.arange(0, latent_height, device=device, dtype=torch.float32),
         torch.arange(0, latent_width, device=device, dtype=torch.float32),
         indexing="ij",
