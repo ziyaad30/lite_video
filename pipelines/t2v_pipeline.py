@@ -282,7 +282,7 @@ def _execute(args, progress_callback=None):
                     or bool((video_mask < 0).any().item()) or bool((video_mask > 1).any().item())):
                 raise ValueError("video_noise_mask_must_be_finite_between_zero_and_one")
             video_noise, audio_noise = torch.randn_like(video_clean), torch.randn_like(audio_clean)
-            video_latent = video_clean + video_noise * video_mask
+            video_latent = video_clean + video_noise
             audio_latent = audio_clean + audio_noise
         video_sample, audio_sample = video_latent, audio_latent
         context_video_clean = context_video_noise = None
@@ -380,7 +380,7 @@ def _execute(args, progress_callback=None):
 
         for step_index, (sigma, sigma_next) in enumerate(zip(sigmas[:-1], sigmas[1:]), 1):
             if video_clean is not None:
-                video_sample.copy_(video_sample * video_mask + (video_clean + sigma * video_noise) * (1.0 - video_mask))
+                video_sample.copy_(video_sample * video_mask + video_clean * (1.0 - video_mask))
             if context_video_count:
                 video_sample[:, :, :context_video_count].copy_(context_video_clean + sigma * context_video_noise)
                 audio_sample[:, :, :context_audio_count].copy_(context_audio_clean + sigma * context_audio_noise)
@@ -495,7 +495,7 @@ def _execute(args, progress_callback=None):
             del outputs, specs
             video_sample, audio_sample = video_next, audio_next
             if video_clean is not None:
-                video_sample.copy_(video_sample * video_mask + (video_clean + sigma_next * video_noise) * (1.0 - video_mask))
+                video_sample.copy_(video_sample * video_mask + video_clean * (1.0 - video_mask))
             if context_video_count:
                 video_sample[:, :, :context_video_count].copy_(context_video_clean + sigma_next * context_video_noise)
                 audio_sample[:, :, :context_audio_count].copy_(context_audio_clean + sigma_next * context_audio_noise)
