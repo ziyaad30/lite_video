@@ -759,3 +759,11 @@ This confirms that real Gemma capture, projection, and Sulphur connector conditi
 - Expected merged geometry: 25 video temporal latents (193 decoded frames) and 201 audio temporal latents. The VAE causal boundary conventions may leave a small sub-frame audio/video duration difference.
 - Implementation commits: `d7ffdf0`, `0135ae5`, `0465bc3`, `6724edf`, `f493b72`, `00009e0`, `0d201ba`, `5733777`.
 - Status: implementation and isolated test harness committed; no CUDA continuation test has run yet. The existing reusable T2V generation path remains unchanged when the new optional arguments are omitted.
+
+
+## Working-set trim interval correction
+
+- Updated `pipelines/t2v_pipeline.py` so `trim_working_set()` runs once per 7 completed transformer block executions, using the cumulative block-pair counter across sampling steps.
+- It no longer runs after every block. The existing per-block GPU cleanup/finite checks are unchanged.
+- Commit: `861c0509500c0f73a8b1e0a1edfbd46fc82206d3`.
+- Runtime verification is pending.
