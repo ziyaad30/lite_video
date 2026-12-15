@@ -287,16 +287,23 @@ def _execute(args, progress_callback=None):
         # A separate generated-audio lane is retained for this first diagnostic
         # so the model's generated audio can be heard before any original-audio mux.
         audio_condition_latent = audio_latent if audio_reference_mode else None
+        # The source SolidMask(0) is resized to the audio latent grid by sampler
+        # mask preparation. Its all-zero values are unchanged by that resize.
         audio_reference_noise_mask = (
-            torch.zeros_like(audio_condition_latent[:, :1, :, :1])
+            torch.zeros_like(audio_condition_latent[:, :1, :, :])
             if audio_reference_mode else None
         )
-        # ComfyUI's inpaint sampler feeds preserved regions as
-        # latent_image + sigma * fixed_noise, not as a clean latent.
+        # Reuse one fixed noise tensor for the preserved reference at every sigma.
         audio_reference_noise = (
             torch.randn_like(audio_condition_latent) if audio_reference_mode else None
         )
-        audio_sample = torch.randn(audio_shape, device=device, dtype=dtype) if audio_reference_mode else audio_latent
+        # The AV sampler output stays equal to the reference. The model's raw
+        # denoised audio prediction is retained separately for diagnostics.
+        audio_sample = audio_latent
+        audio_prediction_sample = (
+            torch.randn(audio_shape, device=device, dtype=dtype)
+            if audio_reference_mode else None
+        )
         video_sample = video_latent
         context_video_clean = context_video_noise = None
         context_audio_clean = context_audio_noise = None
@@ -399,17 +406,11 @@ def _execute(args, progress_callback=None):
                 audio_sample[:, :, :context_audio_count].copy_(context_audio_clean + sigma * context_audio_noise)
             video_tokens_in = video_sample.permute(0, 2, 3, 4, 1).reshape(1, video_tokens, 128)
             if audio_reference_mode:
-                # Apply the reference noise mask to the conditioning lane:
-                # mask=0 selects the clean encoded reference at every sigma.
-                # The independent audio_sample remains the denoised output lane.
-                preserved_reference_input = (
+                # Zero-mask regions enter the model as reference + sigma * fixed noise.
+                # The clean reference is restored after the model prediction.
+                audio_model_input = (
                     audio_condition_latent + sigma * audio_reference_noise
                 )
-                audio_model_input = (
-                    preserved_reference_input * (1.0 - audio_reference_noise_mask)
-                    + audio_sample * audio_reference_noise_mask
-                )
-                del preserved_reference_input
             else:
                 audio_model_input = audio_sample
             audio_tokens_in = audio_model_input.permute(0, 2, 1, 3).reshape(1, audio_tokens, 128)
@@ -497,19 +498,37 @@ def _execute(args, progress_callback=None):
             if tuple(video_velocity.shape) != video_shape or tuple(audio_velocity.shape) != audio_shape:
                 raise RuntimeError(f"output_unpatchify_shape_mismatch:step={step_index}")
             video_x0 = video_sample - sigma * video_velocity
-            audio_x0 = audio_sample - sigma * audio_velocity
             video_next = video_sample + ((video_sample - video_x0) / sigma) * (sigma_next - sigma)
-            audio_next = audio_sample + ((audio_sample - audio_x0) / sigma) * (sigma_next - sigma)
-            step_finite = finite(video_velocity, audio_velocity, video_x0, audio_x0, video_next, audio_next)
+            if audio_reference_mode:
+                # Predict from the sigma-noised reference, then apply the
+                # sampler's denoise-mask blend: mask=0 restores the clean latent.
+                audio_x0 = audio_model_input - sigma * audio_velocity
+                audio_prediction_next = audio_model_input + (
+                    (audio_model_input - audio_x0) / sigma
+                ) * (sigma_next - sigma)
+                audio_next = (
+                    audio_prediction_next * audio_reference_noise_mask
+                    + audio_condition_latent * (1.0 - audio_reference_noise_mask)
+                )
+            else:
+                audio_x0 = audio_sample - sigma * audio_velocity
+                audio_next = audio_sample + ((audio_sample - audio_x0) / sigma) * (sigma_next - sigma)
+                audio_prediction_next = audio_next
+            step_finite = finite(
+                video_velocity, audio_velocity, video_x0, audio_x0,
+                video_next, audio_next, audio_prediction_next
+            )
             if not step_finite:
                 raise RuntimeError(f"denoising_step_non_finite:{step_index}")
-            step_changed = (not torch.equal(video_next, video_sample)
-                            and not torch.equal(audio_next, audio_sample))
+            step_changed = (
+                not torch.equal(video_next, video_sample)
+                and not torch.equal(audio_prediction_next, audio_sample)
+            )
             if not step_changed:
                 raise RuntimeError(f"denoising_step_latents_unchanged:{step_index}")
             output_finite = output_finite and step_finite
             latents_updated = latents_updated or step_changed
-            step_checksum = float(video_next.float().sum().item() + audio_next.float().sum().item())
+            step_checksum = float(video_next.float().sum().item() + audio_prediction_next.float().sum().item())
             if not np.isfinite(step_checksum):
                 raise RuntimeError(f"denoising_step_checksum_non_finite:{step_index}")
             step_summaries.append({"step": step_index, "sigma": sigma, "sigma_next": sigma_next,
@@ -522,10 +541,12 @@ def _execute(args, progress_callback=None):
             del outputs, specs
             video_sample = video_next
             audio_sample = audio_next
+            if audio_reference_mode:
+                audio_prediction_sample = audio_prediction_next
             if context_video_count:
                 video_sample[:, :, :context_video_count].copy_(context_video_clean + sigma_next * context_video_noise)
                 audio_sample[:, :, :context_audio_count].copy_(context_audio_clean + sigma_next * context_audio_noise)
-            del video_next, audio_next
+            del video_next, audio_next, audio_prediction_next, audio_model_input
             torch.cuda.synchronize(device)
             if not finite(video_sample, audio_sample):
                 raise RuntimeError(f"updated_latents_non_finite:{step_index}")
@@ -534,7 +555,13 @@ def _execute(args, progress_callback=None):
         output_shapes = [list(video_sample.shape), list(audio_sample.shape)]
         video_latent_cpu = video_sample.detach().to(device="cpu", dtype=torch.float32).contiguous()
         audio_latent_cpu = audio_sample.detach().to(device="cpu", dtype=torch.float32).contiguous()
+        audio_prediction_cpu = (
+            audio_prediction_sample.detach().to(device="cpu", dtype=torch.float32).contiguous()
+            if audio_reference_mode else None
+        )
         del video_sample, audio_sample, v_context, a_context
+        if audio_prediction_sample is not None:
+            del audio_prediction_sample
         if audio_condition_latent is not None:
             del audio_condition_latent, audio_reference_noise_mask, audio_reference_noise
         del tensors, input_tensors, video_grid, video_rope, audio_bounds, audio_rope
@@ -554,6 +581,8 @@ def _execute(args, progress_callback=None):
         media_result = {"video_vae": decoded["video_vae"], "audio_vae": decoded["audio_vae"], "mux": decoded["mux"]}
         if args.return_latents:
             latent_result = {"video": video_latent_cpu, "audio": audio_latent_cpu}
+            if audio_prediction_cpu is not None:
+                latent_result["audio_prediction"] = audio_prediction_cpu
         else:
             latent_result = None
         del video_latent_cpu, audio_latent_cpu, context_video_clean, context_video_noise
@@ -600,7 +629,8 @@ def _execute(args, progress_callback=None):
                 "audio_reference_noise_mask": "all_zero" if audio_reference_mode else None,
                 "audio_reference_preserved_in_conditioning": audio_reference_mode,
                 "audio_reference_masked_input": "clean_latent_plus_sigma_fixed_noise" if audio_reference_mode else None,
-                "generated_audio_uses_separate_denoised_lane": audio_reference_mode,
+                "audio_reference_sampler_output": "preserved_reference_latent" if audio_reference_mode else None,
+                "generated_audio_prediction": "separate_diagnostic_not_sampler_output" if audio_reference_mode else None,
                 "step_summaries": step_summaries},
             "block_step_pairs_completed": completed_pairs,
             "block_step_pairs_total": total_pairs,
@@ -623,6 +653,14 @@ def _execute(args, progress_callback=None):
         }
         if latent_result is not None:
             result["latents"] = latent_result
+        if audio_prediction_cpu is not None:
+            result["audio_prediction"] = {
+                "shape": list(audio_prediction_cpu.shape),
+                "finite": finite(audio_prediction_cpu),
+                "mean_abs_delta_from_reference": float(
+                    (audio_prediction_cpu - audio_latent_cpu).abs().mean().item()
+                ),
+            }
         return (0 if result["status"] == "ok" else 1), result, decoded["video"], decoded["audio"], decoded["sample_rate"]
     except Exception as exc:
         import traceback
