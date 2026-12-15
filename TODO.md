@@ -575,3 +575,11 @@
 - [x] Expose the model's denoised audio prediction separately; do not label it as sampler output.
 - [x] Update the harness to assert exact reference preservation and inspect the separate generated prediction.
 - [ ] Run the existing 3-second WAV test and review compact JSON and MP4.
+
+
+### Audio-reference joint AV mask path — corrected implementation
+- [x] Remove the misleading separate generated-audio diagnostic lane.
+- [x] Run reference audio through each joint AV transformer step as reference latent + sigma-scaled fixed noise.
+- [x] Apply the all-zero audio denoise mask after each model prediction, restoring the exact reference audio latent while video continues denoising.
+- [x] Decode and mux the preserved reference audio latent in the validation output; do not claim the masked audio stream is newly generated.
+- [ ] Run the real 3-second audio-reference test and inspect video/audio alignment. Ordinary no-reference T2V remains unchanged.
