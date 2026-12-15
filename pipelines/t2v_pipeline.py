@@ -282,7 +282,9 @@ def _execute(args, progress_callback=None):
             ).contiguous()
         else:
             audio_latent = torch.randn(audio_shape, device=device, dtype=dtype)
-        video_sample, audio_sample = video_latent, audio_latent
+        audio_condition_latent = audio_latent if audio_reference_mode else None
+        audio_sample = torch.randn(audio_shape, device=device, dtype=dtype) if audio_reference_mode else audio_latent
+        video_sample = video_latent
         context_video_clean = context_video_noise = None
         context_audio_clean = context_audio_noise = None
         context_video_count = context_audio_count = 0
@@ -383,7 +385,8 @@ def _execute(args, progress_callback=None):
                 video_sample[:, :, :context_video_count].copy_(context_video_clean + sigma * context_video_noise)
                 audio_sample[:, :, :context_audio_count].copy_(context_audio_clean + sigma * context_audio_noise)
             video_tokens_in = video_sample.permute(0, 2, 3, 4, 1).reshape(1, video_tokens, 128)
-            audio_tokens_in = audio_sample.permute(0, 2, 1, 3).reshape(1, audio_tokens, 128)
+            audio_model_input = audio_condition_latent if audio_reference_mode else audio_sample
+            audio_tokens_in = audio_model_input.permute(0, 2, 1, 3).reshape(1, audio_tokens, 128)
             video = project(video_tokens_in, input_tensors["patchify_proj.weight"],
                             input_tensors["patchify_proj.bias"], device)
             audio = project(audio_tokens_in, input_tensors["audio_patchify_proj.weight"],
@@ -505,12 +508,10 @@ def _execute(args, progress_callback=None):
         checksum = float(video_sample.float().sum().item() + audio_sample.float().sum().item())
         output_shapes = [list(video_sample.shape), list(audio_sample.shape)]
         video_latent_cpu = video_sample.detach().to(device="cpu", dtype=torch.float32).contiguous()
-        audio_latent_cpu = (
-            audio_reference_latents_cpu
-            if audio_reference_mode
-            else audio_sample.detach().to(device="cpu", dtype=torch.float32).contiguous()
-        )
+        audio_latent_cpu = audio_sample.detach().to(device="cpu", dtype=torch.float32).contiguous()
         del video_sample, audio_sample, v_context, a_context
+        if audio_condition_latent is not None:
+            del audio_condition_latent
         del tensors, input_tensors, video_grid, video_rope, audio_bounds, audio_rope
         del video_cross_bounds, video_cross_rope
         block_tensor_index = None
