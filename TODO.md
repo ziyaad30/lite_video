@@ -584,7 +584,7 @@
 - [x] Use ComfyUI model-folder selectors for Gemma (models/text_encoders), connector projection (models/clip), and the Sulphur 2 GGUF connector source (models/diffusion_models).
 - [x] Run Gemma/llama.cpp conditioning in a spawned worker and return only CPU conditioning tensors, so the worker process (and its llama.cpp runtime) exits before downstream sampling.
 - [x] Leave prompt/output caching to ComfyUI; include configured model-file size/mtime in IS_CHANGED so replaced assets invalidate cached conditioning.
-- [ ] Local ComfyUI validation pending: confirm node appears, run one prompt, connect diagnostics to Preview as Text, and inspect compact JSON. Sulphur 2 GGUF connector compatibility must be confirmed by this run.
+- [ ] Local ComfyUI validation pending: confirm the connector dropdown discovers the projection in `models/clip`, run one prompt, connect diagnostics to Preview as Text, and inspect compact JSON. The underlying Sulphur 2 Gemma/projection/connector path has already passed in the standalone engine; ComfyUI integration itself remains unverified.
 
 
 ### ComfyUI startup import failure — fixed (2026-12-16)
