@@ -14,6 +14,7 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 from gguf import GGUFReader
+from gguf.quants import dequantize
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
@@ -73,9 +74,13 @@ def tensor_info(tensor) -> dict:
 
 
 def f32_tensor(tensor) -> torch.Tensor:
-    if str(tensor.tensor_type.name) != "F32":
-        raise RuntimeError("expected_f32:" + str(tensor.name))
-    array = np.asarray(tensor.data).reshape(
+    """Return a finite CPU float32 tensor from any supported GGUF type."""
+    raw = tensor.data
+    tensor_type = str(tensor.tensor_type.name)
+    array = np.asarray(raw) if tensor_type == "F32" else dequantize(raw, tensor.tensor_type)
+    if int(array.size) != int(tensor.n_elements):
+        raise RuntimeError("invalid_tensor_size:" + str(tensor.name))
+    array = np.asarray(array, dtype=np.float32).reshape(
         tuple(reversed([int(x) for x in tensor.shape]))
     )
     if not np.isfinite(array).all():
