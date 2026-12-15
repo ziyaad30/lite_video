@@ -1053,3 +1053,12 @@ The future reusable `video_pipeline` must preserve the strict five-stage non-ove
 - External conditioning correctly records that the upstream isolated Gemma worker has already exited.
 - Latest code commit: `fc926b3f141108b75cea0d0edf125cf70622cc8a`.
 - These are source-level corrections; local ComfyUI validation remains pending.
+
+
+### ComfyUI registration import fix
+
+- Fixed the actual startup blocker: the sampler imported the standalone pipeline at custom-node discovery time, while that pipeline and its runtime used top-level `management` / `pipelines` imports. Those names are not valid when ComfyUI loads this repository as a custom-node package.
+- Converted pipeline/runtime imports to package-relative imports and made `pipelines` exports lazy so loading the sampler does not eagerly import the unrelated I2V pipeline.
+- Verified by source scan that the T2V pipeline and its transitive runtime modules no longer contain top-level `management` or `pipelines` imports.
+- Latest fix commits: `a21c7b5`, `e683f9d`, `d190d16`, `c308ee6`, `107379e`, `d050bde`, `d11bb5c`, `555f90c`, `c9ae6f4`, `25f4a0a`, `8e78505`, `e4dcf57`, `ab1914a`, `77e25c4`, `81ebed6`, `99840b7`.
+- Restart ComfyUI after pulling this branch. Runtime registration still needs confirmation in the user's local log.
