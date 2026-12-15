@@ -562,3 +562,8 @@
 - [x] Keep a separate generated-audio denoising lane for the first diagnostic, because a zero-masked reference latent itself is preserved and cannot simultaneously serve as the generated-audio output.
 - [x] Assert/report the mask contract in the audio-reference harness. First output continues to mux generated audio, not the original WAV.
 - [ ] Run the real 3-second audio-reference test once and inspect its compact JSON and MP4. Do not rerun latent-tail extension tests.
+
+### Audio-reference mask semantics audit correction
+- [x] Match ComfyUI's preserved-region model input: clean reference latent plus sigma-scaled fixed noise at each step, with the all-zero mask selecting that lane.
+- [x] Keep the diagnostic generated-audio output as a separate unmasked lane; do not confuse it with the preserved reference latent.
+- [ ] Local 3-second generation and audio inspection remain pending.
