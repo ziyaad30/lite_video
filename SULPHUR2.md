@@ -540,3 +540,19 @@ This confirms that real Gemma capture, projection, and Sulphur connector conditi
 
 - [x] Run one complete paired-stream block with real production conditioning.
 - [ ] Run multiple separated real transformer blocks with real conditioning to verify repeated weight staging, boundary cleanup, and persistent 1,024-token contexts.
+
+
+## Four separated real paired-stream blocks with production conditioning — PASS
+- Command:
+  ```bat
+  python -m engine.runtime.sequential_paired_stream "C:\Users\User\PycharmProjects\pythonProject\models\diffusion_models\sulphur-2-distilled-Q4_K_M.gguf" --real-conditioning --blocks 0,1,24,47 --video-tokens 8 --audio-tokens 8 --frames 2 --latent-height 2 --latent-width 2 --gpu-layers 15
+  ```
+- Result: `status=ok`, `test=gguf_sequential_paired_stream`; four complete real GGUF transformer blocks executed: `[0,1,24,47]`.
+- Production conditioning passed again: real Gemma capture, real aggregate projection, real connector weights; video context [1,1024,4096], audio context [1,1024,2048], all-valid attention mask.
+- Synthetic latent inputs and timestep modulation; 8 video and 8 audio tokens. This is not a full-resolution generation test.
+- Output shapes video [1,8,4096], audio [1,8,2048], FP16, finite; checksum 18988.942871.
+- GTX 1650 4 GiB: peak allocated 158,184,960 bytes (~150.9 MiB); peak reserved 226,492,416 bytes (~216 MiB); minimum free CUDA memory 3,211,526,144 bytes.
+- Process RSS peak 1,164,566,528 bytes (~1.08 GiB); minimum system available RAM 6,993,838,080 bytes (~6.51 GiB).
+- Per-block GPU weight release and final cleanup passed; final allocated CUDA memory 9,568,256 bytes; final reserved 23,068,672 bytes.
+- Runtime 65.406 seconds.
+- Peak CUDA allocated/reserved and largest staged matrix matched the preceding one-block real-conditioning run, providing evidence that the tested sequential staging kept GPU peak bounded across these four separated blocks.
