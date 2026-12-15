@@ -1084,3 +1084,8 @@ The future reusable `video_pipeline` must preserve the strict five-stage non-ove
 ## 2026-12-16 — Sampler seed range
 
 The sampler seed input omitted `max`, leaving ComfyUI's integer widget without the intended full seed range. Updated it to `0..0xFFFFFFFFFFFFFFFF` and changed the default from `1234` to a representative 15-digit seed. This is a source-level correction; the user's local ComfyUI UI still needs to confirm randomized values are long.
+
+
+## 2026-12-16 — Scalerack image preprocessing node
+
+Added `Scalerack Image Resize & Crop` as an independent ComfyUI IMAGE node. It calls the public Scalerack `magic_kernel_sharp` API to resize each image to a cover-sized intermediate while preserving aspect ratio, then center-crops to the exact requested dimensions. It supports batched BHWC RGB/RGBA tensors, processes the resampling on CPU, and returns the result on the original tensor device/dtype. Scalerack is imported lazily so missing dependency does not prevent the other custom nodes from registering; runtime gives the install command. Added `scalerack>=0.3.1` to requirements. Local registration, output shape, and image-quality validation remain pending.

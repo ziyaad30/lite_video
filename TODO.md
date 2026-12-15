@@ -690,3 +690,12 @@
 ## Sampler seed range
 
 - [x] Declare the full unsigned 64-bit seed range on the Custom Sulphur 2 Sampler input; use a representative long default seed. Local ComfyUI randomization behavior remains to be verified.
+
+
+## Scalerack image resize-and-crop node
+
+- [x] Add a standalone ComfyUI IMAGE node using Scalerack Magic Kernel Sharp.
+- [x] Resize to cover the requested width/height while preserving aspect ratio, then center-crop to the exact requested dimensions.
+- [x] Preserve image batches and RGB/RGBA channels; return the input tensor's device and dtype.
+- [ ] Verify node registration and a real image through the user's local ComfyUI instance.
+- Install dependency from the custom-node folder with `python -m pip install -r requirements.txt` if ComfyUI Manager has not installed it.

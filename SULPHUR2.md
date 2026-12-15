@@ -951,3 +951,10 @@ This confirms that real Gemma capture, projection, and Sulphur connector conditi
 - The `Custom Sulphur 2 Sampler` seed input now declares the full unsigned 64-bit range (`0` through `0xFFFFFFFFFFFFFFFF`) so ComfyUI's randomize control does not fall back to its small default integer range.
 - Default seed is a representative 15-digit value (`874085480483534`); ComfyUI can still randomize it after generation.
 - Local ComfyUI UI behavior must be verified after pulling this change.
+
+
+## Scalerack image resize-and-crop node
+
+Added a separate ComfyUI node named **Scalerack Image Resize & Crop**. It uses Scalerack Magic Kernel Sharp to resize an image to cover the requested dimensions without stretching, then center-crops to the exact target width and height. It accepts batched IMAGE tensors with RGB or RGBA channels. The node is registered independently of the Sulphur 2 sampler.
+
+Dependency: `scalerack>=0.3.1` in `requirements.txt`. Local ComfyUI registration and image-output validation remain pending.
