@@ -505,3 +505,38 @@ Result: `status=ok`, `test=gguf_sequential_paired_stream`, one complete paired-s
 This is the first successful complete paired-stream transformer-block execution with real Sulphur GGUF block weights on the GTX 1650.
 
 - [x] Execute one complete paired-stream transformer block.
+
+
+### Real production conditioning + complete paired-stream block 1 — PASS on GTX 1650
+
+Command:
+```bat
+python -m engine.runtime.sequential_paired_stream "C:\\Users\\User\\PycharmProjects\\pythonProject\\models\\diffusion_models\\sulphur-2-distilled-Q4_K_M.gguf" --real-conditioning --blocks 1 --video-tokens 8 --audio-tokens 8 --frames 2 --latent-height 2 --latent-width 2 --gpu-layers 15
+```
+
+Result: `status=ok`, `test=gguf_sequential_paired_stream`, one complete real Sulphur block executed with real production conditioning.
+
+Conditioning path verified end-to-end:
+- Real Gemma layer capture.
+- Real aggregate projection.
+- Real connector weights read from the Sulphur GGUF.
+- Video context [1,1024,4096]; audio context [1,1024,2048].
+- Attention mask was boolean and all valid.
+- The connector output was finite and successfully consumed by the paired-stream block.
+
+The initial video/audio tokens and timestep modulation remained synthetic. Output shapes were video [1,8,4096] and audio [1,8,2048], FP16, finite; checksum 4128.415771.
+
+- CUDA device: NVIDIA GeForce GTX 1650 (4 GiB).
+- Peak allocated CUDA memory: 158,184,960 bytes (~150.9 MiB).
+- Peak reserved CUDA memory: 226,492,416 bytes (~216.0 MiB).
+- Largest staged matrix: 134,217,728 bytes (128 MiB).
+- Minimum free CUDA memory: 3,211,526,144 bytes.
+- Process RSS peak: 16,506,880 bytes (~15.7 MiB).
+- Minimum system-available RAM: 7,781,822,464 bytes.
+- Runtime: 55.732 seconds.
+- Per-block GPU weight release and final cleanup passed; final allocated CUDA memory 9,568,256 bytes.
+
+This confirms that real Gemma capture, projection, and Sulphur connector conditioning are compatible with the tested one-block paired-stream path. It does not yet validate multiple separated transformer blocks with production conditioning, real initial latents, or production token geometry.
+
+- [x] Run one complete paired-stream block with real production conditioning.
+- [ ] Run multiple separated real transformer blocks with real conditioning to verify repeated weight staging, boundary cleanup, and persistent 1,024-token contexts.
