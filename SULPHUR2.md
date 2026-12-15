@@ -329,3 +329,22 @@ Configuration observed:
 - Prompt AdaLN enabled by model-constructor default (not explicitly present in checkpoint config).
 
 Measured peak CUDA allocated memory: **311,713,792 bytes (~297.1 MiB)**. Test completed successfully on the user's **GTX 1650 4 GB**. This validates the focused AdaLN and learned-table path only; it does not yet validate a complete transformer block.
+
+
+### Video attention test — launch command correction
+
+The first attempt to launch `video_attn1.py` directly by file path failed before model loading:
+
+```
+ModuleNotFoundError: No module named 'engine'
+```
+
+Cause: running `python engine\\runtime\\video_attn1.py` places the script directory on the import path, not reliably the repository root required by its absolute `engine.runtime...` imports. This is a launch/invocation error, not a Sulphur model or attention failure.
+
+Use module execution from the repository root instead:
+
+```bat
+python -m engine.runtime.video_attn1 "C:\\Users\\User\\PycharmProjects\\pythonProject\\models\\diffusion_models\\sulphur-2-distilled-Q4_K_M.gguf" --block 1 --module attn1 --tokens 8 --context-tokens 8 --frames 2 --latent-height 2 --latent-width 2
+```
+
+The explicit Sulphur GGUF path is required because the script's built-in default points to an LTX-2.3 file. The attention test has **not** yet executed; rerun once using the corrected module invocation.
