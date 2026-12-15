@@ -1,0 +1,125 @@
+# Sulphur 2 Investigation Log
+
+Branch: `lite_sulphur2_video`  
+Repository: `ziyaad30/lite_video`
+
+This file is the persistent record of Sulphur 2 inspection results and next steps. Update it as tests are completed so results and commands do not need to be repeated.
+
+## Target model
+
+- Local GGUF: `C:\\Users\\User\\PycharmProjects\\pythonProject\\models\\diffusion_models\\sulphur-2-distilled-Q4_K_M.gguf`
+- File size: 14,192,868,768 bytes (~14.19 GB)
+- GGUF architecture metadata: `ltxv`
+- `general.name`: null
+- `general.file_type`: 15
+- Quantization version: 2
+- Tensor count: 4,444
+
+## Descriptor inspection
+
+Verified by running `temp_tests/test_transformer.py` against the Sulphur GGUF. The script read descriptors only; it did not read tensor payloads, use CUDA, or write files.
+
+| GGUF type | Tensor count |
+|---|---:|
+| F32 | 2,670 |
+| Q4_K | 1,376 |
+| Q6_K | 368 |
+| BF16 | 30 |
+| Q5_K | 0 |
+| **Total** | **4,444** |
+
+For comparison, the initial accidentally inspected LTX-2.3 file had 4,444 tensors but a different type distribution (F32 2,700; Q4_K 1,242; Q5_K 68; Q6_K 322; BF16 112). That was caused by the local settings override pointing to LTX-2.3; it is not a Sulphur result.
+
+## Main transformer block 0
+
+Command:
+```bat
+python temp_tests\\test_transformer.py --tensor transformer_blocks.0 --limit 130
+```
+
+Result: 86 matching tensors, all shown.
+
+Observed structure and dimensions:
+
+- Main video stream width: 4,096.
+- Audio stream width: 2,048.
+- Video self-attention modules: `attn1`, `attn2`.
+- Audio self-attention modules: `audio_attn1`, `audio_attn2`.
+- Bidirectional cross-attention: `audio_to_video_attn`, `video_to_audio_attn`.
+- Separate video FFN: `ff.net.0.proj` and `ff.net.2`; intermediate width 16,384.
+- Separate audio FFN: `audio_ff.net.0.proj` and `audio_ff.net.2`; intermediate width 8,192.
+- Video conditioning tables: `prompt_scale_shift_table` shape [4096, 2], `scale_shift_table` shape [4096, 9].
+- Audio conditioning tables: `audio_prompt_scale_shift_table` shape [2048, 2], `audio_scale_shift_table` shape [2048, 9].
+- Cross-attention conditioning tables: `scale_shift_table_a2v_ca_audio` shape [2048, 5], `scale_shift_table_a2v_ca_video` shape [4096, 5].
+- Projection weights include Q4_K and Q6_K. Biases and normalization tensors are generally F32.
+
+Selected exact tensor shapes observed:
+
+| Tensor | Shape | GGUF type |
+|---|---:|---|
+| `attn1.to_q.weight` | [4096, 4096] | Q4_K |
+| `attn1.to_v.weight` | [4096, 4096] | Q6_K |
+| `audio_attn1.to_q.weight` | [2048, 2048] | Q4_K |
+| `audio_attn1.to_v.weight` | [2048, 2048] | Q6_K |
+| `audio_to_video_attn.to_q.weight` | [4096, 2048] | Q4_K |
+| `audio_to_video_attn.to_out.0.weight` | [2048, 4096] | Q4_K |
+| `video_to_audio_attn.to_q.weight` | [2048, 2048] | Q4_K |
+| `video_to_audio_attn.to_k.weight` | [4096, 2048] | Q4_K |
+| `ff.net.0.proj.weight` | [4096, 16384] | Q4_K |
+| `ff.net.2.weight` | [16384, 4096] | Q6_K |
+| `audio_ff.net.0.proj.weight` | [2048, 8192] | Q4_K |
+| `audio_ff.net.2.weight` | [8192, 2048] | Q4_K |
+
+The full 86-tensor output is in the conversation history. Re-run the command only if the underlying model or inspection code changes; do not ask for it again just to recover these facts.
+
+## Additional adaptive conditioning module
+
+Command:
+```bat
+python temp_tests\\test_transformer.py --tensor av_ca_video_scale_shift_adaln_single
+```
+
+Result: 6 tensors.
+
+| Tensor | Shape | GGUF type |
+|---|---:|---|
+| `emb.timestep_embedder.linear_1.bias` | [4096] | F32 |
+| `emb.timestep_embedder.linear_1.weight` | [256, 4096] | BF16 |
+| `emb.timestep_embedder.linear_2.bias` | [4096] | F32 |
+| `emb.timestep_embedder.linear_2.weight` | [4096, 4096] | BF16 |
+| `linear.bias` | [16384] | F32 |
+| `linear.weight` | [4096, 16384] | BF16 |
+
+This is a distinct additional adaptive scale/shift conditioning path. Its execution semantics and mapping into the model implementation have not yet been verified.
+
+## Important constraints
+
+- Do not assume that matching `general.architecture=ltxv` or matching tensor count proves implementation compatibility with the existing LTX-2.3 pipeline.
+- Do not modify the production transformer implementation until the tensor mapping and required forward operations are understood.
+- Descriptor inspection is not payload loading, dequantization, CUDA execution, or a generation test.
+- Preserve the existing low-VRAM approach: one transformer block staged at a time, bounded working set, cleanup between blocks, finite checks, progress, cancellation, and memory guards.
+- Keep Sulphur 2 work isolated on `lite_sulphur2_video`.
+
+## Current investigation status
+
+- [x] Correct Sulphur GGUF path confirmed.
+- [x] GGUF metadata and per-type tensor counts recorded.
+- [x] Main transformer block 0 descriptor structure recorded (86 tensors).
+- [x] Additional `av_ca_video_scale_shift_adaln_single` module recorded (6 tensors).
+- [ ] Inspect top-level `adaln_single` tensors.
+- [ ] Inspect all transformer block indices and confirm block count / uniformity.
+- [ ] Inspect remaining top-level video/audio modules and embeddings.
+- [ ] Compare Sulphur tensor names and shapes against the existing implementation.
+- [ ] Build a read-only tensor mapping/compatibility audit.
+- [ ] Only after audit, design isolated real-payload loading and block execution tests.
+- [ ] Test on the user's local GTX 1650 4 GB system; no such test has been run yet.
+
+## Next command
+
+The next not-yet-recorded inspection requested is:
+
+```bat
+python temp_tests\\test_transformer.py --tensor adaln_single
+```
+
+Proceed one command at a time: provide exactly one command, wait for its output, record the result here, then provide the next command.
