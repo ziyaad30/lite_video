@@ -26,19 +26,19 @@ from .runtime.generation import (
     parse_blocks, make_sigma_schedule, output_timestep_embedding,
     output_head, decode_latents,
 )
-from pipelines.runtime.inspect_t2v_latent_geometry import build_geometry, checkpoint_config
-from pipelines.runtime.transformer_input_projection import read_config, project
+from .runtime.inspect_t2v_latent_geometry import build_geometry, checkpoint_config
+from .runtime.transformer_input_projection import read_config, project
 from .runtime import adaln_timestep as adaln
-from pipelines.runtime.adaln_timestep import index_tensors, run_adaln
-from pipelines.runtime.ltx_video_rope import make_video_patch_position_grid, video_split_rope_frequencies
-from pipelines.runtime.audio_block_prefix import audio_position_bounds, audio_split_rope
-from pipelines.runtime.bidirectional_av_cross_attention import temporal_bounds
-from pipelines.runtime.sequential_paired_stream import (
+from .runtime.adaln_timestep import index_tensors, run_adaln
+from .runtime.ltx_video_rope import make_video_patch_position_grid, video_split_rope_frequencies
+from .runtime.audio_block_prefix import audio_position_bounds, audio_split_rope
+from .runtime.bidirectional_av_cross_attention import temporal_bounds
+from .runtime.sequential_paired_stream import (
     VIDEO_WIDTH, AUDIO_WIDTH, GGUFNameIndex, execute_block, snapshot, finite,
     ram_snapshot, trim_working_set,
 )
 
-from pipelines.runtime.session import GPU_EXECUTION_LOCK, PipelineCancelledError
+from .runtime.session import GPU_EXECUTION_LOCK, PipelineCancelledError
 
 @dataclass
 class T2VPipelineConfig:
@@ -216,7 +216,7 @@ def _execute(args, progress_callback=None):
         print(json.dumps({"event":"stage","stage":"sampling","progress":0.00}),file=sys.stderr,flush=True)
         if args.lora_path is not None:
             print(f"[LoRA] Loading adapter: {args.lora_path}", file=sys.stderr, flush=True)
-            from pipelines.runtime.lora import LoRAStack
+            from .runtime.lora import LoRAStack
             lora_store = LoRAStack(args.lora_path, args.lora_scale)
             print(f"[LoRA] Loaded {lora_store.adapter_count} adapters / {lora_store.module_count} modules; strengths={lora_store.scales}", file=sys.stderr, flush=True)
         else:
