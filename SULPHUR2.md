@@ -708,3 +708,13 @@ This confirms that real Gemma capture, projection, and Sulphur connector conditi
 - This shared fix covers both reusable T2V and I2V pipeline input projections; no duplicate Sulphur-only projection path was added.
 - `beta_app.py` already imports and invokes `pipelines.T2VPipeline` / `pipelines.I2VPipeline`; it remains the intended UI entry point.
 - Status: fix committed; focused real-GGUF input-projection verification is the next check. The user's failed I2V attempt did not complete transformer sampling.
+
+
+### Shared reusable-pipeline input projection verification — PASS
+
+- Ran `python -m pipelines.runtime.transformer_input_projection` after commit `838bf4b`.
+- Result: `gguf_transformer_input_projection` PASS using the real Sulphur GGUF.
+- Confirmed both quantized BF16 patchify weights are dequantized correctly: video [4096,128] → [1,1440,4096], audio [2048,128] → [1,76,2048]. Both biases remain F32.
+- Production latent geometry: video [1,128,10,9,16] / 1,440 tokens; audio [1,8,76,16] / 76 tokens.
+- Both projection outputs are finite FP16. Peak CUDA allocated: 53,016,576 bytes (~50.6 MiB).
+- This verifies the corrected shared projection module used by both reusable pipelines. Next validation is an actual I2V job launched from `beta_app.py`.
