@@ -826,3 +826,9 @@ This confirms that real Gemma capture, projection, and Sulphur connector conditi
 - Reduced smoke-test defaults to 256x256 at 1 denoising step. The supplied audio still determines the duration (the current sample is 3 seconds); only spatial workload and sampler iterations are reduced.
 - This is a plumbing/conditioning smoke test, not a quality benchmark. Increase resolution and steps only after the reference-audio path works.
 - Code commit: `8b20b1ded8908b13e35986d09bd4a3324282d4b9`.
+
+### Audio-reference smoke-test settings adjustment — 2026-12-15
+
+- Adjusted the smoke-test defaults after review: 512x288 (16:9) at 2 steps. This avoids the square 256x256/one-step setting while keeping the test substantially lighter than 608x320/4 steps.
+- Audio duration remains authoritative; the current 3-second reference at 24 FPS targets 73 frames.
+- Code commit: `840e18fde6861d095bbfc59ed8d985b67990be71`.
