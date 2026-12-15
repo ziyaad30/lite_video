@@ -977,3 +977,11 @@ The future reusable `video_pipeline` must preserve the strict five-stage non-ove
 - Ordinary no-reference T2V remains a single pass with its previous update equations. The reference path performs two full sampling passes; runtime and memory implications must be measured on the GTX 1650.
 - Updated the test harness to require both passes, finite generated audio, a generated latent distinct from the reference, and a Sulphur-generated audio mux. This is an implementation change only; no local Windows/GPU execution or lip-sync quality result is claimed.
 - Latest implementation commits: pipeline d58733b, zero-mask timestep routing 512e02d, harness generated-audio contract 56a97a8 / progress-comment correction 64eea31, CPU reference cleanup bd4ffc4.
+
+
+### 2026-12-15 — Correct shared AV timestep after real-WAV failure
+
+- User's two-pass real-WAV run failed with `non_finite:block=16:ffn`.
+- Audited the mask semantics: the zero noise mask controls preservation/blending of latent values; it does not set the preserved modality's transformer timestep to zero. The model is still given the current sigma while its input is the fixed-noise-corrupted preserved latent.
+- Removed the prior zero-timestep routing. Both video and audio now receive the same current sigma in both passes, including AdaLN, prompt modulation, AV scale/shift, AV gates, and output heads. Commit: `8319d86293f0c7ff73afc546321fc4a72a24d14b`.
+- This corrects a timestep/input mismatch. It is not yet a verified fix for the reported FFN non-finite; rerun the same test to confirm.
