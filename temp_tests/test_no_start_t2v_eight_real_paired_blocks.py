@@ -38,6 +38,7 @@ VIDEO_WIDTH, AUDIO_WIDTH = 4096, 2048
 @torch.inference_mode()
 def main():
     reader = None
+    print("[test] initializing CUDA and loading model metadata", flush=True)
     previous_device, previous_dtype = adaln.DEVICE, adaln.DTYPE
     try:
         if not torch.cuda.is_available():
@@ -56,6 +57,7 @@ def main():
         adaln.DEVICE, adaln.DTYPE = device, dtype
         torch.manual_seed(SEED)
 
+        print("[test] loading GGUF and preparing T2V inputs", flush=True)
         reader = GGUFReader(str(LTX_GGUF), "r")
         config = read_config(reader)
         if not bool(config.get("cross_attention_adaln", False)):
@@ -189,12 +191,14 @@ def main():
         for name, expected in expected_shapes.items():
             if actual_shapes[name] != expected:
                 raise RuntimeError("first_block_shape_mismatch:" + name)
-        # Execute blocks 0 and 1 sequentially, feeding each AV output forward.
+        print("[test] prepared inputs; executing 8 paired blocks", flush=True)
+        # Execute blocks sequentially, feeding each AV output forward.
         block_index = GGUFNameIndex(reader)
         torch.cuda.reset_peak_memory_stats(device)
         block_matrix_bytes = {}
         trim_invoked = False
         for block in range(8):
+            print(f"[block {block + 1}/8] executing paired AV transformer block {block}", flush=True)
             video, audio, matrix_bytes = execute_block(
                 reader, block, video, audio, v_context, a_context,
                 v_t, a_t, v_av_scale_t, a_av_scale_t,
@@ -220,6 +224,9 @@ def main():
                 if sys.platform == "win32" and not trimmed:
                     raise RuntimeError("working_set_trim_not_invoked_after_block_7")
                 trim_invoked = bool(trimmed)
+                print(f"[memory] working-set trim after block {block}; invoked={trim_invoked}", flush=True)
+            print(f"[block {block + 1}/8] complete; outputs finite", flush=True)
+        print("[test] all 8 blocks complete; emitting result", flush=True)
         print(json.dumps({
             "status": "ok", "test": "no_start_t2v_eight_sequential_real_paired_blocks",
             "frames": FRAMES, "fps": FPS, "resolution": [WIDTH, HEIGHT],
