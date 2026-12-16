@@ -1261,3 +1261,13 @@ Added `temp_tests/test_no_start_t2v_four_real_paired_blocks.py`. It executes pro
 - Uses no-start seeded video/audio noise; no start image or reference audio.
 - Checks child-process lifecycle, no `llama_cpp` leakage, finite latent updates for both modalities, output latent geometry, and the default 7-block working-set trim cadence.
 - VAE decode is disabled; no media or latent files are written. Awaiting local GTX 1650 run.
+
+
+### Real Gemma + complete 48-block sampler integration — PASS
+- User ran `no_start_t2v_real_gemma_full_sampler`: status `ok`.
+- Pipeline-owned real Gemma GGUF + connector conditioning; combined context `[1,1024,6144]`; isolated child exited before transformer; `llama_cpp` absent in transformer process.
+- All 48 real paired transformer blocks executed in one sampler step (48 block-step pairs); sampler finite and both modalities updated.
+- Final finite latent shapes: video `[1,128,13,8,17]`; audio `[1,8,101,16]`.
+- Working-set trim interval 7; all six events invoked successfully after completed blocks 7, 14, 21, 28, 35, 42.
+- Peak CUDA allocation 542,465,536 bytes; elapsed 317.245 seconds.
+- VAE decode disabled; no files written. This validates the real no-start T2V conditioning-to-sampler path. Next: validate VAE decode/output separately, retaining the same no-start/no-reference-audio scope.
