@@ -27,6 +27,8 @@ from pipelines.runtime import adaln_timestep as adaln
 from pipelines.runtime.generation import make_sigma_schedule, output_timestep_embedding
 from pipelines.runtime.ltx_video_rope import make_video_patch_position_grid, video_split_rope_frequencies
 from pipelines.runtime.audio_block_prefix import audio_position_bounds, audio_split_rope
+from pipelines.runtime.video_attn1 import GGUFNameIndex
+from pipelines.runtime.sequential_paired_stream import execute_block
 from pipelines.runtime.bidirectional_av_cross_attention import temporal_bounds
 from pipelines.t2v_pipeline import _masked_video_adaln, _masked_video_output_embedding
 
@@ -188,9 +190,27 @@ def main():
         for name, expected in expected_shapes.items():
             if actual_shapes[name] != expected:
                 raise RuntimeError("first_block_shape_mismatch:" + name)
+        # Execute exactly one real paired AV transformer block using real
+        # block-0 GGUF weights and synthetic shape-valid text contexts.
+        block_index = GGUFNameIndex(reader)
+        torch.cuda.reset_peak_memory_stats(device)
+        video_out, audio_out, max_matrix_bytes = execute_block(
+            reader, 0, video, audio, v_context, a_context,
+            v_t, a_t, v_av_scale_t, a_av_scale_t,
+            v_av_gate_t, a_av_gate_t, v_grid, a_rope, v_cross_rope,
+            device, dtype, 1_000_000_000,
+            v_prompt_t=video_prompt_t, a_prompt_t=audio_prompt_t,
+            tensor_index=block_index,
+        )
         torch.cuda.synchronize(device)
+        if tuple(video_out.shape) != (1, video_tokens, VIDEO_WIDTH):
+            raise RuntimeError("block0_video_output_shape_mismatch")
+        if tuple(audio_out.shape) != (1, audio_tokens, AUDIO_WIDTH):
+            raise RuntimeError("block0_audio_output_shape_mismatch")
+        if not bool(torch.isfinite(video_out).all()) or not bool(torch.isfinite(audio_out).all()):
+            raise RuntimeError("block0_output_non_finite")
         print(json.dumps({
-            "status": "ok", "test": "no_start_t2v_first_block_input_boundary",
+            "status": "ok", "test": "no_start_t2v_single_real_paired_block",
             "frames": FRAMES, "fps": FPS, "resolution": [WIDTH, HEIGHT],
             "video_tokens": video_tokens, "audio_tokens": audio_tokens,
             "first_block": 0, "block_tables": len(table_shapes),
@@ -198,9 +218,12 @@ def main():
             "real_block_tables": True, "production_rope": True,
             "conditioning_context": "synthetic_shape_valid",
             "all_inputs_finite": True, "input_shapes": actual_shapes,
-            "transformer_blocks_loaded": False, "block_forward_invoked": False,
-            "sampler_invoked": False, "cuda_used": True,
-            "comfyui_imports": False, "files_written": False,
+            "block0_real_weights": True, "block0_forward_invoked": True,
+            "video_output_shape": list(video_out.shape),
+            "audio_output_shape": list(audio_out.shape),
+            "outputs_finite": True, "max_staged_matrix_bytes": max_matrix_bytes,
+            "transformer_blocks_executed": 1, "sampler_invoked": False,
+            "cuda_used": True, "comfyui_imports": False, "files_written": False,
             "peak_cuda_bytes": int(torch.cuda.max_memory_allocated(device)),
         }, separators=(",", ":")))
         return 0
