@@ -974,3 +974,11 @@ Dependency: `scalerack>=0.3.1` in `requirements.txt`. Local ComfyUI registration
 - Replaced the direct `sys.__stdout__` write with `logging.getLogger(__name__).info(...)` in `conditioning/sampler_node.py`.
 - Progress JSON records now go through Python's configured logging handlers and propagate to ComfyUI's root logging configuration, instead of bypassing it to the launching terminal (such as PyCharm).
 - This is a source-level change. Verify on the next local run that records appear in the ComfyUI console; no local runtime is available in this editing session.
+
+### 2026-12-16 — ComfyUI I2V sampling parity
+
+- The first-frame mask polarity was rechecked against upstream `LTXVImgToVideoInplace`: mask `0` preserves the encoded reference latent and mask `1` permits denoising. The existing mask blend polarity was already correct; do not invert it.
+- The official Sulphur 2 distilled I2V workflow uses ComfyUI's shifted `LTXVScheduler` (`max_shift=4`, `base_shift=1.5`, stretch enabled, terminal `0.1`) and `euler_ancestral_cfg_pp`. The custom ComfyUI I2V path previously used the older fixed `BASE_SIGMAS` schedule and deterministic Euler updates instead.
+- Updated masked I2V to use the native token-shifted LTX sigma schedule and Euler-ancestral update, including fresh per-step AV noise. The fixed-noise reference trajectory is still restored after each step, so the masked source frame reaches its exact clean latent at sigma zero.
+- The existing T2V and standalone pipeline schedule/update paths are unchanged. One-step scheduling has a finite fallback because the upstream stretch formula degenerates with only one non-zero sigma.
+- Source-level formula checks passed for 1, 2, 3, 4, and 8 steps. No local Windows/ComfyUI generation was run here; user I2V acceptance is still pending.
