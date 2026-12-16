@@ -1077,3 +1077,8 @@ User ran the corrected test without an image argument. Result: status=ok, test=n
 ### No-start-frame runtime trace
 
 Inspected `pipelines/t2v_pipeline.py` latent initialization. With neither external video nor audio latents supplied, the pipeline derives both shapes from VAE checkpoint metadata, then seeds RNG with `args.seed` and creates video and audio noise using `torch.randn` / `torch.randn` respectively. The video mask is initialized to all ones. It does not use zero-filled latent tensors as sampler inputs in this branch. The passing no-start-frame contract test verifies geometry/empty input construction only; it does not yet exercise this actual seeded-noise initialization or sampler handoff.
+
+
+### Actual no-start T2V noise initializer test added
+
+Extracted the existing no-start initialization into `pipelines/runtime/t2v_latent_init.py` and wired `pipelines/t2v_pipeline.py` to call it. It preserves the existing RNG behavior: `torch.manual_seed(seed)`, then `torch.randn(video_shape)`, then `torch.randn(audio_shape)`, then an all-ones video mask shaped `(1,1,*video_shape[2:])`. New CPU-only test: `temp_tests/test_no_start_t2v_noise_init.py`. It checks exact runtime helper behavior, expected video/audio shapes, mask shape/values, nonzero finite noise, and seed reproducibility. No model loading, CUDA, ComfyUI, sampler execution, or file writes. Awaiting user run.
