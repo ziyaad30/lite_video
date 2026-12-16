@@ -1250,3 +1250,11 @@ User-run results:
 - Fixed `pipelines/t2v_pipeline.py`: `..management.settings` → `management.settings`, because the first-block test imports production helpers from this module.
 - Audited the imported runtime/test modules for other root-level `management` / `pipelines` relative imports; remaining relative imports are within their owning package.
 - Import-only correction; no sampling/model behavior changed.
+
+
+### 2026-12-16 — No-start first transformer-block input boundary PASS
+- User result: `no_start_t2v_first_block_input_boundary` status `ok`, 97 frames @24 FPS, 544×256, video tokens 1,768, audio tokens 101.
+- Real GGUF patchify and AdaLN paths, six real block-0 modulation tables, production RoPE; all first-block inputs finite and shapes matched.
+- AV contexts [1,1024,4096] and [1,1024,2048] were synthetic shape-valid tensors; not Gemma conditioning.
+- Peak CUDA allocation 589,608,448 bytes (~562.3 MiB). No transformer blocks loaded/forwarded, no sampler, ComfyUI import, or file writes.
+- Next bounded step: load/execute only paired block 0 using real GGUF weights and synthetic contexts; no full sampler/48-block stack.
