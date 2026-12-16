@@ -1226,3 +1226,12 @@ User-run results:
 - User hit `ImportError: attempted relative import beyond top-level package` importing `pipelines.runtime.transformer_input_projection`.
 - Changed its imports to absolute repo-root paths (`management.settings`, `pipelines.runtime.inspect_t2v_latent_geometry`). No algorithm changes.
 - Awaiting rerun of `temp_tests/test_no_start_t2v_real_projection.py`.
+
+
+### 2026-12-16 — No-start T2V real GGUF patchify projection PASS
+- User ran `temp_tests/test_no_start_t2v_real_projection.py`: status `ok`.
+- At 97 frames, 24 FPS, 544×256, video latent [1,128,13,8,17] reshaped to [1,1768,128] and projected to [1,1768,4096]; audio latent [1,8,101,16] reshaped to [1,101,128] and projected to [1,101,2048].
+- Real Sulphur GGUF patchify weights, FP16 CUDA, finite outputs, all-ones video mask. Peak CUDA allocation 61,575,680 bytes (~58.7 MiB).
+- No transformer blocks loaded, sampler invoked, ComfyUI imported, or files written.
+- This closes the actual latent initialization + tokenization + input projection checks. It does not establish block input preparation or transformer execution.
+- Next isolate the exact first transformer-block input boundary with real projected AV states and conditioning/AdaLN inputs. Keep it to the first block boundary; do not run all 48 blocks or full generation yet.
