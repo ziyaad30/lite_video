@@ -1243,3 +1243,10 @@ User-run results:
 - Checks first-block AV/context/AdaLN tensor shapes and finite values without loading transformer block projection weights or executing a block.
 - Conditioning contexts are deterministic synthetic shape-valid tensors; this test does not claim Gemma conditioning parity.
 - No ComfyUI imports, VAE weights, sampler, or file writes. Awaiting GTX 1650 result.
+
+
+### 2026-12-16 — Repeated relative-import failure corrected
+- Fixed `pipelines/runtime/adaln_timestep.py`: `...management.settings` → `management.settings`.
+- Fixed `pipelines/t2v_pipeline.py`: `..management.settings` → `management.settings`, because the first-block test imports production helpers from this module.
+- Audited the imported runtime/test modules for other root-level `management` / `pipelines` relative imports; remaining relative imports are within their owning package.
+- Import-only correction; no sampling/model behavior changed.
