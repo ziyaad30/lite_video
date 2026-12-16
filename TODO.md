@@ -798,3 +798,8 @@ Settings audit: `management/settings.py:LTX_GGUF` already resolves to `models/di
 - [x] Extract actual runtime initialization into `pipelines/runtime/t2v_latent_init.py` and call it from `pipelines/t2v_pipeline.py` without changing RNG order or mask semantics.
 - [ ] Run `python temp_tests\\test_no_start_t2v_noise_init.py`.
 - [ ] After this passes, validate the latent-to-token projection and first sampler-step handoff without loading ComfyUI or the full model.
+
+
+- [x] `test_no_start_t2v_noise_init.py` passed: video `[1,128,13,8,17]`, audio `[1,8,101,16]`, full all-ones mask `[1,1,13,8,17]`, finite/nonzero seeded noise and deterministic repeatability. CPU-only; no ComfyUI, CUDA, model loads, or writes.
+- [ ] Validate real runtime latent-to-token reshaping and patchify projection inputs/outputs using actual projection weights or a small deterministic projection fixture, without loading the full transformer or invoking ComfyUI.
+- [ ] Then test the first denoising-step input handoff boundary.
