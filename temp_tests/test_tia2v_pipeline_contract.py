@@ -3,7 +3,10 @@ from __future__ import annotations
 
 import inspect
 import json
-import math
+import tempfile
+
+import numpy as np
+import soundfile as sf
 
 from pipelines.tia2v_pipeline import (
     TIA2VPipeline,
@@ -17,7 +20,7 @@ def main():
     default = TIA2VPipelineConfig()
     assert default.working_set_trim_interval == 7
     assert _frames_for_audio(3.12, 24.0) == 73
-    assert _frames_for_audio(5.0, 24.0) in (121, 129)
+    assert _frames_for_audio(5.0, 24.0) == 121
     assert "image" in inspect.signature(TIA2VPipeline.__call__).parameters
     assert inspect.signature(TIA2VPipeline.__call__).parameters["image"].default is None
 
@@ -41,14 +44,16 @@ def main():
         else:
             raise AssertionError(f"invalid_constructor_trim_interval_accepted:{value!r}")
 
-    for steps in (0, -1):
-        try:
-            TIA2VPipeline(num_inference_steps=steps)
-            raise AssertionError("invalid_steps_should_be_rejected_at_call_boundary")
-        except TypeError:
-            # Unknown constructor keys are rejected; the runtime step count is
-            # validated by __call__ before any CUDA/model execution.
-            pass
+    with tempfile.NamedTemporaryFile(suffix=".wav") as handle:
+        sf.write(handle.name, np.zeros(16000, dtype=np.float32), 16000)
+        for steps in (0, -1):
+            pipeline = TIA2VPipeline(TIA2VPipelineConfig(num_inference_steps=steps))
+            try:
+                pipeline("test prompt", handle.name)
+            except ValueError as exc:
+                assert "num_inference_steps_must_be_positive_integer" in str(exc)
+            else:
+                raise AssertionError("invalid_steps_accepted")
 
     print(json.dumps({
         "status": "ok",
