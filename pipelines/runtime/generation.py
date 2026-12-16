@@ -165,6 +165,8 @@ def make_ltx_sigma_schedule(steps, video_tokens, max_shift=4.0, base_shift=1.5, 
     )
     values = base[nonzero]
     one_minus = 1.0 - values
+    if len(values) < 2 or one_minus[-1] <= 0.0:
+        return tuple(float(v) for v in base)
     scale = one_minus[-1] / (1.0 - float(terminal))
     base[nonzero] = 1.0 - one_minus / scale
     return tuple(float(v) for v in base)
