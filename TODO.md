@@ -866,3 +866,11 @@ Settings audit: `management/settings.py:LTX_GGUF` already resolves to `models/di
 
 
 - [ ] Run `temp_tests/test_no_start_t2v_eight_real_paired_blocks.py`: sequential blocks 0–7, verify the Windows `trim_working_set()` call occurs after block 7 and all AV outputs remain finite. Test commit: `2c80610b719db0c86cb409da72e445d469d43a03`.
+
+
+## 2026-12-16 — Eight-block T2V PASS and live-progress requirement
+
+- [x] Blocks 0–7 execute sequentially with finite AV outputs; Windows working-set trim confirmed after block 7; peak CUDA allocation 558,110,208 bytes; max staged matrix 128 MiB/block.
+- [x] Require visible, flushed console progress for every long-running test: stage markers, block X/N, completion, and trim events.
+- [x] Added progress to the eight-block test (`7d93d44caa3706411ad5b05cdc8655c5f4f3c1c4`).
+- [ ] Run `temp_tests/test_no_start_t2v_sixteen_real_paired_blocks.py` (`371007e0b303491a243b5a30207b6b2e67a9abd6`); verify finite outputs and working-set trims after blocks 7 and 14. Keep synthetic contexts and no sampler/full stack.
