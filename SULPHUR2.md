@@ -1333,3 +1333,8 @@ Integration harness added: `temp_tests/test_tia2v_real_gemma_mux.py`. It uses th
 ### TIA2V first contract-test failure — indentation fixed
 
 The first local API contract-test run stopped at import time with an `IndentationError` in `pipelines/runtime/tia2v_core.py` around the optional-image pinning check (the check had been accidentally nested beneath the non-finite error branch). Corrected the sampler block so the finite check, optional first-latent pin validation, and no-image video-change check are at the correct sibling indentation levels. Commit: `53187127fd6de73608783352e2a1e5fa8bd8e366`. The contract test has not yet been rerun; do not mark it passed.
+
+
+### TIA2V CPU API contract test — PASS
+
+User ran `python temp_tests\\test_tia2v_pipeline_contract.py`: `{"status":"ok","test":"tia2v_pipeline_contract","default_trim_interval":7,"config_trim_override":3,"constructor_trim_override":5,"invalid_trim_values_rejected":12,"audio_3_12s_at_24fps_frames":73,"optional_image":true,"cuda_required":false}`. Confirms lazy public exports, optional image argument, 3.12s/24fps frame derivation to 73 frames, trim default/config/constructor overrides, and invalid trim/step rejection without CUDA. Full real-Gemma TIA2V execution remains pending.
