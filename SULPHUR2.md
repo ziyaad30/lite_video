@@ -1021,3 +1021,5 @@ The user's next run exposed that executing a script under `temp_tests/` places t
 - [x] Video-latent construction parity passed: exact samples and noise-mask equality against local `LTXVImgToVideoInplace` semantics; samples `[1,128,13,8,17]`, mask `[1,1,13,1,1]`, mask values `[0.0,1.0]`, strength 1.0.
 - Both tests: CPU-only, no ComfyUI imports, no model loads, no CUDA, no file writes. Video test uses synthetic encoded latent; it does not test VAE encoding or generation.
 - [ ] Validate `LTXVEmptyLatentAudio` construction and combined no-reference I2V inputs. Reference-audio remains Phase 2.
+
+- Test launch initially failed because `inspect_t2v_latent_geometry.py` used a package-relative import while loaded as a top-level module by the test. Fixed it to import `management.settings` absolutely; repository root is already inserted into `sys.path`. Code commit: `0cc07f3b03d628b1c78ffa7871bec17c8fd4edb6`. Re-run the empty-audio parity test; result pending.
