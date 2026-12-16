@@ -1355,3 +1355,10 @@ User result: `t2v_working_set_trim_api`, status `ok`.
 - Ten invalid interval values rejected across constructor and per-call override validation; CUDA not required.
 - This verifies the public API contract. The full-stack 48-block test separately verifies production trim events at the configured cadence.
 - Next engineering target: use actual Gemma conditioning instead of synthetic shape-valid contexts, then validate the 48-block paired transformer plus sampler. Continue no-start/no-reference-audio T2V only.
+
+
+### 2026-12-16 — Real Gemma conditioning test prepared
+
+- User confirmed `t2v_working_set_trim_api` PASS: default interval 7, config 3, constructor override 5, ten invalid values rejected.
+- `run_conditioning_isolated(..., use_cache=False)` now bypasses both prompt-cache read and write, allowing a test to demonstrate actual Gemma GGUF + connector execution.
+- Added `temp_tests/test_no_start_t2v_real_gemma_conditioning.py`: isolated worker; expects CPU float32 combined context `[1,1024,6144]`, boolean mask `[1,1024]`, video/audio splits `[1,1024,4096]` and `[1,1024,2048]`; checks finite values, worker exit, and absence of llama_cpp imports in parent. No transformer/sampler. Awaiting user run.
