@@ -42,6 +42,12 @@ from .runtime.sequential_paired_stream import (
 from .runtime.session import GPU_EXECUTION_LOCK, PipelineCancelledError
 
 
+def _validate_working_set_trim_interval(value):
+    if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+        raise ValueError("working_set_trim_interval_must_be_a_positive_integer")
+    return value
+
+
 def _masked_video_adaln(tensors, prefix, width, coefficient, sigma,
                         token_mask, timestep_scale, device, dtype):
     """Build per-token AdaLN values using each token's denoise-mask sigma."""
@@ -96,6 +102,7 @@ class T2VPipelineConfig:
     seed: int = 1234
     gpu_layers: int = 15
     safety_free_mib: int = 512
+    working_set_trim_interval: int = 7
     blocks: str = DEFAULT_BLOCKS
     output_dir: Path = Path("outputs/generated")
     lora_path: Path | str | list[Path | str] | tuple[Path | str, ...] | None = None
@@ -133,6 +140,7 @@ class T2VPipeline:
         for key,value in overrides.items():
             if not hasattr(self.config,key): raise TypeError(f"Unknown pipeline option: {key}")
             setattr(self.config,key,value)
+        _validate_working_set_trim_interval(self.config.working_set_trim_interval)
 
     def __call__(self, prompt: str, *, width=None, height=None, num_frames=None,
                  frame_rate=None, num_inference_steps=None, seed=None,
@@ -142,7 +150,7 @@ class T2VPipeline:
                  video_context_latents=None, audio_context_latents=None,
                  video_position_start_index=0, audio_position_start_index=0, decode_output=True,
                  conditioning_data=None, video_latent=None, audio_latent=None,
-                 video_noise_mask=None):
+                 video_noise_mask=None, working_set_trim_interval=None):
         if conditioning_data is None and (not isinstance(prompt, str) or not prompt.strip()):
             raise ValueError("prompt_must_be_non_empty")
         if prompt is None:
@@ -166,6 +174,9 @@ class T2VPipeline:
         output = (None if not decode_output else
                   (Path(output_path) if output_path else
                    (Path(c.output_dir) / "t2v.mp4" if output_type == "path" else None)))
+        trim_interval = (c.working_set_trim_interval if working_set_trim_interval is None
+                         else working_set_trim_interval)
+        _validate_working_set_trim_interval(trim_interval)
         selected_lora = c.lora_path if lora_path is None else lora_path
         selected_lora_scale = c.lora_scale if lora_scale is None else lora_scale
         args=SimpleNamespace(prompt=prompt,gemma=str(c.gemma),projection=str(c.connector),
@@ -180,7 +191,8 @@ class T2VPipeline:
             audio_position_start_index=int(audio_position_start_index),
             decode_output=bool(decode_output), conditioning_data=conditioning_data,
             video_latent=video_latent, audio_latent=audio_latent,
-            video_noise_mask=video_noise_mask)
+            video_noise_mask=video_noise_mask,
+            working_set_trim_interval=trim_interval)
         capture=_ProgressCapture(progress_callback, cancel_callback)
         with GPU_EXECUTION_LOCK:
             with contextlib.redirect_stderr(capture):
@@ -204,6 +216,7 @@ def _execute(args, progress_callback=None):
     video_vae_path, audio_vae_path = Path(args.video_vae), Path(args.audio_vae)
     previous_device, previous_dtype = adaln.DEVICE, adaln.DTYPE
     steps = int(args.steps)
+    trim_interval = _validate_working_set_trim_interval(args.working_set_trim_interval)
     if steps <= 0:
         raise ValueError("steps_must_be_positive")
     if min(frames_count, width, height) <= 0 or fps <= 0:
@@ -435,6 +448,7 @@ def _execute(args, progress_callback=None):
         completed_pairs = 0
         total_pairs = len(blocks) * steps
         step_summaries = []
+        working_set_trim_events = []
         output_finite = True
         latents_updated = False
 
@@ -512,9 +526,18 @@ def _execute(args, progress_callback=None):
                 completed_pairs += 1
                 # Windows working-set trimming is expensive; do it once per 7
                 # completed transformer blocks, not after every block.
-                if completed_pairs % 7 == 0:
-                    if not trim_working_set() and sys.platform == "win32":
-                        raise RuntimeError("working_set_trim_failed")
+                if completed_pairs % trim_interval == 0:
+                    trimmed = trim_working_set()
+                    if not trimmed and sys.platform == "win32":
+                        raise RuntimeError(f"working_set_trim_failed_after_{completed_pairs}_blocks")
+                    trim_event = {
+                        "completed_blocks": completed_pairs,
+                        "interval": trim_interval,
+                        "invoked": bool(trimmed),
+                    }
+                    working_set_trim_events.append(trim_event)
+                    print(json.dumps({"event": "working_set_trim", **trim_event},
+                                     separators=(",", ":")), file=sys.stderr, flush=True)
                 # Emit progress after every completed transformer block.
                 print(json.dumps({
                         "event": "block_progress", "step": step_index, "steps": steps,
@@ -651,6 +674,11 @@ def _execute(args, progress_callback=None):
                 "all_eight_real_adaln_paths", "real_gemma_projection_connector_context",
                 "real_video_audio_output_heads", "real_output_timestep_embeddings",
             ],
+            "working_set_trim": {
+                "interval": trim_interval,
+                "events": working_set_trim_events,
+                "supported": sys.platform == "win32",
+            },
             "sampler": {"steps": steps, "video_sigma_schedule": list(video_sigmas),
                 "audio_sigma_schedule": list(audio_sigmas),
                 "canonical_eight_step_schedule": steps == 8,
