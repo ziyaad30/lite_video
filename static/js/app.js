@@ -7,6 +7,7 @@
   const imageThumb = document.getElementById("image-thumb");
   const imageName = document.getElementById("image-name");
   const generateButton = document.getElementById("generate-button");
+  const cancelButton = document.getElementById("cancel-button");
   const formError = document.getElementById("form-error");
   const progressFill = document.getElementById("progress-fill");
   const progressValue = document.getElementById("progress-value");
@@ -130,12 +131,15 @@
   });
 
   const renderJob = (job) => {
-    if (job.status === "queued" || job.status === "running") {
+    if (job.status === "queued" || job.status === "running" || job.status === "cancelling") {
       setStatus("running", job.status === "queued" ? "QUEUED" : "GENERATING");
       generateButton.disabled = true;
+      cancelButton.hidden = false;
+      cancelButton.disabled = job.status === "cancelling";
+      cancelButton.textContent = job.status === "cancelling" ? "Cancelling…" : "Cancel generation";
       generateButton.querySelector("span:nth-child(2)").textContent = "Generating…";
       const stage = String(job.stage || "working").replaceAll("_", " ");
-      stageLabel.textContent = stage.charAt(0).toUpperCase() + stage.slice(1);
+      stageLabel.textContent = job.status === "cancelling" ? "Cancelling after current operation" : stage.charAt(0).toUpperCase() + stage.slice(1);
       const pairDetail = job.total_pairs
         ? job.completed_pairs + " / " + job.total_pairs + " block-step pairs"
         : "Preparing generation";
@@ -154,6 +158,8 @@
     }
 
     generateButton.disabled = false;
+    cancelButton.hidden = true;
+    cancelButton.disabled = false;
     generateButton.querySelector("span:nth-child(2)").textContent = "Generate video";
     if (job.status === "completed") {
       setStatus("completed", "COMPLETE");
@@ -173,6 +179,14 @@
         downloadLink.hidden = false;
       }
       setActivity("Complete", "Video and audio exported successfully.", formatTime(job.elapsed_seconds || lastElapsed));
+    } else if (job.status === "cancelled") {
+      setStatus("error", "CANCELLED");
+      setProgress(0, "Cancelled");
+      stageLabel.textContent = "Generation cancelled";
+      etaValue.textContent = "Cancelled";
+      etaCaption.textContent = "Generation stopped";
+      elapsedValue.textContent = formatTime(job.elapsed_seconds || lastElapsed);
+      setActivity("Cancelled", "Generation was cancelled.", formatTime(job.elapsed_seconds || lastElapsed));
     } else if (job.status === "error") {
       setStatus("error", "FAILED");
       etaValue.textContent = "—";
@@ -207,6 +221,24 @@
       showError(error.message);
     }
   };
+
+  cancelButton.addEventListener("click", async () => {
+    if (!activeJobId || cancelButton.disabled) return;
+    cancelButton.disabled = true;
+    cancelButton.textContent = "Cancelling…";
+    stageLabel.textContent = "Cancelling after current operation";
+    setActivity("Cancelling", "Waiting for the current pipeline operation to finish…", elapsedValue.textContent);
+    try {
+      const response = await fetch("/api/jobs/" + encodeURIComponent(activeJobId) + "/cancel", { method: "POST" });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Could not cancel generation.");
+      await pollJob();
+    } catch (error) {
+      cancelButton.disabled = false;
+      cancelButton.textContent = "Cancel generation";
+      showError(error.message);
+    }
+  });
 
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
