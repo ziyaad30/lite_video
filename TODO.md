@@ -857,3 +857,9 @@ Settings audit: `management/settings.py:LTX_GGUF` already resolves to `models/di
 
 
 - [ ] Run `python temp_tests\\test_no_start_t2v_four_real_paired_blocks.py` on GTX 1650; validate sequential blocks 0–3 and finite outputs after each block. Keep 1 GiB free-VRAM reserve; no sampler/full stack.
+
+
+## 2026-12-16 — No-start T2V sequential blocks
+
+- [x] Four real paired transformer blocks (0–3) execute sequentially with finite AV outputs; peak CUDA allocation 558,110,208 bytes; maximum staged matrix 128 MiB per block. Contexts are synthetic shape-valid fixtures, not Gemma conditioning; sampler not invoked.
+- [ ] Preserve and verify Windows `trim_working_set` after every 7 transformer blocks. This is distinct from CUDA cache cleanup and must not be removed. Next test: blocks 0–7, confirming trim invocation after block 7 and finite output afterward.
