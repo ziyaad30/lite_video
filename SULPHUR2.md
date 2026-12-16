@@ -1113,3 +1113,15 @@ At 97 frames, 24 FPS, 544×256:
 This validates seeded no-start AV noise → production token reshape → real patchify projection. It does not validate transformer-block input preparation, block execution, or sampler denoising.
 
 Next: isolate the exact first transformer-block input preparation/handoff using the real projected video/audio hidden states and real conditioning/AdaLN inputs, but do not execute all 48 blocks or start full generation. Keep the test bounded for the 4 GB GTX 1650 and preserve no-start/no-reference-audio scope.
+
+
+### First transformer-block input boundary test added (2026-12-16)
+
+Added `temp_tests/test_no_start_t2v_first_block_input_boundary.py`. It uses the 97-frame 544×256 no-start geometry, actual seeded noise initializer, real GGUF patchify projections, all eight real GGUF AdaLN paths, block-0 learned modulation tables, and production video/audio/cross-stream RoPE builders. It validates finite values and the exact AV/context/AdaLN input shapes expected at the first block boundary.
+
+The 1024-token video/audio conditioning contexts are deterministic synthetic tensors with production-compatible shapes; Gemma conditioning is deliberately not claimed by this test. It does not load transformer block projection weights, invoke a block forward, run the sampler, import ComfyUI, load VAE weights, or write files. Awaiting user run.
+
+Run:
+```bat
+python temp_tests\\test_no_start_t2v_first_block_input_boundary.py
+```
