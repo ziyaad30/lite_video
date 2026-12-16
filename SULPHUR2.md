@@ -1179,3 +1179,7 @@ User ran `temp_tests/test_no_start_t2v_two_real_paired_blocks.py`: status `ok`.
 - No sampler, ComfyUI imports, or file writes.
 
 Next: validate four sequential paired blocks (0–3), checking finite AV outputs after each block and retaining the 1 GiB free-VRAM safety reserve. Still no sampler or full-stack execution.
+
+
+### Four-block sequential test prepared (2026-12-16)
+Added `temp_tests/test_no_start_t2v_four_real_paired_blocks.py`. It executes production paired blocks 0, 1, 2, and 3 sequentially, passing each AV output to the next; checks output shapes and finiteness after every block. Real GGUF weights, synthetic shape-valid contexts, 1 GiB free-VRAM safety reserve per block. No sampler, full stack, ComfyUI, or file writes. Awaiting GTX 1650 run.
