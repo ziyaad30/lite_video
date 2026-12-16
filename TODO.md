@@ -785,3 +785,7 @@ Settings audit: `management/settings.py:LTX_GGUF` already resolves to `models/di
 
 - [x] Previous image-conditioned combined test passed (image preprocessing + synthetic video latent/mask parity + empty audio latent); retain as deferred start-frame evidence only.
 - [ ] Pull corrected no-start-frame test commit 7fe7e6233e3288d8430191c0fedb5734ebd854e3 and run python temp_tests\test_i2v_no_ref_input_contract.py with no image argument.
+
+
+- [x] Corrected no-start-frame/no-reference-audio empty AV latent contract test passed: video [1,128,13,8,17] and audio [1,8,101,16], both float32 and zero-filled; 97 frames at 24 FPS. No image, reference audio, sampler, ComfyUI, CUDA, VAE weights, or file writes.
+- [ ] Trace the standalone T2V pipeline's actual video/audio latent creation and sampler handoff; add a no-start-frame test for the real runtime path (not just synthetic zero tensors) before attempting full generation.
