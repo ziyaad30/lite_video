@@ -38,7 +38,48 @@ from .runtime.sequential_paired_stream import (
     ram_snapshot, trim_working_set,
 )
 
+
 from .runtime.session import GPU_EXECUTION_LOCK, PipelineCancelledError
+
+
+def _masked_video_adaln(tensors, prefix, width, coefficient, sigma,
+                        token_mask, device, dtype):
+    """Build per-token AdaLN values using each token's denoise-mask sigma."""
+    values = torch.unique(token_mask)
+    result = torch.empty(
+        (1, token_mask.shape[1], coefficient, width), device=device, dtype=dtype
+    )
+    for value in values:
+        selected = token_mask == value
+        timestep = float((value * sigma).item()) * 1000.0
+        modulation = run_adaln(tensors, prefix, width, coefficient, timestep)
+        result = torch.where(
+            selected[:, :, None, None],
+            modulation.expand(1, token_mask.shape[1], coefficient, width),
+            result,
+        )
+        del modulation, selected
+    return result
+
+
+def _masked_video_output_embedding(tensors, sigma, token_mask, device, dtype):
+    """Output-head timestep embedding at per-token mask-scaled sigma."""
+    values = torch.unique(token_mask)
+    width = VIDEO_WIDTH
+    result = torch.empty((1, token_mask.shape[1], width), device=device, dtype=dtype)
+    for value in values:
+        selected = token_mask == value
+        timestep = float((value * sigma).item()) * 1000.0
+        embedding = output_timestep_embedding(
+            tensors, "adaln_single", width, timestep
+        )
+        result = torch.where(
+            selected[:, :, None],
+            embedding.expand(1, token_mask.shape[1], width),
+            result,
+        )
+        del embedding, selected
+    return result
 
 @dataclass
 class T2VPipelineConfig:
@@ -262,10 +303,10 @@ def _execute(args, progress_callback=None):
             if frames_count < 9 or (frames_count - 9) % 8:
                 raise ValueError("video_latent_temporal_length_must_map_to_9_plus_8k_frames")
             video_tokens, audio_tokens = int(np.prod(video_shape[2:])), int(audio_shape[2])
-        # ComfyUI's official Sulphur 2 I2V workflow uses the native LTXV
-        # shifted sigma schedule. Keep the established T2V schedule unchanged.
-        sigmas = (make_ltx_sigma_schedule(steps, video_tokens)
-                  if args.video_noise_mask is not None else make_sigma_schedule(steps))
+        # Video and audio share the validated distilled schedule. The native
+        # LTXV image-conditioning mask changes per-token video timesteps, not
+        # the global schedule used by the audio stream.
+        sigmas = make_sigma_schedule(steps)
         tensors = index_tensors(reader)
         adaln.DEVICE, adaln.DTYPE = device, dtype
 
@@ -282,13 +323,18 @@ def _execute(args, progress_callback=None):
                           torch.as_tensor(args.video_noise_mask, device=device, dtype=dtype).contiguous())
             try:
                 torch.broadcast_shapes(tuple(video_mask.shape), video_shape)
+                video_mask = torch.broadcast_to(
+                    video_mask, (video_shape[0], 1, *video_shape[2:])
+                ).contiguous()
             except RuntimeError as exc:
                 raise ValueError("video_noise_mask_not_broadcastable") from exc
             if (not bool(torch.isfinite(video_mask).all().item())
                     or bool((video_mask < 0).any().item()) or bool((video_mask > 1).any().item())):
                 raise ValueError("video_noise_mask_must_be_finite_between_zero_and_one")
             video_noise, audio_noise = torch.randn_like(video_clean), torch.randn_like(audio_clean)
-            video_latent = video_clean + video_noise
+            # GaussianNoiser semantics: mask=0 retains the clean reference;
+            # mask=1 receives noise. Fractional masks remain supported.
+            video_latent = video_clean + video_noise * video_mask
             audio_latent = audio_clean + audio_noise
         video_sample, audio_sample = video_latent, audio_latent
         context_video_clean = context_video_noise = None
@@ -384,15 +430,6 @@ def _execute(args, progress_callback=None):
         output_finite = True
         latents_updated = False
 
-        if video_clean is not None:
-            # Keep masked reference regions on the same noisy trajectory as
-            # the sampler: x_ref(sigma) = clean + sigma * fixed_noise.
-            # They become exactly clean only when sigma reaches zero.
-            sigma_initial = float(sigmas[0])
-            video_sample.copy_(
-                video_sample * video_mask
-                + (video_clean + sigma_initial * video_noise) * (1.0 - video_mask)
-            )
         for step_index, (sigma, sigma_next) in enumerate(zip(sigmas[:-1], sigmas[1:]), 1):
             if context_video_count:
                 video_sample[:, :, :context_video_count].copy_(context_video_clean + sigma * context_video_noise)
@@ -407,26 +444,35 @@ def _execute(args, progress_callback=None):
             if not finite(video, audio):
                 raise RuntimeError(f"input_projection_non_finite_step:{step_index}")
 
+            video_token_mask = video_mask.permute(0, 2, 3, 4, 1).reshape(1, video_tokens)
+            v_t = _masked_video_adaln(
+                tensors, "adaln_single", VIDEO_WIDTH, 9, sigma,
+                video_token_mask, device, dtype,
+            )
+            v_av_scale_t = _masked_video_adaln(
+                tensors, "av_ca_video_scale_shift_adaln_single", VIDEO_WIDTH, 4,
+                sigma, video_token_mask, device, dtype,
+            ).reshape(1, video_tokens, 4 * VIDEO_WIDTH)
             specs = {
-                "video_main": ("adaln_single", VIDEO_WIDTH, 9, sigma * tscale),
                 "audio_main": ("audio_adaln_single", AUDIO_WIDTH, 9, sigma * tscale),
                 "video_prompt": ("prompt_adaln_single", VIDEO_WIDTH, 2, sigma * tscale),
                 "audio_prompt": ("audio_prompt_adaln_single", AUDIO_WIDTH, 2, sigma * tscale),
-                "video_av": ("av_ca_video_scale_shift_adaln_single", VIDEO_WIDTH, 4, sigma * tscale),
                 "audio_av": ("av_ca_audio_scale_shift_adaln_single", AUDIO_WIDTH, 4, sigma * tscale),
                 "a2v_gate": ("av_ca_a2v_gate_adaln_single", VIDEO_WIDTH, 1, sigma * tscale * av_factor),
                 "v2a_gate": ("av_ca_v2a_gate_adaln_single", AUDIO_WIDTH, 1, sigma * tscale * av_factor),
             }
             outputs = {label: run_adaln(tensors, prefix, width, coeff, timestep)
                        for label, (prefix, width, coeff, timestep) in specs.items()}
-            v_t = outputs["video_main"].expand(1, video_tokens, 9, VIDEO_WIDTH)
             a_t = outputs["audio_main"].expand(1, audio_tokens, 9, AUDIO_WIDTH)
-            v_av_scale_t = outputs["video_av"].reshape(1, 1, 4 * VIDEO_WIDTH)
             a_av_scale_t = outputs["audio_av"].reshape(1, 1, 4 * AUDIO_WIDTH)
             v_av_gate_t = outputs["a2v_gate"].reshape(1, 1, VIDEO_WIDTH)
             a_av_gate_t = outputs["v2a_gate"].reshape(1, 1, AUDIO_WIDTH)
-            video_output_embedding = output_timestep_embedding(tensors, "adaln_single", VIDEO_WIDTH, sigma * tscale)
-            audio_output_embedding = output_timestep_embedding(tensors, "audio_adaln_single", AUDIO_WIDTH, sigma * tscale)
+            video_output_embedding = _masked_video_output_embedding(
+                tensors, sigma, video_token_mask, device, dtype
+            )
+            audio_output_embedding = output_timestep_embedding(
+                tensors, "audio_adaln_single", AUDIO_WIDTH, sigma * tscale
+            )
             torch.cuda.synchronize(device)
             baseline_allocated = snapshot()["allocated_bytes"]
             safety_bytes = args.safety_free_mib * 1024 * 1024
@@ -482,7 +528,13 @@ def _execute(args, progress_callback=None):
             ).permute(0, 2, 1, 3).contiguous()
             if tuple(video_velocity.shape) != video_shape or tuple(audio_velocity.shape) != audio_shape:
                 raise RuntimeError(f"output_unpatchify_shape_mismatch:step={step_index}")
-            video_x0 = video_sample - sigma * video_velocity
+            # X0Model applies sigma * denoise_mask per video token, then
+            # blends clean reference latents back into masked positions.
+            video_sigma = video_mask * sigma
+            video_x0 = video_sample - video_sigma * video_velocity
+            video_x0 = (
+                video_x0 * video_mask + video_clean * (1.0 - video_mask)
+            ).to(video_sample.dtype)
             audio_x0 = audio_sample - sigma * audio_velocity
             video_derivative = (video_sample - video_x0) / sigma
             audio_derivative = (audio_sample - audio_x0) / sigma
@@ -511,13 +563,6 @@ def _execute(args, progress_callback=None):
             del v_t, a_t, v_av_scale_t, a_av_scale_t, v_av_gate_t, a_av_gate_t
             del outputs, specs
             video_sample, audio_sample = video_next, audio_next
-            if video_clean is not None:
-                # Re-noise the preserved reference at the next sigma using
-                # the same noise sample; at sigma_next == 0 this restores clean.
-                video_sample.copy_(
-                    video_sample * video_mask
-                    + (video_clean + sigma_next * video_noise) * (1.0 - video_mask)
-                )
             if context_video_count:
                 video_sample[:, :, :context_video_count].copy_(context_video_clean + sigma_next * context_video_noise)
                 audio_sample[:, :, :context_audio_count].copy_(context_audio_clean + sigma_next * context_audio_noise)
