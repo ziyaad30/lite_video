@@ -20,8 +20,8 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from ...management.settings import LTX_GGUF, VIDEO_VAE, AUDIO_VAE
-from .inspect_t2v_latent_geometry import build_geometry, checkpoint_config
+from management.settings import LTX_GGUF, VIDEO_VAE, AUDIO_VAE
+from pipelines.runtime.inspect_t2v_latent_geometry import build_geometry, checkpoint_config
 
 
 FRAMES = 73
