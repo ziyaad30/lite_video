@@ -820,3 +820,8 @@ Settings audit: `management/settings.py:LTX_GGUF` already resolves to `models/di
 - [x] Confirm no transformer blocks, sampler, ComfyUI imports, or file writes.
 - [ ] Validate exact first transformer-block input preparation/handoff with real projected AV hidden states and conditioning inputs; do not execute the full 48-block stack.
 - [ ] After the first-block boundary passes, execute one real transformer block only, with strict VRAM cleanup/finite checks, before attempting multi-block denoising.
+
+
+- [ ] Run `python temp_tests\\test_no_start_t2v_first_block_input_boundary.py` on the GTX 1650.
+- [ ] Confirm first-block input shapes/finite values with real GGUF patchify, AdaLN, block-0 tables, and production RoPE. Conditioning contexts are synthetic shape-valid fixtures; Gemma is not part of this test.
+- [ ] After boundary pass, execute one real block only; do not run the full 48-block stack.
