@@ -884,3 +884,14 @@ Settings audit: `management/settings.py:LTX_GGUF` already resolves to `models/di
 - [ ] Run `python temp_tests\\test_no_start_t2v_forty_eight_real_paired_blocks.py` and verify all 48 blocks, finite outputs, and trim events after completed blocks 7, 14, 21, 28, 35, and 42. Test commit: `4e8775e4415e4dedef5cb76e589e389f41ea6401`.
 - [ ] After 48-block pass, integrate the same trim policy into the callable `T2VPipeline`: expose `working_set_trim_interval` through `T2VPipelineConfig` and a per-call override, default 7, validate it, report effective cadence/events, and retain flushed progress callbacks. Do not conflate working-set trim with CUDA cache cleanup.
 - [ ] Next, replace synthetic conditioning with actual Gemma conditioning and validate the full sampler path; only then proceed to VAE decode/output.
+
+
+## 2026-12-16 — Full 48-block PASS; configurable reusable trim API
+
+- [x] Execute all 48 paired AV transformer blocks sequentially with real GGUF weights; finite video/audio outputs after all blocks.
+- [x] Confirm working-set trims after blocks 7, 14, 21, 28, 35, and 42; peak CUDA allocation 558,110,208 bytes; max staged matrix 128 MiB/block.
+- [x] Keep conditioning status explicit: synthetic shape-valid contexts, not Gemma output. No sampler, ComfyUI imports, or file writes.
+- [x] Add `T2VPipelineConfig.working_set_trim_interval` (default 7) and per-call `T2VPipeline(...)(..., working_set_trim_interval=N)` override. Validate positive integer; reject 0, negative, bool, float, and string values.
+- [x] Emit flushed `working_set_trim` progress events and return trim cadence/event metadata. Preserve Windows OS working-set trim separately from `torch.cuda.empty_cache()`.
+- [ ] Run CPU-only API contract test: `python temp_tests\\test_t2v_working_set_trim_api.py` (commit `e3e5ecb934e860bc9e71921d7f36366834cd1cd6`).
+- [ ] After API test passes, integrate real Gemma conditioning into the full 48-block path and validate sampler behavior; only then proceed to VAE decode/output.
