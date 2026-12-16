@@ -835,3 +835,10 @@ Settings audit: `management/settings.py:LTX_GGUF` already resolves to `models/di
 
 
 - [ ] Run the updated `test_no_start_t2v_first_block_input_boundary.py`; it now executes exactly one real paired AV transformer block (block 0), using synthetic shape-valid contexts. Check finite outputs, output shapes, peak CUDA memory, and safety guard. No sampler or other blocks.
+
+
+### No-start T2V real transformer execution
+- [x] Execute exactly one real paired AV transformer block (block 0) using real GGUF weights; verify video/audio output shapes and finite values.
+- [x] GTX 1650 result: video [1,1768,4096], audio [1,101,2048], finite; peak CUDA 543,213,056 bytes; maximum staged matrix 134,217,728 bytes.
+- [x] Confirm only one block executed; no sampler, ComfyUI imports, or file writes. Conditioning contexts are synthetic shape-valid fixtures, not Gemma output.
+- [ ] Validate two sequential real paired blocks (0 then 1), passing block-0 AV outputs into block 1; no sampler or full-stack execution.
