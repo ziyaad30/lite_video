@@ -943,3 +943,10 @@ Settings audit: `management/settings.py:LTX_GGUF` already resolves to `models/di
 - [ ] Run `python temp_tests\\test_i2v_real_gemma_mux.py` using `C:\\Users\\User\\PycharmProjects\\WAN_VIDEO\\frames\\Testing\\start_frame.png` and the user-supplied dialogue/giggle prompt.
 - Test settings: 544×256, 97 frames at 24 FPS, 4 sampler steps; no reference audio; pipeline-owned real Gemma + connector; 48 paired AV blocks; standalone video/audio VAE decode; production MP4 mux to `outputs/i2v_start_frame_test.mp4`.
 - Validate image encode geometry, exact first-latent pinning after every sampler step, both MP4 streams and FFmpeg decode, and no latent-file writes. Test commit `e3988bda50304b49ebe37be5c476c3be1cac7f5e`.
+
+
+## 2026-12-16 — I2V standalone import correction
+
+- [x] Fixed root-launched import failure in `pipelines/i2v_pipeline.py`: `..management.settings` → `management.settings`.
+- Fix commit: `d575ed71316c79e4e07201d455c5f37025291d9e`.
+- [ ] Rerun `python temp_tests\\test_i2v_real_gemma_mux.py`; the I2V integration test remains unvalidated beyond import.
