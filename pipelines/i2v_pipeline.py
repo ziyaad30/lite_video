@@ -13,7 +13,7 @@ from types import SimpleNamespace
 
 from PIL import Image
 
-from ..management.settings import (
+from management.settings import (
     LTX_GGUF, GEMMA_GGUF, CONNECTOR_PROJECTION, VIDEO_VAE, AUDIO_VAE,
 )
 from .runtime.generation import DEFAULT_BLOCKS
