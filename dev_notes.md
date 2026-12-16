@@ -1345,3 +1345,13 @@ User result: `no_start_t2v_48_sequential_real_paired_blocks`, status `ok`, GTX 1
 Reusable API implemented in `pipelines/t2v_pipeline.py`: `T2VPipelineConfig.working_set_trim_interval` defaults to 7; constructor/config and per-call override supported. Only positive integers accepted. Trim cadence counts completed transformer block executions across sampler steps. Every trim produces a flushed `working_set_trim` progress event and is included in result metadata. Keep OS working-set trim separate from CUDA cache cleanup. Implementation commits: `273e6a986db45cc4969ecba1e93222bfc3261691`, `5f07b1ca7fffb094db7b5c12afc26fe38aa7065c`, `7f9b2d9230ef92c6bf5fc72ea812d7cfe3289e59`.
 
 Added CPU-only API contract test `temp_tests/test_t2v_working_set_trim_api.py` (commit `e3e5ecb934e860bc9e71921d7f36366834cd1cd6`), awaiting user result. Test command: `python temp_tests/test_t2v_working_set_trim_api.py`.
+
+
+### 2026-12-16 — Reusable working-set trim API test PASS
+
+User result: `t2v_working_set_trim_api`, status `ok`.
+
+- Default interval 7; config override 3; constructor override 5.
+- Ten invalid interval values rejected across constructor and per-call override validation; CUDA not required.
+- This verifies the public API contract. The full-stack 48-block test separately verifies production trim events at the configured cadence.
+- Next engineering target: use actual Gemma conditioning instead of synthetic shape-valid contexts, then validate the 48-block paired transformer plus sampler. Continue no-start/no-reference-audio T2V only.
