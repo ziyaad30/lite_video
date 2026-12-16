@@ -1045,3 +1045,18 @@ python temp_tests\\test_i2v_no_ref_input_contract.py "D:\\path\\to\\the\\same\\r
 ```
 
 Use the same image used for the earlier preprocessing parity test. Await the compact JSON result before proceeding to full no-reference I2V generation.
+
+
+### Scope correction — no-start-frame path first (2026-12-16)
+
+The earlier combined test version was incorrect for the current phase: it required a start image and included image preprocessing plus synthetic image-latent insertion. Do not run or use that earlier version. Commit `7fe7e6233e3288d8430191c0fedb5734ebd854e3` replaces it with a no-start-frame contract test; it takes no image argument and checks only video/audio latent geometry and zero-filled empty inputs. It does not claim parity with the image-conditioned `LTXVImgToVideoInplace` node, does not create reference-image latents, and does not invoke the sampler.
+
+The earlier image preprocessing and video-latent parity passes remain valid for their narrow image-conditioned scope, but are deferred from the current no-start-frame path. Revisit those tests when start-frame I2V is addressed. Reference audio remains deferred too.
+
+Run:
+
+```bat
+python temp_tests\\test_i2v_no_ref_input_contract.py
+```
+
+This is a geometry/empty-input check, not a full T2V generation or Comfy node parity test.
