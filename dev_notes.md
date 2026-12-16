@@ -1370,3 +1370,7 @@ User result: `t2v_working_set_trim_api`, status `ok`.
 
 ### 2026-12-16 — Real Gemma full sampler integration test prepared
 Added `temp_tests/test_no_start_t2v_real_gemma_full_sampler.py`. It invokes the public `T2VPipeline` with pipeline-owned isolated Gemma GGUF + connector conditioning, then all 48 paired GGUF transformer blocks and one sampler step. It validates finite updated video/audio latents, worker lifecycle and llama_cpp isolation, geometry, and trim events at the default 7-block cadence. Uses no-start/no-reference-audio T2V only. VAE decode is disabled; no files are written. Awaiting GTX 1650 result.
+
+
+### 2026-12-16 — Real Gemma + complete 48-block sampler PASS
+User result `no_start_t2v_real_gemma_full_sampler`: status `ok`. Pipeline-owned real Gemma GGUF + connector produced `[1,1024,6144]`; isolated conditioning child exited before transformer reader opened; `llama_cpp` absent from transformer process. All 48 paired real GGUF transformer blocks executed for one sampler step (48 block-step pairs). Sampler finite; both modalities updated. Final finite latents: video `[1,128,13,8,17]`, audio `[1,8,101,16]`. Working-set trim interval 7, successful events after blocks 7,14,21,28,35,42. Peak CUDA allocation 542,465,536 bytes; elapsed 317.245 s. VAE decode disabled and no files written. Next stage: validate VAE decode/output separately using sampled latents, still no-start/no-reference-audio T2V.
