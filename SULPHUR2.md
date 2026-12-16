@@ -1325,3 +1325,6 @@ Added the separate public API `pipelines/tia2v_pipeline.py` and isolated runtime
 - Added CPU-only API contract test: `python temp_tests\\test_tia2v_pipeline_contract.py`.
 - Implementation commits: `027af378bf98c3ea02a010ab3f26155254dc3c1c`, `efaf2655d40c1840302a6da30bd7911d09a44819`, `52a2fe8b994025cbde75073cf7b2f8238d1e743b`, `de5f93818ca950c1f8aba8f4a78d3a867932315b`, `89fd48de31c93d3cfbadc912331013c4da1a58a1`, `10230e9faeb88ebd7f1551ed387727f0a329e473`.
 - Status: implementation committed; CPU API test and first full real-Gemma/48-block audio-reference mux test are pending. Do not treat the runtime as validated until those tests pass.
+
+
+Integration harness added: `temp_tests/test_tia2v_real_gemma_mux.py`. It uses the previously supplied `start_frame.png`, `output.wav`, prompt “The woman speaks with basic hand gestures.”, 544×256, 24 FPS, and 2 steps (the prior successful audio-reference setting). It checks full 48-block execution, working-set trims, reference-latent restoration, original-WAV mux, and FFmpeg decode of both streams. Run only after the CPU contract test passes.
