@@ -20,6 +20,8 @@
   --display: "Space Grotesk", "Segoe UI", sans-serif;
 }
 * { box-sizing: border-box; }
+/* Author display rules must never override the HTML hidden attribute. */
+[hidden] { display: none !important; }
 html { min-width: 320px; background: var(--bg); }
 body {
   margin: 0;
