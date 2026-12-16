@@ -743,10 +743,10 @@ No further I2V architecture change is needed. Keep I2V on the current masked pat
 
 
 
+
 ## Standalone I2V parity tests — 2026-12-16
 
-- [x] Run `temp_tests\\test_i2v_preprocess_parity.py` against the local reference image.
-- [x] Confirm standalone preprocessing matches the Scalerack resize/crop reference at 544×256. Both paths resized 1344×768 to 544×311 and center-cropped to 544×256; maximum absolute difference was 0.00196087 against tolerance 0.00392257.
-- [ ] Add a focused standalone test for `LTXVImgToVideoInplace` video-latent construction, without importing ComfyUI or custom-node packages.
-- [ ] Add a focused standalone test for `LTXVEmptyLatentAudio` audio-latent construction, without importing ComfyUI or custom-node packages.
-- Scope remains no reference WAV, audio mask, sampler, model loading, CUDA, or latent disk writes until the no-reference input path is validated.
+- [x] Image preprocessing parity: passed at 544×256; maximum absolute difference 0.00196087 (tolerance 0.00392257).
+- [ ] Run `python temp_tests\\test_i2v_video_latent_parity.py` to verify the standalone video-latent insertion and denoise-mask construction against the upstream `LTXVImgToVideoInplace` tensor operations.
+- [ ] After video-latent parity passes, add the focused `LTXVEmptyLatentAudio` construction test.
+- Scope: no reference WAV, audio mask, sampler, VAE/model loading, CUDA, or latent disk writes in these construction tests.
