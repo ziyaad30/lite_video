@@ -230,7 +230,7 @@ def main():
         return 0
     except Exception as exc:
         print(json.dumps({
-            "status": "error", "test": "no_start_t2v_first_block_input_boundary",
+            "status": "error", "test": "no_start_t2v_two_sequential_real_paired_blocks",
             "error_type": type(exc).__name__, "error": str(exc)[:220],
         }, separators=(",", ":")))
         return 1
