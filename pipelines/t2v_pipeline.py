@@ -486,27 +486,10 @@ def _execute(args, progress_callback=None):
             audio_x0 = audio_sample - sigma * audio_velocity
             video_derivative = (video_sample - video_x0) / sigma
             audio_derivative = (audio_sample - audio_x0) / sigma
-            if args.video_noise_mask is not None:
-                # Match ComfyUI's euler_ancestral_cfg_pp I2V sampling path.
-                sigma_next_sq = sigma_next * sigma_next
-                sigma_up = min(
-                    sigma_next,
-                    float(np.sqrt(max(0.0, sigma_next_sq * (sigma * sigma - sigma_next_sq)
-                                      / (sigma * sigma)))),
-                )
-                sigma_down = float(np.sqrt(max(0.0, sigma_next_sq - sigma_up * sigma_up)))
-                if sigma_up > 0.0:
-                    video_ancestral_noise = torch.randn_like(video_sample)
-                    audio_ancestral_noise = torch.randn_like(audio_sample)
-                else:
-                    video_ancestral_noise = audio_ancestral_noise = 0.0
-                video_next = (video_sample + video_derivative * (sigma_down - sigma)
-                              + video_ancestral_noise * sigma_up)
-                audio_next = (audio_sample + audio_derivative * (sigma_down - sigma)
-                              + audio_ancestral_noise * sigma_up)
-            else:
-                video_next = video_sample + video_derivative * (sigma_next - sigma)
-                audio_next = audio_sample + audio_derivative * (sigma_next - sigma)
+            # Use the deterministic Euler update supported by this positive-only
+            # conditioning interface. CFG++ requires a real unconditional pass.
+            video_next = video_sample + video_derivative * (sigma_next - sigma)
+            audio_next = audio_sample + audio_derivative * (sigma_next - sigma)
             step_finite = finite(video_velocity, audio_velocity, video_x0, audio_x0, video_next, audio_next)
             if not step_finite:
                 raise RuntimeError(f"denoising_step_non_finite:{step_index}")
