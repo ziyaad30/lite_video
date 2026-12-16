@@ -902,3 +902,11 @@ Settings audit: `management/settings.py:LTX_GGUF` already resolves to `models/di
 - [x] CPU-only `t2v_working_set_trim_api`: default 7, config override 3, constructor override 5, and 10 invalid values rejected.
 - [x] Confirms trim API configuration and validation. Runtime trim cadence remains covered by the 48-block test.
 - [ ] Next: standalone real Gemma conditioning test, then real Gemma context through 48 paired blocks and sampler. Keep this phase no-start/no-reference-audio.
+
+
+## 2026-12-16 — Real Gemma conditioning validation
+
+- [x] Reusable working-set trim API contract test passed: default 7, config override 3, constructor override 5, 10 invalid values rejected.
+- [x] Add explicit prompt-cache bypass (`use_cache=False`) for tests that must prove real Gemma execution.
+- [ ] Run `python temp_tests\\test_no_start_t2v_real_gemma_conditioning.py` to validate isolated real Gemma+connector output and CPU context boundary without cache.
+- [ ] Feed real Gemma contexts into one real paired transformer block; then all 48 blocks and sampler. Keep no-start/no-reference-audio scope.
