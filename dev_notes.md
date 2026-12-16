@@ -1424,3 +1424,8 @@ Added `temp_tests/test_tia2v_pipeline_contract.py` for CPU-only public API check
 
 
 Added the full TIA2V regression harness `temp_tests/test_tia2v_real_gemma_mux.py`. It uses the established 3.12-second reference WAV, optional start image, prompt “The woman speaks with basic hand gestures.”, 544×256, 24 FPS, and 2 sampler steps. It verifies 48 paired blocks per step, configured trim events, exact reference-latent restoration, source-WAV mux, and FFmpeg decoding of both streams. First run the CPU-only API contract test, then the full integration harness.
+
+
+### TIA2V import-time indentation failure
+
+User's first contract-test run exposed an `IndentationError` in the sampler around the optional image first-latent pin check. The check was indented under the non-finite guard after its unconditional raise. Fixed the block: finite validation now completes first, then the image-present path verifies the pinned latent, while the image-absent path checks the whole video latent changed. Commit `53187127fd6de73608783352e2a1e5fa8bd8e366`. Awaiting rerun of the CPU contract test; no full-generation validation yet.
