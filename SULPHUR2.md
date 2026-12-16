@@ -1338,3 +1338,16 @@ The first local API contract-test run stopped at import time with an `Indentatio
 ### TIA2V CPU API contract test — PASS
 
 User ran `python temp_tests\\test_tia2v_pipeline_contract.py`: `{"status":"ok","test":"tia2v_pipeline_contract","default_trim_interval":7,"config_trim_override":3,"constructor_trim_override":5,"invalid_trim_values_rejected":12,"audio_3_12s_at_24fps_frames":73,"optional_image":true,"cuda_required":false}`. Confirms lazy public exports, optional image argument, 3.12s/24fps frame derivation to 73 frames, trim default/config/constructor overrides, and invalid trim/step rejection without CUDA. Full real-Gemma TIA2V execution remains pending.
+
+
+### 2026-12-16 — Full real-Gemma TIA2V reference-audio + image MP4 integration — PASS
+
+User-reported result: `tia2v_real_gemma_reference_audio_mux`, status `ok`.
+
+- Image-conditioned TIA2V completed with the 3.12-second reference WAV; duration-derived video output: 73 frames, 544×256 at 24 FPS (3.0417 s), 2 sampler steps.
+- All 48 transformer blocks executed for each step: 96 block-step pairs. Working-set trim events: 13, matching the configured 7-block cadence across the complete run.
+- Reference audio latent remained bit-exact; final mux used the original WAV; FFmpeg decoded both MP4 streams.
+- Output: `C:\\Users\\User\\Desktop\\tests\\lite_video\\temp_tests\\outputs\\tia2v_reference_audio_test.mp4` (286,120 bytes).
+- No latent file written. Elapsed: 582.73 s.
+
+This validates the full image-conditioned TIA2V path: real Gemma conditioning, 48-block AV sampling, fixed reference-audio preservation, standalone VAE/media output, original-WAV mux, and successful decode. The earlier CPU API contract test also passed. TIA2V is now end-to-end validated for this reference-audio case.
