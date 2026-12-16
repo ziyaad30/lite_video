@@ -1160,3 +1160,5 @@ User-run results:
 - `i2v_video_latent_parity`: PASS. Samples and noise mask exactly equal; samples `[1,128,13,8,17]`, mask `[1,1,13,1,1]`; mask values `[0.0,1.0]`; strength 1.0.
 - Both CPU-only, no ComfyUI imports, model loads, CUDA, or file writes. Video test uses synthetic encoded latent and validates insertion/mask semantics only, not VAE encoding or generation.
 - Next: empty audio latent parity, then combined no-reference I2V input preparation. Reference audio remains Phase 2.
+
+- Empty-audio parity test first run failed before assertions: `inspect_t2v_latent_geometry.py` used `from ...management.settings` despite being imported as top-level `pipelines.runtime...`. Replaced with `from management.settings`; repo root is added to `sys.path` by the test. Fix commit `0cc07f3b03d628b1c78ffa7871bec17c8fd4edb6`. Awaiting user rerun.
