@@ -982,3 +982,14 @@ Dependency: `scalerack>=0.3.1` in `requirements.txt`. Local ComfyUI registration
 - Updated masked I2V to use the native token-shifted LTX sigma schedule. Retained deterministic Euler integration because this custom conditioning interface supplies only positive conditioning; CFG++ requires a real unconditional model pass and must not be approximated with a plain ancestral update. The fixed-noise reference trajectory is still restored after each step, so the masked source frame reaches its exact clean latent at sigma zero.
 - The existing T2V and standalone pipeline schedule/update paths are unchanged. One-step scheduling has a finite fallback because the upstream stretch formula degenerates with only one non-zero sigma.
 - Source-level formula checks passed for 1, 2, 3, 4, and 8 steps. No local Windows/ComfyUI generation was run here; user I2V acceptance is still pending.
+
+
+## 2026-12-16 — ComfyUI sampler generation acceptance
+
+User-run ComfyUI generation tests passed after the I2V sampling correction:
+- I2V: perfect visual result; accepted by the user.
+- I2V with reference audio: passed; audio reference works with I2V.
+- T2V: perfect result in the follow-up regression test.
+
+This confirms both ComfyUI generation modes on the user's machine. The I2V result also confirms that the current masked I2V path in `pipelines/t2v_pipeline.py` works with the supplied video latents from `LTXVImgToVideoInplace` and the reference-audio path. Keep the current shared ComfyUI pipeline architecture; do not route I2V to standalone `i2v_core.py` unless a future regression justifies that change. The standalone reference branch remains untouched.
+
