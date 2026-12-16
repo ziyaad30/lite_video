@@ -1060,3 +1060,10 @@ python temp_tests\\test_i2v_no_ref_input_contract.py
 ```
 
 This is a geometry/empty-input check, not a full T2V generation or Comfy node parity test.
+
+
+### User result — previous image-conditioned combined test PASS (2026-12-16)
+
+The reported command included a start-image path and returned test=i2v_no_ref_input_contract with image crop/resize metrics, video samples/mask parity, and empty audio shape. It passed those checks: image output [1,256,544,3], resized 544x311, max difference 0.00196087; video latent [1,128,13,8,17], mask [1,1,13,1,1], samples and mask equal; audio latent [1,8,101,16], zero-filled. No ComfyUI imports, CUDA, VAE weights, sampler, or file writes.
+
+Important: this output is from the earlier image-conditioned version of the combined test, not the corrected no-start-frame version. It therefore does not validate the no-start-frame input path. The corrected file is commit 7fe7e6233e3288d8430191c0fedb5734ebd854e3; after pulling that commit, run it with no positional image argument. Its output test name is no_start_frame_empty_av_latent_contract and includes start_image_used:false.
