@@ -1089,3 +1089,8 @@ The sampler seed input omitted `max`, leaving ComfyUI's integer widget without t
 ## 2026-12-16 — Scalerack image preprocessing node
 
 Added `Scalerack Image Resize & Crop` as an independent ComfyUI IMAGE node. It calls the public Scalerack `magic_kernel_sharp` API to resize each image to a cover-sized intermediate while preserving aspect ratio, then center-crops to the exact requested dimensions. It supports batched BHWC RGB/RGBA tensors, processes the resampling on CPU, and returns the result on the original tensor device/dtype. Scalerack is imported lazily so missing dependency does not prevent the other custom nodes from registering; runtime gives the install command. Added `scalerack>=0.3.1` to requirements. Local registration, output shape, and image-quality validation remain pending.
+
+
+## 2026-12-16 — Sampler console progress and ETA
+
+The ComfyUI sampler adapter now writes one compact JSON progress record to the original stdout after each completed transformer block-step pair. Records include completed/total pairs, percentage, current step, last completed block, elapsed seconds, and ETA seconds. ETA uses the measured average duration between completed pairs after the first pair, deliberately excluding pre-sampling model load/setup time; the first record uses a null ETA until a duration can be measured. This reuses the existing pipeline progress callback and adds no model execution. Source-level review only; local ComfyUI console behavior and ETA accuracy still require a user run. Code commits: `dd5b8e3`, `81c8383`.
