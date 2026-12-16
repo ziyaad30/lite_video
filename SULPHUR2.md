@@ -1141,3 +1141,7 @@ User ran `temp_tests/test_no_start_t2v_first_block_input_boundary.py`: status `o
 - Peak CUDA allocation 589,608,448 bytes (~562.3 MiB).
 - No transformer block loaded or executed; no sampler, ComfyUI import, or file writes.
 - Next: load only transformer block 0 weights and execute exactly one real paired video/audio block forward with these synthetic contexts. Do not run the 48-block stack or full sampler.
+
+
+### Single real paired transformer block test prepared (2026-12-16)
+Extended `temp_tests/test_no_start_t2v_first_block_input_boundary.py` to execute exactly block 0 through production `sequential_paired_stream.execute_block`, after constructing and validating the same real-GGUF patchify/AdaLN inputs and production RoPE. It loads real block-0 GGUF attention/FFN/modulation weights and runs the paired video/audio forward. Conditioning contexts remain synthetic shape-valid tensors (not Gemma output). No sampler or additional transformer blocks are executed. A 1 GB free-VRAM safety reserve is enforced before block execution. Awaiting GTX 1650 run.
