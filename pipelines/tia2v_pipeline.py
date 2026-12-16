@@ -45,6 +45,8 @@ def _frames_for_audio(duration_seconds: float, fps: float) -> int:
     if not math.isfinite(fps) or fps <= 0:
         raise ValueError("frame_rate_must_be_positive")
     raw = duration_seconds * fps
+    if raw > 481:
+        raise ValueError("reference_audio_exceeds_max_video_frames")
     steps = max(0, round((raw - 9) / 8))
     candidates = [9 + 8 * max(0, steps + offset) for offset in (-1, 0, 1)]
     candidates = [value for value in candidates if 9 <= value <= 481]
