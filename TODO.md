@@ -719,4 +719,15 @@
 - [x] Keep upstream ComfyUI mask semantics: zero preserves the reference latent; one allows denoising.
 - [x] Use Sulphur 2's native shifted LTX sigma schedule for masked I2V (`max_shift=4`, `base_shift=1.5`, terminal `0.1`).
 - [x] Retain deterministic Euler for the positive-only conditioning interface; do not invoke CFG++ without a real unconditional conditioning pass.
-- [ ] User-run Windows I2V generation to confirm the subject identity and frame quality are preserved. Do not mark I2V accepted based on static checks alone.
+- [x] User-run Windows I2V generation: user confirmed perfect subject identity and frame quality.
+
+
+## 2026-12-16 — ComfyUI T2V/I2V acceptance
+
+- [x] User-run ComfyUI I2V generation: perfect output.
+- [x] User-run ComfyUI I2V with reference audio: passed.
+- [x] User-run ComfyUI T2V regression after the I2V fix: perfect output.
+- [x] Accept the current ComfyUI shared-pipeline implementation for both T2V and masked I2V.
+
+No further I2V architecture change is needed. Keep I2V on the current masked path in `t2v_pipeline.py`; consider routing it to standalone `i2v_core.py` only if a future failure warrants it. Do not modify the standalone reference branch.
+
