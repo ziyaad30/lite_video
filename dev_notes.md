@@ -1308,3 +1308,12 @@ Do not lose the memory-management invariant: invoke Windows process working-set 
 ### 2026-12-16 — Next test: eight sequential paired blocks with working-set trim
 
 Added `temp_tests/test_no_start_t2v_eight_real_paired_blocks.py` (commit `2c80610b719db0c86cb409da72e445d469d43a03`). It executes blocks 0–7 sequentially and calls production `trim_working_set()` after block 7, with an explicit Windows failure if trimming is not invoked. GC and CUDA cache cleanup occur at each block boundary. Real GGUF weights; synthetic shape-valid conditioning contexts; no sampler, ComfyUI imports, or file writes. Awaiting local result.
+
+
+### 2026-12-16 — Eight-block T2V PASS; visible console progress invariant
+
+User confirmed `no_start_t2v_eight_sequential_real_paired_blocks` PASS: blocks 0–7, finite video [1,1768,4096] and audio [1,101,2048], working-set trim after block 7 true, max staged matrix 134,217,728 bytes per block, peak CUDA allocation 558,110,208 bytes. Context remains synthetic shape-valid, not Gemma. No sampler, ComfyUI imports, or file writes.
+
+Important workflow rule: all long-running tests must emit compact, flushed console progress while executing—stage labels, block X/N, block completion, and working-set trim events. Never rely on a final JSON-only result. Updated eight-block test to print progress (commit `7d93d44caa3706411ad5b05cdc8655c5f4f3c1c4`).
+
+Next test is 16 sequential blocks (0–15), with progress and mandatory Windows `trim_working_set()` after block 7 and block 14; script `temp_tests/test_no_start_t2v_sixteen_real_paired_blocks.py`, commit `371007e0b303491a243b5a30207b6b2e67a9abd6`.
