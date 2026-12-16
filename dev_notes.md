@@ -1175,3 +1175,10 @@ User-run results:
 - Added `temp_tests/test_i2v_no_ref_input_contract.py` (commit `f1e563d7996844fa5a910154ae72447408529f0f`).
 - Combines the passing image preprocessing, video latent/mask, and empty audio latent checks into one run. Uses the same reference image and configured VAE metadata; no VAE weights, CUDA, sampler, ComfyUI imports, or file writes.
 - Awaiting user result. This remains input preparation only, not a generation test.
+
+
+### 2026-12-16 — Corrected current test scope to no start frame
+- User clarified that current work must be without a start image; start-frame preprocessing and `LTXVImgToVideoInplace` latent insertion are later work.
+- Replaced `temp_tests/test_i2v_no_ref_input_contract.py` in commit `7fe7e6233e3288d8430191c0fedb5734ebd854e3`. It no longer accepts/loads an image or imports the image-preprocess/video-latent parity tests. It checks only empty video/audio latent geometry and zero initialization from VAE metadata.
+- The earlier image preprocessing and video latent parity tests passed their isolated checks but are explicitly deferred; they do not validate the no-start-frame path.
+- Run: `python temp_tests\\test_i2v_no_ref_input_contract.py`.
