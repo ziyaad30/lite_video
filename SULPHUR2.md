@@ -1023,3 +1023,12 @@ The user's next run exposed that executing a script under `temp_tests/` places t
 - [ ] Validate `LTXVEmptyLatentAudio` construction and combined no-reference I2V inputs. Reference-audio remains Phase 2.
 
 - Test launch initially failed because `inspect_t2v_latent_geometry.py` used a package-relative import while loaded as a top-level module by the test. Fixed it to import `management.settings` absolutely; repository root is already inserted into `sys.path`. Code commit: `0cc07f3b03d628b1c78ffa7871bec17c8fd4edb6`. Re-run the empty-audio parity test; result pending.
+
+
+### Standalone no-reference I2V — empty audio latent parity PASS (2026-12-16)
+
+User-run result: `i2v_empty_audio_latent_parity` PASS. For 97 frames at 24 FPS, standalone geometry and empty-audio construction both produce `[1, 8, 101, 16]`. The latent is finite, zero-filled, CPU `float32`; no ComfyUI imports, CUDA, VAE weight loading, or file writes. This validates empty latent construction and geometry only, not sampler noise or generation.
+
+The three isolated no-reference I2V input checks now pass: image preprocessing parity, video latent insertion/mask parity, and empty audio latent geometry/zero initialization. Next: combine these into a single no-reference I2V input-contract validation, still without invoking the sampler. Reference WAV/audio-mask support remains Phase 2.
+
+Configuration check: `management/settings.py` already points `LTX_GGUF` to `MODEL_ROOT / "diffusion_models" / "sulphur-2-distilled-Q4_K_M.gguf"`, which resolves to the required local Sulphur 2 file. No settings change was needed.
