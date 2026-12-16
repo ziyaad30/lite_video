@@ -771,3 +771,6 @@ No further I2V architecture change is needed. Keep I2V on the current masked pat
 - [ ] Implement reference WAV/audio-mask path only after no-reference I2V is working (Phase 2).
 
 Settings audit: `management/settings.py:LTX_GGUF` already resolves to `models/diffusion_models/sulphur-2-distilled-Q4_K_M.gguf`; no correction required.
+
+
+- [ ] Run `python temp_tests\\test_i2v_no_ref_input_contract.py "D:\\path\\to\\the\\same\\reference-image.png"` and record its combined result.
