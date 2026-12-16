@@ -792,3 +792,9 @@ Settings audit: `management/settings.py:LTX_GGUF` already resolves to `models/di
 
 
 - [ ] Add a lightweight, no-model-load test for the actual no-start T2V initialization contract: geometry-derived video/audio shapes, seeded random noise creation, and all-ones video mask. Keep it separate from the zero-filled geometry contract test. Then validate sampler handoff without loading ComfyUI.
+
+
+### No-start T2V runtime noise initialization
+- [x] Extract actual runtime initialization into `pipelines/runtime/t2v_latent_init.py` and call it from `pipelines/t2v_pipeline.py` without changing RNG order or mask semantics.
+- [ ] Run `python temp_tests\\test_no_start_t2v_noise_init.py`.
+- [ ] After this passes, validate the latent-to-token projection and first sampler-step handoff without loading ComfyUI or the full model.
