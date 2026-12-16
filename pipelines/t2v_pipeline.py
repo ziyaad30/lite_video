@@ -20,7 +20,7 @@ import numpy as np
 import torch
 from gguf import GGUFReader
 
-from ..management.settings import LTX_GGUF, GEMMA_GGUF, CONNECTOR_PROJECTION, VIDEO_VAE, AUDIO_VAE
+from management.settings import LTX_GGUF, GEMMA_GGUF, CONNECTOR_PROJECTION, VIDEO_VAE, AUDIO_VAE
 from .runtime.generation import (
     DEFAULT_BLOCKS, _ffmpeg_executable, run_conditioning_isolated,
     parse_blocks, make_sigma_schedule, output_timestep_embedding,
