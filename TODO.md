@@ -803,3 +803,7 @@ Settings audit: `management/settings.py:LTX_GGUF` already resolves to `models/di
 - [x] `test_no_start_t2v_noise_init.py` passed: video `[1,128,13,8,17]`, audio `[1,8,101,16]`, full all-ones mask `[1,1,13,8,17]`, finite/nonzero seeded noise and deterministic repeatability. CPU-only; no ComfyUI, CUDA, model loads, or writes.
 - [ ] Validate real runtime latent-to-token reshaping and patchify projection inputs/outputs using actual projection weights or a small deterministic projection fixture, without loading the full transformer or invoking ComfyUI.
 - [ ] Then test the first denoising-step input handoff boundary.
+
+
+- [ ] Run `python temp_tests\\test_no_start_t2v_real_projection.py` (requires the configured Sulphur GGUF and CUDA).
+- [ ] If it passes, validate the first transformer-block input boundary and sampler handoff, without executing all blocks.
