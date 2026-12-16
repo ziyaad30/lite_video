@@ -927,3 +927,6 @@ Settings audit: `management/settings.py:LTX_GGUF` already resolves to `models/di
 
 
 - [ ] Run `python temp_tests\\test_no_start_t2v_real_gemma_vae_decode.py`: real Gemma conditioning + 48 paired blocks + one sampler step + video/audio VAE decode. Validate finite decoded outputs and expected video/audio shapes. Do not write media or latent files.
+
+
+- [x] Validate complete no-start T2V path with real Gemma conditioning, all 48 paired transformer blocks, one sampler step, and standalone video/audio VAE decode. PASS (2026-12-16): video `[1,97,256,544,3]`, audio `[1,2,192480]` at 48 kHz; both finite; peak CUDA 542,465,536 bytes; 291.051 s; no media/latent files written. Output encoding/muxing remains separate.
