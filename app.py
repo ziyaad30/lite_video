@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import gc
 import logging
 import math
 import random
@@ -11,12 +12,14 @@ from pathlib import Path
 
 from flask import Flask, jsonify, render_template, request, send_from_directory
 from PIL import Image
+import torch
 from werkzeug.utils import secure_filename
 
 from pipelines.t2v_pipeline import T2VPipelineConfig, T2VPipeline
 from pipelines.i2v_pipeline import I2VPipeline, I2VPipelineConfig
 from pipelines.runtime.generation import _ffmpeg_executable
 from pipelines.runtime.session import PipelineCancelledError
+from pipelines.runtime.sequential_paired_stream import trim_working_set
 
 REPO_ROOT = Path(__file__).resolve().parent
 OUTPUT_DIR = REPO_ROOT / "outputs"
@@ -242,6 +245,23 @@ def generate_video(prompt, image, width, height, frames, fps, steps, seed, outpu
     )
 
 
+def _release_job_memory() -> None:
+    """Return reclaimable CUDA and Windows working-set memory after each job."""
+    gc.collect()
+    try:
+        if torch.cuda.is_available() and torch.cuda.is_initialized():
+            torch.cuda.synchronize()
+            torch.cuda.empty_cache()
+    except Exception:
+        logging.getLogger(__name__).exception("CUDA cleanup after generation failed")
+    gc.collect()
+    try:
+        if not trim_working_set() and __import__("os").name == "nt":
+            logging.getLogger(__name__).warning("Windows working-set trim was not available")
+    except Exception:
+        logging.getLogger(__name__).exception("Windows working-set trim after generation failed")
+
+
 def _run_job(job_id: str, params: dict, image_path: Path | None):
     started = time.perf_counter()
     sampling_started = [None]
@@ -301,6 +321,10 @@ def _run_job(job_id: str, params: dict, image_path: Path | None):
     finally:
         if image_path is not None:
             image_path.unlink(missing_ok=True)
+        # The path-output API returns metadata only, but drop the final result
+        # reference before collecting and trimming the long-lived Flask process.
+        result = None
+        _release_job_memory()
 
 
 @app.get("/")
