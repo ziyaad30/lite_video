@@ -1121,3 +1121,7 @@ The ComfyUI sampler adapter now writes one compact JSON progress record to the o
 - Retain the current architecture: ComfyUI T2V and masked I2V both use `pipelines/t2v_pipeline.py`; the dedicated standalone `i2v_core.py` remains a reference and is not needed for the currently working ComfyUI path.
 - The standalone reference branch was not modified.
 
+
+## 2026-12-16 — One-time ComfyUI working-set trim before sampling
+
+Implemented in `conditioning/sampler_node.py` on `comyfy-sulphur2-dev` (commit `8294b03`). At the start of the sampler node, after upstream conditioning has completed, the adapter now runs `gc.collect()` and invokes Windows `psapi.EmptyWorkingSet` once. This occurs before pipeline construction and transformer block execution. Existing per-7-block trimming remains untouched. The trim is best-effort and is reported in `working_set_trim_before_sampling` diagnostics; failures do not stop generation. This is an OS working-set trim only: it does not unload ComfyUI's audio/video VAEs, clear CUDA cache, or alter sampling state. Windows runtime validation remains pending.
