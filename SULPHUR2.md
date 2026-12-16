@@ -1082,3 +1082,8 @@ Inspected `pipelines/t2v_pipeline.py` latent initialization. With neither extern
 ### Actual no-start T2V noise initializer test added
 
 Extracted the existing no-start initialization into `pipelines/runtime/t2v_latent_init.py` and wired `pipelines/t2v_pipeline.py` to call it. It preserves the existing RNG behavior: `torch.manual_seed(seed)`, then `torch.randn(video_shape)`, then `torch.randn(audio_shape)`, then an all-ones video mask shaped `(1,1,*video_shape[2:])`. New CPU-only test: `temp_tests/test_no_start_t2v_noise_init.py`. It checks exact runtime helper behavior, expected video/audio shapes, mask shape/values, nonzero finite noise, and seed reproducibility. No model loading, CUDA, ComfyUI, sampler execution, or file writes. Awaiting user run.
+
+
+### Actual no-start T2V seeded noise initialization — PASS (2026-12-16)
+
+User ran `temp_tests/test_no_start_t2v_noise_init.py`: status `ok`; video `[1,128,13,8,17]`, audio `[1,8,101,16]`, mask `[1,1,13,8,17]`; mask all ones; seeded outputs reproducible; both noise tensors finite/nonzero; CPU float32. No CUDA, ComfyUI imports, model loads, or file writes. This validates the exact extracted runtime initializer only, not projection or transformer/sampler execution.
