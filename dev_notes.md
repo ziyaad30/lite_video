@@ -1388,3 +1388,8 @@ Test `temp_tests/test_no_start_t2v_real_gemma_vae_decode.py`: real pipeline-owne
 ### 2026-12-16 — Real Gemma T2V MP4 mux integration test prepared
 
 Added `temp_tests/test_no_start_t2v_real_gemma_mux.py` (commit `31541a7acd664c702f60fa03530c991212777599`). It runs pipeline-owned Gemma GGUF + connector conditioning, all 48 paired transformer blocks, one sampler step, both standalone VAEs, then the production `_write_joined_media` H.264/AAC MP4 path. Output is `outputs/no_start_t2v_mux_test.mp4`. The test verifies the media metadata (97 frames, 544×256, 24 FPS; stereo 48 kHz audio, 192,480 samples), confirms both streams are present, and asks FFmpeg to decode both streams from the resulting MP4. It does not write latent/intermediate files. Awaiting user execution result.
+
+
+### 2026-12-16 — Real Gemma no-start T2V MP4 mux PASS
+
+User result for `temp_tests/test_no_start_t2v_real_gemma_mux.py`: `status=ok`. Real pipeline-owned Gemma GGUF + connector conditioning, all 48 paired transformer blocks, one sampler step, standalone video/audio VAEs. MP4 written to `C:\\Users\\User\\Desktop\\tests\\lite_video\\outputs\\no_start_t2v_mux_test.mp4`, 2,580,835 bytes. Video stream: 97 frames, 544×256, 24 FPS. Audio stream: stereo, 48,000 Hz, 192,480 samples. FFmpeg successfully decoded both streams from the final MP4. Peak CUDA 542,465,536 bytes; elapsed 285.69 s; no latent file written. Complete no-start T2V generation/decode/encode/mux path validated. Next test scope is separate I2V, pending user-supplied image path and prompt.
