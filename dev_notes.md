@@ -1135,3 +1135,12 @@ Implemented in `conditioning/sampler_node.py` on `comyfy-sulphur2-dev` (commits 
 - CPU-only; does not import ComfyUI, load model weights, use CUDA, or write files. Output is one compact JSON object.
 - Not yet run: the local reference image and Windows Python environment are available only on the user's machine.
 - Next: user runs the script locally. If it passes, add the next isolated tests for `LTXVImgToVideoInplace` and `LTXVEmptyLatentAudio`. Reference WAV/mask work remains deferred until the no-reference path is validated.
+
+
+### 2026-12-16 — Standalone preprocessing test import correction
+
+- The first test script incorrectly imported `image_nodes.scalerack_resize`. That module is part of the ComfyUI custom-node package and is not available in the standalone test environment; the user's `ModuleNotFoundError` exposed the mistake.
+- Removed the custom-node import. The test now contains a small self-contained reference implementation of the node's Scalerack ndarray resize/center-crop operations and compares it with the standalone PIL/Scalerack preprocessing function.
+- The standalone test has no ComfyUI imports, node package dependency, or ComfyUI runtime requirement.
+- Corrected script commit: `ac9e5f593175ae715377575a6ae62d3d2e15153d`.
+- Not yet run locally; preprocessing parity remains unverified.
