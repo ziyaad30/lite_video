@@ -77,23 +77,25 @@ def _conditioning_worker(send_conn, prompt, gemma_path, projection_path,
 
 
 def run_conditioning_isolated(prompt, gemma_path, projection_path, gguf_path,
-                              gpu_layers):
+                              gpu_layers, *, use_cache=True):
     from pipelines.runtime.prompt_cache import cache_key, load_conditioning, save_conditioning
 
     key = cache_key(prompt, gemma_path, projection_path, gguf_path, gpu_layers)
-    cached = load_conditioning(key)
-    if cached is not None:
-        context_array, mask_array = cached
-        print("[prompt-cache] HIT: loaded final prepared conditioning.", file=sys.stderr, flush=True)
-        return context_array, mask_array, {
-            "context_shape": list(context_array.shape),
-            "mask_shape": list(mask_array.shape),
-            "context_finite": bool(np.isfinite(context_array).all()),
-            "mask_all_valid": bool(mask_array.all()),
-            "cache_hit": True,
-        }
+    if use_cache:
+        cached = load_conditioning(key)
+        if cached is not None:
+            context_array, mask_array = cached
+            print("[prompt-cache] HIT: loaded final prepared conditioning.", file=sys.stderr, flush=True)
+            return context_array, mask_array, {
+                "context_shape": list(context_array.shape),
+                "mask_shape": list(mask_array.shape),
+                "context_finite": bool(np.isfinite(context_array).all()),
+                "mask_all_valid": bool(mask_array.all()),
+                "cache_hit": True,
+            }
 
-    print("[prompt-cache] MISS: preparing prompt with Gemma.", file=sys.stderr, flush=True)
+    print("[prompt-cache] " + ("MISS" if use_cache else "BYPASS") +
+          ": preparing prompt with Gemma.", file=sys.stderr, flush=True)
     ctx = mp.get_context("spawn")
     recv_conn, send_conn = ctx.Pipe(duplex=False)
     process = ctx.Process(
@@ -120,14 +122,15 @@ def run_conditioning_isolated(prompt, gemma_path, projection_path, gguf_path,
     _, context_array, mask_array, info = message
     if "llama_cpp" in sys.modules or "conditioning.conditioning_v23" in sys.modules:
         raise RuntimeError("conditioning_runtime_imported_in_transformer_process")
-    try:
-        save_conditioning(key, context_array, mask_array)
-        print("[prompt-cache] Saved final prepared conditioning.", file=sys.stderr, flush=True)
-    except Exception as exc:
-        # Cache persistence is an optimization; a disk/cache error must not
-        # prevent an otherwise valid generation from proceeding.
-        print(f"[prompt-cache] WARNING: cache save skipped: {type(exc).__name__}: {str(exc)[:160]}",
-              file=sys.stderr, flush=True)
+    if use_cache:
+        try:
+            save_conditioning(key, context_array, mask_array)
+            print("[prompt-cache] Saved final prepared conditioning.", file=sys.stderr, flush=True)
+        except Exception as exc:
+            # Cache persistence is an optimization; a disk/cache error must not
+            # prevent an otherwise valid generation from proceeding.
+            print(f"[prompt-cache] WARNING: cache save skipped: {type(exc).__name__}: {str(exc)[:160]}",
+                  file=sys.stderr, flush=True)
     info["cache_hit"] = False
     return context_array, mask_array, info
 
