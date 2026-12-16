@@ -1236,3 +1236,11 @@ Added `temp_tests/test_no_start_t2v_four_real_paired_blocks.py`. It executes pro
 - User ran `temp_tests/test_t2v_working_set_trim_api.py`: status `ok`; default interval 7, config override 3, constructor override 5; 10 invalid constructor/per-call interval values rejected; no CUDA required.
 - This confirms the reusable `T2VPipelineConfig.working_set_trim_interval` and per-call override validation contract. Full runtime cadence was already exercised by the 48-block test, which confirmed six successful production Windows trims.
 - Next bounded milestone: replace synthetic transformer context fixtures with actual Gemma-generated conditioning context in a standalone test, then feed it through the real 48-block paired stack and sampler. Keep no-start/no-reference-audio scope; do not add I2V or reference audio here.
+
+
+### 2026-12-16 — Reusable trim API test PASS; real Gemma conditioning test added
+
+- User result `t2v_working_set_trim_api`: status `ok`; default 7, config override 3, constructor override 5; 10 invalid values rejected; CPU-only.
+- Added `use_cache=False` support to `run_conditioning_isolated()` so a conditioning validation can prove it executed the real Gemma GGUF + connector path rather than loading cached embeddings (commit `6b3d9fd400c748be94cddec866cd8cbc43e71ee4`).
+- Added `temp_tests/test_no_start_t2v_real_gemma_conditioning.py` (commit `bfcfa95473d15500e8e556de3d68ec0099ff078a`). It runs the real conditioning worker in an isolated process, validates finite CPU float32 `[1,1024,6144]`, boolean all-valid mask `[1,1024]`, split video `[1,1024,4096]` and audio `[1,1024,2048]` contexts, and verifies `llama_cpp` did not leak into the parent. No transformer blocks, sampler, or output files. Awaiting GTX 1650 run.
+- Next after pass: integrate real Gemma context into the existing 48-block path, initially one transformer block to isolate context semantics, then expand to full stack and sampler.
