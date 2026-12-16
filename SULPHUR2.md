@@ -967,3 +967,10 @@ Dependency: `scalerack>=0.3.1` in `requirements.txt`. Local ComfyUI registration
 - ETA is estimated from the average duration of completed block pairs after the first pair, excluding model-loading/setup time before sampling. The first progress line reports a null ETA because there is not yet a measured block duration.
 - Console output is written to the original stdout so it remains visible while the pipeline captures its internal stderr progress events.
 - Code commits: `dd5b8e3`, `81c8383`. Local console output and ETA behavior require confirmation during a ComfyUI run.
+
+
+### 2026-12-16 — Sampler progress uses ComfyUI logging
+
+- Replaced the direct `sys.__stdout__` write with `logging.getLogger(__name__).info(...)` in `conditioning/sampler_node.py`.
+- Progress JSON records now go through Python's configured logging handlers and propagate to ComfyUI's root logging configuration, instead of bypassing it to the launching terminal (such as PyCharm).
+- This is a source-level change. Verify on the next local run that records appear in the ComfyUI console; no local runtime is available in this editing session.
