@@ -1284,3 +1284,8 @@ Added `temp_tests/test_no_start_t2v_four_real_paired_blocks.py`. It executes pro
 ## No-start T2V: real Gemma + full sampler + VAE decode PASS (2026-12-16)
 
 `temp_tests/test_no_start_t2v_real_gemma_vae_decode.py` passed. Pipeline-owned real Gemma GGUF + connector conditioning; all 48 paired transformer blocks; one sampler step; standalone video and audio VAE decode completed in memory. Video output `[1,97,256,544,3]` and audio output `[1,2,192480]` at 48 kHz; both finite. Peak CUDA 542,465,536 bytes; elapsed 291.051 s. No media or latent files written. This closes the complete no-start T2V generation-and-decode validation; output encoding/muxing is not tested by this run.
+
+
+## No-start T2V MP4 mux integration test prepared (2026-12-16)
+
+Added `temp_tests/test_no_start_t2v_real_gemma_mux.py`. This is the next runtime gate after the real Gemma + 48-block + sampler + standalone VAE in-memory decode PASS. It repeats the 544×256, 97-frame @24 FPS, one-step no-start T2V run, requests `outputs/no_start_t2v_mux_test.mp4`, exercises H.264 video encoding and AAC audio muxing, then asks FFmpeg to decode both output streams. It checks 97 video frames, 544×256, 24 FPS, stereo 48 kHz audio with 192,480 decoded samples, both stream flags, output size/path, and absence of returned latent/decoded tensor artifacts. The test has been committed; local execution/result is pending.
