@@ -699,3 +699,10 @@
 - [x] Preserve image batches and RGB/RGBA channels; return the input tensor's device and dtype.
 - [ ] Verify node registration and a real image through the user's local ComfyUI instance.
 - Install dependency from the custom-node folder with `python -m pip install -r requirements.txt` if ComfyUI Manager has not installed it.
+
+
+### Sampler console progress and ETA
+
+- [x] Mirror every completed transformer block-step pair to ComfyUI's console as compact JSON.
+- [x] Include completed/total pairs, percentage, current step, last block, elapsed time, and ETA.
+- [ ] Verify console output and ETA behavior during a local ComfyUI sampler run.
