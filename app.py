@@ -280,6 +280,7 @@ def _run_job(job_id: str, params: dict, image_path: Path | None):
             },
         )
     except PipelineCancelledError:
+        output.unlink(missing_ok=True)
         _update_job(
             job_id,
             status="cancelled",
