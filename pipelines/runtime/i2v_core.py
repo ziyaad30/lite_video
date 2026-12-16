@@ -310,6 +310,10 @@ def run(args):
         min_free_bytes = int(torch.cuda.mem_get_info()[0])
         completed_pairs = 0
         total_pairs = len(blocks) * args.steps
+        trim_interval = args.working_set_trim_interval
+        if isinstance(trim_interval, bool) or not isinstance(trim_interval, int) or trim_interval <= 0:
+            raise ValueError("working_set_trim_interval_must_be_a_positive_integer")
+        working_set_trim_events = []
         step_summaries = []
 
         for step_index, (sigma, sigma_next) in enumerate(zip(sigmas[:-1], sigmas[1:]), 1):
@@ -374,11 +378,19 @@ def run(args):
                 if not finite(video, audio):
                     raise RuntimeError(f"block_output_non_finite:step={step_index},block={block}")
                 completed_pairs += 1
-                # Match the established low-VRAM policy: trim the Windows
-                # working set every 7 completed transformer block executions.
-                if completed_pairs % 7 == 0:
-                    if not trim_working_set() and sys.platform == "win32":
-                        raise RuntimeError("working_set_trim_failed")
+                # Keep cadence across completed block executions and sampler steps.
+                if completed_pairs % trim_interval == 0:
+                    trimmed = trim_working_set()
+                    if not trimmed and sys.platform == "win32":
+                        raise RuntimeError(f"working_set_trim_failed_after_{completed_pairs}_blocks")
+                    trim_event = {
+                        "completed_blocks": completed_pairs,
+                        "interval": trim_interval,
+                        "invoked": bool(trimmed),
+                    }
+                    working_set_trim_events.append(trim_event)
+                    print(json.dumps({"event": "working_set_trim", **trim_event},
+                                     separators=(",", ":")), file=sys.stderr, flush=True)
                 print(json.dumps({
                     "event": "block_progress", "step": step_index, "steps": args.steps,
                     "completed_pairs": completed_pairs, "total_pairs": total_pairs,
@@ -513,6 +525,11 @@ def run(args):
                      "adapter_modules": lora_store.module_count if lora_store is not None else 0,
                      "adapter_count": lora_store.adapter_count if lora_store is not None else 0},
             "blocks": list(blocks),
+            "working_set_trim": {
+                "interval": trim_interval,
+                "events": working_set_trim_events,
+                "supported": sys.platform == "win32",
+            },
             "block_step_pairs_completed": completed_pairs,
             "block_step_pairs_total": total_pairs,
             "latent_shapes": {
