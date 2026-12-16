@@ -731,3 +731,12 @@
 
 No further I2V architecture change is needed. Keep I2V on the current masked path in `t2v_pipeline.py`; consider routing it to standalone `i2v_core.py` only if a future failure warrants it. Do not modify the standalone reference branch.
 
+
+### One-time ComfyUI working-set trim before sampling
+
+- [x] Run Python garbage collection once when the sampler node starts, after upstream conditioning has completed.
+- [x] On Windows, call `psapi.EmptyWorkingSet` once before sampler setup and transformer block execution.
+- [x] Keep the existing every-7-block working-set trims unchanged.
+- [x] Make trimming best-effort so an API failure never prevents generation; report the result in sampler diagnostics.
+- [ ] User-run Windows test: compare process/system RAM immediately before sampler start and during initial block execution; confirm T2V and I2V remain unchanged.
+- Note: this trims reclaimable process working-set pages; it does not unload ComfyUI-managed VAEs or guarantee that their backing memory is freed. It may cause later page-ins if those CPU-resident models are reused.
