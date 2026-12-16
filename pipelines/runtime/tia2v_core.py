@@ -560,8 +560,8 @@ def run(args):
             del expected_reference_state
 
             if not finite(video_next, audio_next, video_x0, audio_x0):
-                raise RuntimeError(f"i2v_sampler_non_finite:step={step_index}")
-                if image_latent is not None:
+                raise RuntimeError(f"tia2v_sampler_non_finite:step={step_index}")
+            if image_latent is not None:
                 pinned = video_next[:, :, :1]
                 if not torch.equal(pinned, image_latent):
                     max_error = float((pinned.float() - image_latent.float()).abs().max().item())
