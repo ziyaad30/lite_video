@@ -110,16 +110,47 @@ class CustomSulphur2Sampler:
                 raise
             return False
 
+        progress_started_at = None
+        first_progress_elapsed = None
+
         def report_progress(event):
+            nonlocal progress_started_at, first_progress_elapsed
             if not isinstance(event, dict) or event.get("event") != "block_progress":
                 return
             total_pairs = int(event.get("total_pairs", 0))
             completed_pairs = int(event.get("completed_pairs", 0))
+            elapsed = float(event.get("elapsed_seconds", 0.0))
             if progress is not None and total_pairs > 0:
                 progress.update_absolute(
                     completed_pairs,
                     total=total_pairs,
                 )
+
+            # Estimate from measured block execution time only; exclude model
+            # loading and setup before the first completed block.
+            if completed_pairs == 1:
+                progress_started_at = elapsed
+                first_progress_elapsed = elapsed
+                eta_seconds = None
+            elif completed_pairs > 1 and first_progress_elapsed is not None:
+                measured = max(0.0, elapsed - first_progress_elapsed)
+                average_pair_seconds = measured / (completed_pairs - 1)
+                eta_seconds = round(average_pair_seconds * max(0, total_pairs - completed_pairs))
+            else:
+                eta_seconds = None
+
+            console_event = {
+                "event": "sulphur2_sampler_progress",
+                "completed": completed_pairs,
+                "total": total_pairs,
+                "percent": round(100.0 * completed_pairs / total_pairs, 1) if total_pairs else 0.0,
+                "step": int(event.get("step", 0)),
+                "steps": int(event.get("steps", 0)),
+                "block": event.get("last_block"),
+                "elapsed_seconds": round(elapsed, 1),
+                "eta_seconds": eta_seconds,
+            }
+            print(json.dumps(console_event, separators=(",", ":")), file=__import__("sys").__stdout__, flush=True)
 
         try:
             result = pipeline(
