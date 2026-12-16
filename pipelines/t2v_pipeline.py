@@ -486,7 +486,7 @@ def _execute(args, progress_callback=None):
             audio_x0 = audio_sample - sigma * audio_velocity
             video_derivative = (video_sample - video_x0) / sigma
             audio_derivative = (audio_sample - audio_x0) / sigma
-            if video_mask is not None:
+            if args.video_noise_mask is not None:
                 # Match ComfyUI's euler_ancestral_cfg_pp I2V sampling path.
                 sigma_next_sq = sigma_next * sigma_next
                 sigma_up = min(
