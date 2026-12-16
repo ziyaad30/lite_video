@@ -23,7 +23,7 @@ from gguf import GGUFReader
 from ..management.settings import LTX_GGUF, GEMMA_GGUF, CONNECTOR_PROJECTION, VIDEO_VAE, AUDIO_VAE
 from .runtime.generation import (
     DEFAULT_BLOCKS, _ffmpeg_executable, run_conditioning_isolated,
-    parse_blocks, make_sigma_schedule, output_timestep_embedding,
+    parse_blocks, make_sigma_schedule, make_ltx_sigma_schedule, output_timestep_embedding,
     output_head, decode_latents,
 )
 from .runtime.inspect_t2v_latent_geometry import build_geometry, checkpoint_config
@@ -303,10 +303,12 @@ def _execute(args, progress_callback=None):
             if frames_count < 9 or (frames_count - 9) % 8:
                 raise ValueError("video_latent_temporal_length_must_map_to_9_plus_8k_frames")
             video_tokens, audio_tokens = int(np.prod(video_shape[2:])), int(audio_shape[2])
-        # Video and audio share the validated distilled schedule. The native
-        # LTXV image-conditioning mask changes per-token video timesteps, not
-        # the global schedule used by the audio stream.
-        sigmas = make_sigma_schedule(steps)
+        # Match ComfyUI's token-shifted LTXV video schedule without changing
+        # the validated distilled audio schedule.
+        video_sigmas = (make_ltx_sigma_schedule(steps, video_tokens)
+                        if args.video_noise_mask is not None
+                        else make_sigma_schedule(steps))
+        audio_sigmas = make_sigma_schedule(steps)
         tensors = index_tensors(reader)
         adaln.DEVICE, adaln.DTYPE = device, dtype
 
@@ -332,11 +334,15 @@ def _execute(args, progress_callback=None):
                     or bool((video_mask < 0).any().item()) or bool((video_mask > 1).any().item())):
                 raise ValueError("video_noise_mask_must_be_finite_between_zero_and_one")
             video_noise, audio_noise = torch.randn_like(video_clean), torch.randn_like(audio_clean)
-            # GaussianNoiser semantics: mask=0 retains the clean reference;
-            # mask=1 receives noise. Fractional masks remain supported.
-            video_latent = video_clean + video_noise * video_mask
+            video_latent = video_clean + video_noise
             audio_latent = audio_clean + audio_noise
         video_sample, audio_sample = video_latent, audio_latent
+        if video_clean is not None:
+            sigma_initial = float(video_sigmas[0])
+            video_sample.copy_(
+                video_sample * video_mask
+                + (video_clean + sigma_initial * video_noise) * (1.0 - video_mask)
+            )
         context_video_clean = context_video_noise = None
         context_audio_clean = context_audio_noise = None
         context_video_count = context_audio_count = 0
@@ -430,10 +436,12 @@ def _execute(args, progress_callback=None):
         output_finite = True
         latents_updated = False
 
-        for step_index, (sigma, sigma_next) in enumerate(zip(sigmas[:-1], sigmas[1:]), 1):
+        for step_index, (video_sigma_value, video_sigma_next, audio_sigma_value, audio_sigma_next) in enumerate(
+            zip(video_sigmas[:-1], video_sigmas[1:], audio_sigmas[:-1], audio_sigmas[1:]), 1
+        ):
             if context_video_count:
-                video_sample[:, :, :context_video_count].copy_(context_video_clean + sigma * context_video_noise)
-                audio_sample[:, :, :context_audio_count].copy_(context_audio_clean + sigma * context_audio_noise)
+                video_sample[:, :, :context_video_count].copy_(context_video_clean + video_sigma_value * context_video_noise)
+                audio_sample[:, :, :context_audio_count].copy_(context_audio_clean + audio_sigma_value * context_audio_noise)
             video_tokens_in = video_sample.permute(0, 2, 3, 4, 1).reshape(1, video_tokens, 128)
             audio_tokens_in = audio_sample.permute(0, 2, 1, 3).reshape(1, audio_tokens, 128)
             video = project(video_tokens_in, input_tensors["patchify_proj.weight"],
@@ -446,20 +454,20 @@ def _execute(args, progress_callback=None):
 
             video_token_mask = video_mask.permute(0, 2, 3, 4, 1).reshape(1, video_tokens)
             v_t = _masked_video_adaln(
-                tensors, "adaln_single", VIDEO_WIDTH, 9, sigma,
+                tensors, "adaln_single", VIDEO_WIDTH, 9, video_sigma_value,
                 video_token_mask, tscale, device, dtype,
             )
             v_av_scale_t = _masked_video_adaln(
                 tensors, "av_ca_video_scale_shift_adaln_single", VIDEO_WIDTH, 4,
-                sigma, video_token_mask, tscale, device, dtype,
+                video_sigma_value, video_token_mask, tscale, device, dtype,
             ).reshape(1, video_tokens, 4 * VIDEO_WIDTH)
             specs = {
-                "audio_main": ("audio_adaln_single", AUDIO_WIDTH, 9, sigma * tscale),
-                "video_prompt": ("prompt_adaln_single", VIDEO_WIDTH, 2, sigma * tscale),
-                "audio_prompt": ("audio_prompt_adaln_single", AUDIO_WIDTH, 2, sigma * tscale),
-                "audio_av": ("av_ca_audio_scale_shift_adaln_single", AUDIO_WIDTH, 4, sigma * tscale),
-                "a2v_gate": ("av_ca_a2v_gate_adaln_single", VIDEO_WIDTH, 1, sigma * tscale * av_factor),
-                "v2a_gate": ("av_ca_v2a_gate_adaln_single", AUDIO_WIDTH, 1, sigma * tscale * av_factor),
+                "audio_main": ("audio_adaln_single", AUDIO_WIDTH, 9, audio_sigma_value * tscale),
+                "video_prompt": ("prompt_adaln_single", VIDEO_WIDTH, 2, video_sigma_value * tscale),
+                "audio_prompt": ("audio_prompt_adaln_single", AUDIO_WIDTH, 2, audio_sigma_value * tscale),
+                "audio_av": ("av_ca_audio_scale_shift_adaln_single", AUDIO_WIDTH, 4, audio_sigma_value * tscale),
+                "a2v_gate": ("av_ca_a2v_gate_adaln_single", VIDEO_WIDTH, 1, video_sigma_value * tscale * av_factor),
+                "v2a_gate": ("av_ca_v2a_gate_adaln_single", AUDIO_WIDTH, 1, audio_sigma_value * tscale * av_factor),
             }
             outputs = {label: run_adaln(tensors, prefix, width, coeff, timestep)
                        for label, (prefix, width, coeff, timestep) in specs.items()}
@@ -468,10 +476,10 @@ def _execute(args, progress_callback=None):
             v_av_gate_t = outputs["a2v_gate"].reshape(1, 1, VIDEO_WIDTH)
             a_av_gate_t = outputs["v2a_gate"].reshape(1, 1, AUDIO_WIDTH)
             video_output_embedding = _masked_video_output_embedding(
-                tensors, sigma, video_token_mask, tscale, device, dtype
+                tensors, video_sigma_value, video_token_mask, tscale, device, dtype
             )
             audio_output_embedding = output_timestep_embedding(
-                tensors, "audio_adaln_single", AUDIO_WIDTH, sigma * tscale
+                tensors, "audio_adaln_single", AUDIO_WIDTH, audio_sigma_value * tscale
             )
             torch.cuda.synchronize(device)
             baseline_allocated = snapshot()["allocated_bytes"]
@@ -530,18 +538,18 @@ def _execute(args, progress_callback=None):
                 raise RuntimeError(f"output_unpatchify_shape_mismatch:step={step_index}")
             # X0Model applies sigma * denoise_mask per video token, then
             # blends clean reference latents back into masked positions.
-            video_sigma = video_mask * sigma
+            video_sigma = video_mask * video_sigma_value
             video_x0 = video_sample - video_sigma * video_velocity
             video_x0 = (
                 video_x0 * video_mask + video_clean * (1.0 - video_mask)
             ).to(video_sample.dtype)
-            audio_x0 = audio_sample - sigma * audio_velocity
-            video_derivative = (video_sample - video_x0) / sigma
-            audio_derivative = (audio_sample - audio_x0) / sigma
+            audio_x0 = audio_sample - audio_sigma_value * audio_velocity
+            video_derivative = (video_sample - video_x0) / video_sigma_value
+            audio_derivative = (audio_sample - audio_x0) / audio_sigma_value
             # Use the deterministic Euler update supported by this positive-only
             # conditioning interface. CFG++ requires a real unconditional pass.
-            video_next = video_sample + video_derivative * (sigma_next - sigma)
-            audio_next = audio_sample + audio_derivative * (sigma_next - sigma)
+            video_next = video_sample + video_derivative * (video_sigma_next - video_sigma_value)
+            audio_next = audio_sample + audio_derivative * (audio_sigma_next - audio_sigma_value)
             step_finite = finite(video_velocity, audio_velocity, video_x0, audio_x0, video_next, audio_next)
             if not step_finite:
                 raise RuntimeError(f"denoising_step_non_finite:{step_index}")
@@ -563,6 +571,11 @@ def _execute(args, progress_callback=None):
             del v_t, a_t, v_av_scale_t, a_av_scale_t, v_av_gate_t, a_av_gate_t
             del outputs, specs
             video_sample, audio_sample = video_next, audio_next
+            if video_clean is not None:
+                video_sample.copy_(
+                    video_sample * video_mask
+                    + (video_clean + video_sigma_next * video_noise) * (1.0 - video_mask)
+                )
             if context_video_count:
                 video_sample[:, :, :context_video_count].copy_(context_video_clean + sigma_next * context_video_noise)
                 audio_sample[:, :, :context_audio_count].copy_(context_audio_clean + sigma_next * context_audio_noise)
