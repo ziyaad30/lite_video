@@ -999,3 +999,12 @@ This confirms both ComfyUI generation modes on the user's machine. The I2V resul
 - The operation does not unload ComfyUI's audio/video VAEs, clear CUDA cache, alter latents/conditioning, or change transformer execution. It only asks Windows to trim reclaimable pages from the ComfyUI process working set.
 - The sampler continues if the Windows trim API is unavailable or fails; its result is included in final diagnostics as `working_set_trim_before_sampling`.
 - Source-level change only. Validate on Windows by comparing RAM immediately before sampler start and during the first blocks; no local ComfyUI runtime test was run here.
+
+
+## 2026-12-16 — Standalone I2V preprocessing test corrected
+
+The first test version incorrectly imported `image_nodes.scalerack_resize`, a ComfyUI custom-node module that is not part of the standalone runtime. That dependency was removed.
+
+The test now reproduces the Scalerack IMAGE-node's ndarray resize/center-crop operations locally, without importing ComfyUI or any custom-node package, and compares that result against the standalone PIL preprocessing path. This checks the two Scalerack input modes and crop behavior using the same source image. It remains CPU-only and does not load model weights or write files.
+
+The corrected test has been pushed but has not yet been run locally. Do not treat preprocessing parity as passed until the user runs it.
