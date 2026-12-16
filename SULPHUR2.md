@@ -1201,3 +1201,12 @@ Added `temp_tests/test_no_start_t2v_four_real_paired_blocks.py`. It executes pro
 - Executes real paired blocks 0–7 sequentially, passing each AV output forward; uses real GGUF weights, actual no-start noise/projection/AdaLN/RoPE, and synthetic shape-valid contexts (not Gemma output).
 - Performs GC/CUDA cache cleanup at block boundaries and explicitly invokes production Windows `trim_working_set()` immediately after the seventh completed block. On Windows, a missing trim invocation fails the test. Reports trim result, per-block staged matrix bytes, and peak CUDA allocation.
 - 1 GiB free-VRAM safety reserve per block. No sampler, ComfyUI imports, or file writes. Awaiting user run.
+
+
+### 2026-12-16 — Eight sequential real paired T2V blocks PASS; console progress required
+
+- User result: `no_start_t2v_eight_sequential_real_paired_blocks`, status `ok`; blocks 0–7 completed sequentially, finite video [1,1768,4096] and audio [1,101,2048].
+- Windows working-set trim after block 7 was confirmed: `working_set_trim_after_block_7=true`. Keep `trim_working_set()` every 7 completed transformer blocks; this is separate from CUDA cache cleanup.
+- Each block maximum staged matrix 134,217,728 bytes; peak CUDA allocation 558,110,208 bytes. Synthetic shape-valid contexts, not Gemma output; no sampler, ComfyUI imports, or file writes.
+- New invariant: every long-running test must print compact, flushed console progress during execution, including current stage and block X/N, completion, and working-set trim events. Do not leave users waiting for only a final JSON result.
+- Updated the 8-block test to emit live progress (commit `7d93d44caa3706411ad5b05cdc8655c5f4f3c1c4`). Added 16-block sequential test with progress and trim checkpoints after blocks 7 and 14 (commit `371007e0b303491a243b5a30207b6b2e67a9abd6`). Awaiting run.
