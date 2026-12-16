@@ -759,3 +759,15 @@ No further I2V architecture change is needed. Keep I2V on the current masked pat
 - [ ] Reference-audio encoding/mask/switch remains Phase 2, after no-reference I2V validation.
 
 - [x] Fix empty-audio parity test's import failure: geometry helper now uses an absolute `management.settings` import, compatible with direct script execution after repo-root path setup. Awaiting rerun.
+
+
+## Standalone no-reference I2V parity — update (2026-12-16)
+
+- [x] Image preprocessing parity (Scalerack resize/crop).
+- [x] Video latent insertion and noise-mask parity.
+- [x] Empty audio latent geometry and zero initialization: `[1,8,101,16]` for 97 frames at 24 FPS.
+- [ ] Add combined no-reference I2V input-contract validation; do not invoke the sampler yet.
+- [ ] Validate full no-reference I2V generation after the input contract passes.
+- [ ] Implement reference WAV/audio-mask path only after no-reference I2V is working (Phase 2).
+
+Settings audit: `management/settings.py:LTX_GGUF` already resolves to `models/diffusion_models/sulphur-2-distilled-Q4_K_M.gguf`; no correction required.
