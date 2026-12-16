@@ -310,12 +310,12 @@ def _execute(args, progress_callback=None):
         tensors = index_tensors(reader)
         adaln.DEVICE, adaln.DTYPE = device, dtype
 
-        torch.manual_seed(args.seed)
         if args.video_latent is None:
-            video_latent = torch.randn(video_shape, device=device, dtype=dtype)
-            audio_latent = torch.randn(audio_shape, device=device, dtype=dtype)
+            from .runtime.t2v_latent_init import initialize_t2v_noise
+            video_latent, audio_latent, video_mask = initialize_t2v_noise(
+                video_shape, audio_shape, args.seed, device, dtype
+            )
             video_clean = video_noise = None
-            video_mask = torch.ones((1, 1, *video_shape[2:]), device=device, dtype=dtype)
         else:
             video_clean = torch.as_tensor(args.video_latent, device=device, dtype=dtype).contiguous()
             audio_clean = torch.as_tensor(args.audio_latent, device=device, dtype=dtype).contiguous()
