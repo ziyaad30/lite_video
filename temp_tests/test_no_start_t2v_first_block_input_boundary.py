@@ -22,7 +22,7 @@ if str(ROOT) not in sys.path:
 from management.settings import LTX_GGUF, VIDEO_VAE, AUDIO_VAE
 from pipelines.runtime.inspect_t2v_latent_geometry import build_geometry, checkpoint_config
 from pipelines.runtime.t2v_latent_init import initialize_t2v_noise
-from pipelines.runtime.transformer_input_projection import read_config, project, tensor_index
+from pipelines.runtime.transformer_input_projection import read_config, project
 from pipelines.runtime import adaln_timestep as adaln
 from pipelines.runtime.generation import make_sigma_schedule, output_timestep_embedding
 from pipelines.runtime.ltx_video_rope import make_video_patch_position_grid, video_split_rope_frequencies
@@ -63,7 +63,7 @@ def main():
             raise RuntimeError("checkpoint_prompt_adaln_disabled")
         if str(config.get("rope_type", "split")) != "split":
             raise RuntimeError("unsupported_checkpoint_rope_type")
-        tensors = tensor_index(reader)
+        tensors = adaln.index_tensors(reader)
 
         video_latent, audio_latent, video_mask = initialize_t2v_noise(
             video_shape, audio_shape, SEED, device, dtype
