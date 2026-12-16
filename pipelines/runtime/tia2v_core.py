@@ -359,7 +359,7 @@ def run(args):
         video_tokens = int(geometry["video"]["transformer_tokens"])
         audio_tokens = int(audio_shape[2])
         latent_h, latent_w = video_shape[-2:]
-        conditioned_tokens = latent_h * latent_w
+        conditioned_tokens = latent_h * latent_w if image_latent_cpu is not None else 0
         if image_latent_cpu is not None and tuple(image_latent_cpu.shape) != (1, 128, 1, latent_h, latent_w):
             raise RuntimeError("image_latent_does_not_match_video_geometry")
         tensors = index_tensors(reader)
