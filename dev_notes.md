@@ -1383,3 +1383,8 @@ Added `temp_tests/test_no_start_t2v_real_gemma_vae_decode.py`. It runs the compl
 ## 2026-12-16 — Full no-start T2V VAE decode PASS
 
 Test `temp_tests/test_no_start_t2v_real_gemma_vae_decode.py`: real pipeline-owned Gemma GGUF + connector; 48 transformer blocks; 1 sampler step; standalone video and audio VAE decode. Video `[1,97,256,544,3]`, audio `[1,2,192480]`, sample rate 48,000 Hz; both outputs finite. Peak CUDA 542,465,536 bytes; elapsed 291.051 s. No media or latent file written. Confirms full in-memory generation/decode path, not media encoding/muxing.
+
+
+### 2026-12-16 — Real Gemma T2V MP4 mux integration test prepared
+
+Added `temp_tests/test_no_start_t2v_real_gemma_mux.py` (commit `31541a7acd664c702f60fa03530c991212777599`). It runs pipeline-owned Gemma GGUF + connector conditioning, all 48 paired transformer blocks, one sampler step, both standalone VAEs, then the production `_write_joined_media` H.264/AAC MP4 path. Output is `outputs/no_start_t2v_mux_test.mp4`. The test verifies the media metadata (97 frames, 544×256, 24 FPS; stereo 48 kHz audio, 192,480 samples), confirms both streams are present, and asks FFmpeg to decode both streams from the resulting MP4. It does not write latent/intermediate files. Awaiting user execution result.
