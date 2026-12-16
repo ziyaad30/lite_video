@@ -1032,3 +1032,16 @@ User-run result: `i2v_empty_audio_latent_parity` PASS. For 97 frames at 24 FPS, 
 The three isolated no-reference I2V input checks now pass: image preprocessing parity, video latent insertion/mask parity, and empty audio latent geometry/zero initialization. Next: combine these into a single no-reference I2V input-contract validation, still without invoking the sampler. Reference WAV/audio-mask support remains Phase 2.
 
 Configuration check: `management/settings.py` already points `LTX_GGUF` to `MODEL_ROOT / "diffusion_models" / "sulphur-2-distilled-Q4_K_M.gguf"`, which resolves to the required local Sulphur 2 file. No settings change was needed.
+
+
+### Combined no-reference I2V input-contract test added (2026-12-16)
+
+Added `temp_tests/test_i2v_no_ref_input_contract.py` (commit `f1e563d7996844fa5a910154ae72447408529f0f`). It combines the three previously passing CPU-only checks: Scalerack image preprocessing parity, video latent insertion/noise-mask parity, and empty-audio latent geometry/zero initialization. It reads VAE checkpoint metadata only; it does not load VAE weights, invoke the sampler, use CUDA, import ComfyUI, or write files.
+
+Run one command:
+
+```bat
+python temp_tests\\test_i2v_no_ref_input_contract.py "D:\\path\\to\\the\\same\\reference-image.png"
+```
+
+Use the same image used for the earlier preprocessing parity test. Await the compact JSON result before proceeding to full no-reference I2V generation.
