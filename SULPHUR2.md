@@ -1008,3 +1008,8 @@ The first test version incorrectly imported `image_nodes.scalerack_resize`, a Co
 The test now reproduces the Scalerack IMAGE-node's ndarray resize/center-crop operations locally, without importing ComfyUI or any custom-node package, and compares that result against the standalone PIL preprocessing path. This checks the two Scalerack input modes and crop behavior using the same source image. It remains CPU-only and does not load model weights or write files.
 
 The corrected test has been pushed but has not yet been run locally. Do not treat preprocessing parity as passed until the user runs it.
+
+
+### Standalone test project-root import fix
+
+The user's next run exposed that executing a script under `temp_tests/` places that directory, not the repository root, on `sys.path`. Updated the test to derive the repository root from `__file__` and prepend it before importing `pipelines.runtime`. This keeps imports self-contained and independent of the current working directory. Code commit: `1aba054938d55b49fac8144124225328b116bcc6`. Test still pending.
