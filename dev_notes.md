@@ -1281,3 +1281,12 @@ User-run results:
 - Checks both block outputs for expected video/audio shapes and finite values; reports staged matrix bytes by block and peak CUDA memory.
 - Retains a 1 GiB free-VRAM safety reserve per block. Contexts are synthetic shape-valid fixtures, not Gemma conditioning.
 - No sampler, full 48-block stack, ComfyUI imports, or file writes. Awaiting GTX 1650 result.
+
+
+### 2026-12-16 — No-start T2V two sequential real paired blocks PASS
+- User result: `no_start_t2v_two_sequential_real_paired_blocks`, status `ok`, on GTX 1650.
+- Real paired blocks 0 and 1 executed sequentially; block-0 video/audio outputs fed directly into block 1.
+- Final video [1,1768,4096] and audio [1,101,2048] outputs finite.
+- Per-block maximum staged matrix: 134,217,728 bytes (128 MiB); peak CUDA allocation: 558,110,208 bytes (~532 MiB).
+- Conditioning contexts remain synthetic shape-valid fixtures, not Gemma output. No sampler, ComfyUI imports, or file writes.
+- Next bounded test: four sequential real paired blocks (0–3), checking finiteness after every block; no sampler/full stack.
