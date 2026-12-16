@@ -134,7 +134,6 @@
     if (job.status === "queued" || job.status === "running" || job.status === "cancelling") {
       setStatus("running", job.status === "queued" ? "QUEUED" : "GENERATING");
       generateButton.disabled = true;
-      cancelButton.hidden = false;
       cancelButton.disabled = job.status === "cancelling";
       cancelButton.textContent = job.status === "cancelling" ? "Cancelling…" : "Cancel generation";
       generateButton.querySelector("span:nth-child(2)").textContent = "Generating…";
@@ -158,8 +157,7 @@
     }
 
     generateButton.disabled = false;
-    cancelButton.hidden = true;
-    cancelButton.disabled = false;
+    cancelButton.disabled = true;
     generateButton.querySelector("span:nth-child(2)").textContent = "Generate video";
     if (job.status === "completed") {
       setStatus("completed", "COMPLETE");
@@ -268,6 +266,7 @@
     videoTag.hidden = true;
     downloadLink.hidden = true;
     generateButton.disabled = true;
+    cancelButton.disabled = true;
     generateButton.querySelector("span:nth-child(2)").textContent = "Starting…";
 
     try {
