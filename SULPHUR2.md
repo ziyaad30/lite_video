@@ -1125,3 +1125,7 @@ Run:
 ```bat
 python temp_tests\\test_no_start_t2v_first_block_input_boundary.py
 ```
+
+
+### Standalone import-path correction (2026-12-16)
+The first-block boundary test exposed another root-level relative import that cannot resolve when scripts are launched from the repository root: `pipelines/runtime/adaln_timestep.py` imported `...management.settings`. Changed it to `management.settings`. Also corrected the equivalent `..management.settings` import in `pipelines/t2v_pipeline.py`, which the boundary test imports for production AdaLN helpers. Audited the other modules imported by this test; their remaining relative imports are package-local (for example `.runtime` / `.video_attn1`) and valid. No model or sampler logic changed.
