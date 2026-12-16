@@ -1029,3 +1029,13 @@ Both paths produce the same intermediate resize geometry (544×311) and final cr
 This validates image preprocessing parity only. It does not validate video-latent construction or audio-latent construction.
 
 Next: add a focused, ComfyUI-independent parity test for the video latent produced by `LTXVImgToVideoInplace`. Keep reference WAV/mask work deferred; the no-reference path remains the priority.
+
+
+### 2026-12-16 — Standalone I2V video-latent parity test added
+
+- Added `pipelines/runtime/i2v_latents.py` with a ComfyUI-independent helper that clones the empty video latent, inserts the encoded image latent into the initial temporal latent frames, and creates the corresponding denoise mask.
+- The helper matches the current workflow's unmasked empty-latent input contract and the upstream `LTXVImgToVideoInplace` behavior: initial encoded frames receive mask `1 - strength`; remaining frames receive mask `1`.
+- Updated `pipelines/runtime/i2v_core.py` to use the helper for its clean video latent and denoise mask.
+- Added `temp_tests/test_i2v_video_latent_parity.py`. It compares the standalone helper against a local reference of the upstream tensor operations using synthetic tensors with the current workflow geometry (97 frames -> 13 latent frames; 544×256 -> 17×8 latent grid).
+- CPU-only: no ComfyUI imports, VAE/model weights, CUDA, image files, or disk writes.
+- Not yet run by the user. Next command: `python temp_tests\\test_i2v_video_latent_parity.py`.
