@@ -1097,3 +1097,19 @@ Added `temp_tests/test_no_start_t2v_real_projection.py`. It uses the exact share
 ### Projection test import fix
 
 User's first run exposed package-relative imports (`...management` and `.inspect_t2v_latent_geometry`) in `pipelines/runtime/transformer_input_projection.py`, which fail when the test imports the module from the repository root. Replaced them with standalone absolute imports from `management.settings` and `pipelines.runtime.inspect_t2v_latent_geometry`. No projection logic changed. Awaiting rerun.
+
+
+### No-start T2V real GGUF patchify projection — PASS on GTX 1650 (2026-12-16)
+
+User ran `temp_tests/test_no_start_t2v_real_projection.py`: status `ok`, test `no_start_t2v_real_patchify_projection`.
+
+At 97 frames, 24 FPS, 544×256:
+- Video latent [1,128,13,8,17] → tokens [1,1768,128] → projected hidden [1,1768,4096].
+- Audio latent [1,8,101,16] → tokens [1,101,128] → projected hidden [1,101,2048].
+- Actual Sulphur GGUF patchify weights; FP16 CUDA; both projected outputs finite; video mask all ones.
+- GTX 1650 peak CUDA allocation: 61,575,680 bytes (~58.7 MiB).
+- No transformer blocks loaded, sampler not invoked, no ComfyUI imports, no file writes.
+
+This validates seeded no-start AV noise → production token reshape → real patchify projection. It does not validate transformer-block input preparation, block execution, or sampler denoising.
+
+Next: isolate the exact first transformer-block input preparation/handoff using the real projected video/audio hidden states and real conditioning/AdaLN inputs, but do not execute all 48 blocks or start full generation. Keep the test bounded for the 4 GB GTX 1650 and preserve no-start/no-reference-audio scope.
