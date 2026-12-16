@@ -1220,3 +1220,9 @@ User-run results:
 - Test uses VAE metadata for 97 frames at 24 FPS and 544×256, the exact shared seeded-noise initializer, real GGUF patchify weights, production `project()` function, and runtime reshape ordering.
 - Checks token counts, video/audio projected widths 4096/2048, finite outputs, and all-ones mask. CUDA FP16; no transformer blocks or sampler; no ComfyUI imports or file writes.
 - Awaiting local result.
+
+
+### 2026-12-16 — Projection test import error fixed
+- User hit `ImportError: attempted relative import beyond top-level package` importing `pipelines.runtime.transformer_input_projection`.
+- Changed its imports to absolute repo-root paths (`management.settings`, `pipelines.runtime.inspect_t2v_latent_geometry`). No algorithm changes.
+- Awaiting rerun of `temp_tests/test_no_start_t2v_real_projection.py`.
