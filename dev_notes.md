@@ -1264,3 +1264,12 @@ User-run results:
 - Extended `temp_tests/test_no_start_t2v_first_block_input_boundary.py` beyond the input-only boundary to call production `sequential_paired_stream.execute_block` for block 0 only.
 - Uses real GGUF block-0 attention, FFN, and modulation weights; real patchify/AdaLN inputs and production RoPE. Context tensors remain synthetic shape-valid fixtures, not Gemma conditioning.
 - Adds a 1 GB free-VRAM safety reserve; checks video/audio output shapes and finite values. No sampler and no other transformer blocks. Awaiting user run.
+
+
+### 2026-12-16 — No-start T2V single real paired transformer block PASS
+- User ran the upgraded first-block test successfully on GTX 1650.
+- Exactly block 0 executed through production `execute_block` with real GGUF weights; output video [1,1768,4096], audio [1,101,2048], both finite.
+- Real patchify/AdaLN inputs, block tables, and production RoPE. Context tensors remain synthetic shape-valid fixtures, not Gemma output.
+- Peak CUDA allocation: 543,213,056 bytes (~518 MiB); largest staged matrix: 134,217,728 bytes (128 MiB).
+- No sampler, no second block, no ComfyUI imports, and no file writes.
+- Next: bounded two-block sequential test, passing block-0 outputs to block 1; still no sampler/full stack.
