@@ -43,7 +43,7 @@ from .runtime.session import GPU_EXECUTION_LOCK, PipelineCancelledError
 
 
 def _masked_video_adaln(tensors, prefix, width, coefficient, sigma,
-                        token_mask, device, dtype):
+                        token_mask, timestep_scale, device, dtype):
     """Build per-token AdaLN values using each token's denoise-mask sigma."""
     values = torch.unique(token_mask)
     result = torch.empty(
@@ -51,7 +51,7 @@ def _masked_video_adaln(tensors, prefix, width, coefficient, sigma,
     )
     for value in values:
         selected = token_mask == value
-        timestep = float((value * sigma).item()) * 1000.0
+        timestep = float((value * sigma).item()) * timestep_scale
         modulation = run_adaln(tensors, prefix, width, coefficient, timestep)
         result = torch.where(
             selected[:, :, None, None],
@@ -62,14 +62,14 @@ def _masked_video_adaln(tensors, prefix, width, coefficient, sigma,
     return result
 
 
-def _masked_video_output_embedding(tensors, sigma, token_mask, device, dtype):
+def _masked_video_output_embedding(tensors, sigma, token_mask, timestep_scale, device, dtype):
     """Output-head timestep embedding at per-token mask-scaled sigma."""
     values = torch.unique(token_mask)
     width = VIDEO_WIDTH
     result = torch.empty((1, token_mask.shape[1], width), device=device, dtype=dtype)
     for value in values:
         selected = token_mask == value
-        timestep = float((value * sigma).item()) * 1000.0
+        timestep = float((value * sigma).item()) * timestep_scale
         embedding = output_timestep_embedding(
             tensors, "adaln_single", width, timestep
         )
@@ -447,11 +447,11 @@ def _execute(args, progress_callback=None):
             video_token_mask = video_mask.permute(0, 2, 3, 4, 1).reshape(1, video_tokens)
             v_t = _masked_video_adaln(
                 tensors, "adaln_single", VIDEO_WIDTH, 9, sigma,
-                video_token_mask, device, dtype,
+                video_token_mask, tscale, device, dtype,
             )
             v_av_scale_t = _masked_video_adaln(
                 tensors, "av_ca_video_scale_shift_adaln_single", VIDEO_WIDTH, 4,
-                sigma, video_token_mask, device, dtype,
+                sigma, video_token_mask, tscale, device, dtype,
             ).reshape(1, video_tokens, 4 * VIDEO_WIDTH)
             specs = {
                 "audio_main": ("audio_adaln_single", AUDIO_WIDTH, 9, sigma * tscale),
@@ -468,7 +468,7 @@ def _execute(args, progress_callback=None):
             v_av_gate_t = outputs["a2v_gate"].reshape(1, 1, VIDEO_WIDTH)
             a_av_gate_t = outputs["v2a_gate"].reshape(1, 1, AUDIO_WIDTH)
             video_output_embedding = _masked_video_output_embedding(
-                tensors, sigma, video_token_mask, device, dtype
+                tensors, sigma, video_token_mask, tscale, device, dtype
             )
             audio_output_embedding = output_timestep_embedding(
                 tensors, "audio_adaln_single", AUDIO_WIDTH, sigma * tscale
