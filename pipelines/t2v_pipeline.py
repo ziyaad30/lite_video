@@ -48,6 +48,10 @@ def _validate_working_set_trim_interval(value):
     return value
 
 
+def _resolve_working_set_trim_interval(configured, override=None):
+    return _validate_working_set_trim_interval(configured if override is None else override)
+
+
 def _masked_video_adaln(tensors, prefix, width, coefficient, sigma,
                         token_mask, timestep_scale, device, dtype):
     """Build per-token AdaLN values using each token's denoise-mask sigma."""
@@ -174,9 +178,9 @@ class T2VPipeline:
         output = (None if not decode_output else
                   (Path(output_path) if output_path else
                    (Path(c.output_dir) / "t2v.mp4" if output_type == "path" else None)))
-        trim_interval = (c.working_set_trim_interval if working_set_trim_interval is None
-                         else working_set_trim_interval)
-        _validate_working_set_trim_interval(trim_interval)
+        trim_interval = _resolve_working_set_trim_interval(
+            c.working_set_trim_interval, working_set_trim_interval
+        )
         selected_lora = c.lora_path if lora_path is None else lora_path
         selected_lora_scale = c.lora_scale if lora_scale is None else lora_scale
         args=SimpleNamespace(prompt=prompt,gemma=str(c.gemma),projection=str(c.connector),
