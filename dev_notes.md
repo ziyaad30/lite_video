@@ -1188,3 +1188,10 @@ User-run results:
 - Result PASS for image preprocessing parity, synthetic start-frame video latent/mask parity, and zero-filled empty audio latent shape. Image [1,256,544,3], max diff 0.00196087; video [1,128,13,8,17], mask [1,1,13,1,1], both equal; audio [1,8,101,16] zero-filled. No Comfy imports, CUDA, VAE weights, sampler, or writes.
 - The supplied command included an image path and output contained image_* fields, proving the local checkout executed the old combined version. Do not count this as the corrected no-start-frame test.
 - After pulling commit 7fe7e6233e3288d8430191c0fedb5734ebd854e3, run python temp_tests\test_i2v_no_ref_input_contract.py with no image argument. Expected test label: no_start_frame_empty_av_latent_contract.
+
+
+### 2026-12-16 — Corrected no-start-frame contract test PASS
+- User ran the corrected test with no image argument. Output: `no_start_frame_empty_av_latent_contract`, status `ok`; start_image_used=false; reference_audio_used=false; sampler_invoked=false.
+- Video latent `[1,128,13,8,17]`, audio latent `[1,8,101,16]`; both float32 and zero-filled; 97 frames at 24 FPS.
+- No ComfyUI imports, CUDA, VAE weights, or file writes.
+- Scope is geometry and empty-input construction only. Next investigate the real standalone T2V runtime's latent construction and sampler handoff; do not mistake this for sampler or full-generation validation.
