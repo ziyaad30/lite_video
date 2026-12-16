@@ -220,7 +220,9 @@ def _execute(args, progress_callback=None):
     video_vae_path, audio_vae_path = Path(args.video_vae), Path(args.audio_vae)
     previous_device, previous_dtype = adaln.DEVICE, adaln.DTYPE
     steps = int(args.steps)
-    trim_interval = _validate_working_set_trim_interval(args.working_set_trim_interval)
+    trim_interval = _validate_working_set_trim_interval(
+        getattr(args, "working_set_trim_interval", 7)
+    )
     if steps <= 0:
         raise ValueError("steps_must_be_positive")
     if min(frames_count, width, height) <= 0 or fps <= 0:
@@ -528,8 +530,8 @@ def _execute(args, progress_callback=None):
                 if not finite(video, audio):
                     raise RuntimeError(f"block_output_non_finite:step={step_index},block={block}")
                 completed_pairs += 1
-                # Windows working-set trimming is expensive; do it once per 7
-                # completed transformer blocks, not after every block.
+                # Windows working-set trimming is expensive; use the caller-configured
+                # cadence across completed transformer blocks, not every block.
                 if completed_pairs % trim_interval == 0:
                     trimmed = trim_working_set()
                     if not trimmed and sys.platform == "win32":
