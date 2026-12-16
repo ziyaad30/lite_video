@@ -974,3 +974,6 @@ Settings audit: `management/settings.py:LTX_GGUF` already resolves to `models/di
 
 - [x] Add full real-Gemma integration harness `temp_tests/test_tia2v_real_gemma_mux.py` using the known reference image/audio and previously passed 2-step audio-reference setting.
 - [ ] After CPU contract PASS, run `python temp_tests\\test_tia2v_real_gemma_mux.py` and return its compact JSON result.
+
+- [x] Fix first TIA2V contract-test import failure: correct indentation around optional-image first-latent pinning in `pipelines/runtime/tia2v_core.py` (commit `53187127fd6de73608783352e2a1e5fa8bd8e366`).
+- [ ] Rerun `python temp_tests\\test_tia2v_pipeline_contract.py`; report result before starting the full model test.
