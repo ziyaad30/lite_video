@@ -1151,3 +1151,16 @@ Implemented in `conditioning/sampler_node.py` on `comyfy-sulphur2-dev` (commits 
 - User's run exposed `ModuleNotFoundError: pipelines`: Python starts with `temp_tests/` on `sys.path` when the script is invoked by file path.
 - Test now derives the repository root from `Path(__file__).resolve().parents[1]` and adds it to `sys.path` before importing the standalone `pipelines` package. No ComfyUI path or import is added.
 - Code commit: `1aba054938d55b49fac8144124225328b116bcc6`. Test remains pending.
+
+
+### 2026-12-16 — Standalone I2V preprocessing parity — PASS
+
+User-run result for `temp_tests/test_i2v_preprocess_parity.py`:
+
+- Source image: 1344×768; target: 544×256.
+- Both standalone and Scalerack-reference paths resized to 544×311 and produced final arrays shaped [1,256,544,3].
+- Maximum absolute difference: 0.0019608736; mean absolute difference: 0.0008643421; tolerance: 0.0039225686.
+- Result: `status=ok`.
+- Confirmed: finite output; no ComfyUI imports, CUDA, model loading, or file writes.
+- This passes preprocessing parity only; it does not validate latent creation.
+- Next: implement the isolated video-latent construction parity test for `LTXVImgToVideoInplace`, then test empty audio-latent construction. Continue to defer reference WAV and mask handling until the no-reference path works.
