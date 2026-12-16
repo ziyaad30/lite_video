@@ -71,7 +71,9 @@ class CustomSulphur2Sampler:
 
     def sample(self, conditioning, video_latent, audio_latent, sulphur2_model,
                steps, seed, frame_rate, safety_free_mib, unique_id):
-        # Conditioning has completed upstream; trim once before sampler setup/block execution.\n        working_set_trim = _trim_sampler_start_working_set()\n        if not isinstance(conditioning, (list, tuple)) or not conditioning:
+        # Conditioning has completed upstream; trim once before sampler setup/block execution.
+        working_set_trim = _trim_sampler_start_working_set()
+        if not isinstance(conditioning, (list, tuple)) or not conditioning:
             raise ValueError("conditioning_input_is_empty")
         item = conditioning[0]
         if not isinstance(item, (list, tuple)) or len(item) < 2:
@@ -205,7 +207,8 @@ class CustomSulphur2Sampler:
         diagnostics = {
             "status": "ok",
             "sampler": "Custom Sulphur 2 Sampler",
-            "working_set_trim_before_sampling": working_set_trim,\n            "steps": int(steps),
+            "working_set_trim_before_sampling": working_set_trim,
+            "steps": int(steps),
             "seed": int(seed),
             "mode": "i2v" if noise_mask is not None else "t2v",
             "video_shape": list(latents["video"].shape),
