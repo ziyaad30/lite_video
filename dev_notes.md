@@ -1101,3 +1101,12 @@ The ComfyUI sampler adapter now writes one compact JSON progress record to the o
 - Replaced the direct `sys.__stdout__` write with `logging.getLogger(__name__).info(...)` in `conditioning/sampler_node.py`.
 - Progress JSON records now go through Python's configured logging handlers and propagate to ComfyUI's root logging configuration, instead of bypassing it to the launching terminal (such as PyCharm).
 - This is a source-level change. Verify on the next local run that records appear in the ComfyUI console; no local runtime is available in this editing session.
+
+### 2026-12-16 — Correct I2V sampler parity with official Sulphur 2 workflow
+
+- Investigated the reported output: the source image appeared in the first frame, followed by orange/garbled frames and a different subject. Upstream `LTXVImgToVideoInplace` confirms the mask convention already implemented in the adapter: the encoded image region is mask `0`; generated regions are mask `1`. Inverting this mask would be incorrect.
+- Compared the custom sampler with the published Sulphur 2 distilled I2V workflow. The official workflow uses `LTXVScheduler` with `max_shift=4`, `base_shift=1.5`, `stretch=true`, `terminal=0.1`, and `euler_ancestral_cfg_pp`. The custom masked I2V path instead used a fixed legacy sigma table and deterministic Euler integration. That is a sampler mismatch, not a mask-polarity issue.
+- Added `make_ltx_sigma_schedule(steps, video_tokens, ...)`, matching the ComfyUI LTX scheduler's token-dependent shift and terminal stretch. A one-step guard avoids division by zero in the upstream stretch formula.
+- Masked I2V now uses Euler-ancestral sigma-down/sigma-up integration and fresh AV noise at each step. After each step, masked reference regions are restored to `clean + sigma_next * fixed_noise`; at sigma zero they become the exact clean input latent.
+- T2V's existing fixed schedule and deterministic Euler path are unchanged. The change is isolated to runs that carry a video `noise_mask`.
+- Formula checks passed for 1/2/3/4/8-step schedules and the ancestral sigma decomposition. This is not a local ComfyUI runtime test. User must run the next I2V generation to validate visual identity preservation.
