@@ -1013,3 +1013,19 @@ The corrected test has been pushed but has not yet been run locally. Do not trea
 ### Standalone test project-root import fix
 
 The user's next run exposed that executing a script under `temp_tests/` places that directory, not the repository root, on `sys.path`. Updated the test to derive the repository root from `__file__` and prepend it before importing `pipelines.runtime`. This keeps imports self-contained and independent of the current working directory. Code commit: `1aba054938d55b49fac8144124225328b116bcc6`. Test still pending.
+
+
+### 2026-12-16 — Standalone I2V preprocessing parity — PASS
+
+User ran `temp_tests/test_i2v_preprocess_parity.py` against the local reference image.
+
+Result:
+```json
+{"status":"ok","test":"i2v_preprocess_parity","source_size":[1344,768],"target_size":[544,256],"standalone_resized_size":[544,311],"reference_resized_size":[544,311],"standalone_shape":[1,256,544,3],"reference_shape":[1,256,544,3],"max_abs_difference":0.0019608736038208008,"mean_abs_difference":0.0008643421460874379,"tolerance":0.0039225686274509805,"finite":true,"cuda_used":false,"models_loaded":false,"files_written":false,"comfyui_imports":false}
+```
+
+Both paths produce the same intermediate resize geometry (544×311) and final crop shape (1,256,544,3). Maximum absolute pixel difference is 0.00196087, below the 0.00392257 tolerance; mean absolute difference is 0.00086434. The test used no ComfyUI imports, CUDA, model weights, or file writes.
+
+This validates image preprocessing parity only. It does not validate video-latent construction or audio-latent construction.
+
+Next: add a focused, ComfyUI-independent parity test for the video latent produced by `LTXVImgToVideoInplace`. Keep reference WAV/mask work deferred; the no-reference path remains the priority.
