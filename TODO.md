@@ -933,3 +933,6 @@ Settings audit: `management/settings.py:LTX_GGUF` already resolves to `models/di
 
 
 - [ ] Run `python temp_tests\\test_no_start_t2v_real_gemma_mux.py`: repeat the validated real Gemma + 48-block + one-step no-start T2V path, decode both standalone VAEs, encode H.264 video, mux AAC audio into `outputs/no_start_t2v_mux_test.mp4`, and verify both streams can be decoded by FFmpeg. Expected metadata: 97 frames at 544×256 / 24 FPS; stereo 48 kHz audio, 192,480 samples. No latent/intermediate files.
+
+
+- [x] Validate complete no-start T2V MP4 export. PASS (2026-12-16): real Gemma + 48 blocks + 1 sampler step + both standalone VAEs; H.264 video 97 frames at 544×256 / 24 FPS; AAC stereo 48 kHz, 192,480 samples; final MP4 2,580,835 bytes; FFmpeg decoded both streams; peak CUDA 542,465,536 bytes; 285.69 s; no latent files written. Next: prepare the separate I2V test using the user's source image path and prompt.
