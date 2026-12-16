@@ -1235,3 +1235,11 @@ User-run results:
 - No transformer blocks loaded, sampler invoked, ComfyUI imported, or files written.
 - This closes the actual latent initialization + tokenization + input projection checks. It does not establish block input preparation or transformer execution.
 - Next isolate the exact first transformer-block input boundary with real projected AV states and conditioning/AdaLN inputs. Keep it to the first block boundary; do not run all 48 blocks or full generation yet.
+
+
+### 2026-12-16 — First transformer-block input boundary test added
+- Added `temp_tests/test_no_start_t2v_first_block_input_boundary.py`.
+- Uses actual no-start seeded noise, real GGUF patchify projections, all eight real AdaLN modules, block-0 learned modulation tables, and production video/audio/cross-stream RoPE.
+- Checks first-block AV/context/AdaLN tensor shapes and finite values without loading transformer block projection weights or executing a block.
+- Conditioning contexts are deterministic synthetic shape-valid tensors; this test does not claim Gemma conditioning parity.
+- No ComfyUI imports, VAE weights, sampler, or file writes. Awaiting GTX 1650 result.
