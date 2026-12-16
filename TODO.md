@@ -789,3 +789,6 @@ Settings audit: `management/settings.py:LTX_GGUF` already resolves to `models/di
 
 - [x] Corrected no-start-frame/no-reference-audio empty AV latent contract test passed: video [1,128,13,8,17] and audio [1,8,101,16], both float32 and zero-filled; 97 frames at 24 FPS. No image, reference audio, sampler, ComfyUI, CUDA, VAE weights, or file writes.
 - [ ] Trace the standalone T2V pipeline's actual video/audio latent creation and sampler handoff; add a no-start-frame test for the real runtime path (not just synthetic zero tensors) before attempting full generation.
+
+
+- [ ] Add a lightweight, no-model-load test for the actual no-start T2V initialization contract: geometry-derived video/audio shapes, seeded random noise creation, and all-ones video mask. Keep it separate from the zero-filled geometry contract test. Then validate sampler handoff without loading ComfyUI.
