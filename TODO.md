@@ -757,3 +757,5 @@ No further I2V architecture change is needed. Keep I2V on the current masked pat
 - [ ] Validate `LTXVEmptyLatentAudio` construction.
 - [ ] Validate combined no-reference I2V input preparation without invoking the sampler.
 - [ ] Reference-audio encoding/mask/switch remains Phase 2, after no-reference I2V validation.
+
+- [x] Fix empty-audio parity test's import failure: geometry helper now uses an absolute `management.settings` import, compatible with direct script execution after repo-root path setup. Awaiting rerun.
