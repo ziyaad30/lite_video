@@ -1182,3 +1182,9 @@ User-run results:
 - Replaced `temp_tests/test_i2v_no_ref_input_contract.py` in commit `7fe7e6233e3288d8430191c0fedb5734ebd854e3`. It no longer accepts/loads an image or imports the image-preprocess/video-latent parity tests. It checks only empty video/audio latent geometry and zero initialization from VAE metadata.
 - The earlier image preprocessing and video latent parity tests passed their isolated checks but are explicitly deferred; they do not validate the no-start-frame path.
 - Run: `python temp_tests\\test_i2v_no_ref_input_contract.py`.
+
+
+### 2026-12-16 — User ran previous combined image-conditioned test
+- Result PASS for image preprocessing parity, synthetic start-frame video latent/mask parity, and zero-filled empty audio latent shape. Image [1,256,544,3], max diff 0.00196087; video [1,128,13,8,17], mask [1,1,13,1,1], both equal; audio [1,8,101,16] zero-filled. No Comfy imports, CUDA, VAE weights, sampler, or writes.
+- The supplied command included an image path and output contained image_* fields, proving the local checkout executed the old combined version. Do not count this as the corrected no-start-frame test.
+- After pulling commit 7fe7e6233e3288d8430191c0fedb5734ebd854e3, run python temp_tests\test_i2v_no_ref_input_contract.py with no image argument. Expected test label: no_start_frame_empty_av_latent_contract.
