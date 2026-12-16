@@ -115,7 +115,6 @@ def main():
         raise RuntimeError("audio_vae_decode_failed")
 
     print("[verify] decode both streams from final MP4", flush=True)
-    probe = torch  # Keep torch imported only for the model/test validation above.
     import subprocess
     checked = subprocess.run(
         [ffmpeg, "-v", "error", "-i", str(OUTPUT),
