@@ -1110,3 +1110,14 @@ The ComfyUI sampler adapter now writes one compact JSON progress record to the o
 - Masked I2V now uses the native shifted LTX sigma schedule and retains deterministic Euler integration. The official CFG++ sampler requires a real unconditional model pass; this positive-only conditioning interface does not provide one, so CFG++ is not approximated with a different ancestral formula. After each step, masked reference regions are restored to `clean + sigma_next * fixed_noise`; at sigma zero they become the exact clean input latent.
 - T2V's existing fixed schedule and deterministic Euler path are unchanged. The change is isolated to runs that carry a video `noise_mask`.
 - Formula checks passed for 1/2/3/4/8-step schedules. This is not a local ComfyUI runtime test. User must run the next I2V generation to validate visual identity preservation.
+
+
+## 2026-12-16 — ComfyUI I2V and T2V generation tests passed
+
+- User confirmed the corrected ComfyUI I2V output is perfect.
+- User also confirmed I2V works with reference audio.
+- User then ran a T2V regression test and confirmed the output is perfect.
+- Both ComfyUI generation modes are therefore accepted on the user's machine for these tests.
+- Retain the current architecture: ComfyUI T2V and masked I2V both use `pipelines/t2v_pipeline.py`; the dedicated standalone `i2v_core.py` remains a reference and is not needed for the currently working ComfyUI path.
+- The standalone reference branch was not modified.
+
