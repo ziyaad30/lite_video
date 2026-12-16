@@ -99,6 +99,7 @@ textarea:focus, input:focus { border-color: rgba(255,62,157,.75); box-shadow: 0 
 .shuffle-button { width: 39px; height: 39px; border: 1px solid #3a3742; border-radius: 6px; color: var(--pink); background: var(--pink-dim); cursor: pointer; font-size: 20px; }
 .shuffle-button:hover { border-color: var(--pink); }
 .form-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 27px; padding-top: 19px; border-top: 1px solid var(--line-soft); }
+.form-actions { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
 .ready-indicator { display: flex; align-items: center; gap: 7px; color: #9c99a5; font: 8px var(--mono); letter-spacing: .08em; white-space: nowrap; }
 .ready-indicator i { width: 5px; height: 5px; }
 .generate-button { min-height: 43px; display: inline-flex; align-items: center; justify-content: center; gap: 10px; padding: 0 16px; border: 0; border-radius: 6px; color: white; background: linear-gradient(105deg, #f32c8e, #ff4ba6); box-shadow: 0 7px 22px rgba(255,62,157,.18); cursor: pointer; font-size: 11px; font-weight: 700; transition: transform .16s, box-shadow .16s, opacity .16s; }
@@ -184,6 +185,8 @@ textarea:focus, input:focus { border-color: rgba(255,62,157,.75); box-shadow: 0 
   .optional { font-size: 7px; }
   .field-hint { font-size: 8px; }
   .form-footer { align-items: stretch; flex-direction: column; }
+  .form-actions { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: 8px; }
+  .form-actions button { width: 100%; padding-left: 8px; padding-right: 8px; }
   .generate-button { width: 100%; }
   .ready-indicator { justify-content: center; }
   .activity-time { display: none; }
