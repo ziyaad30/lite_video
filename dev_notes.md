@@ -1303,3 +1303,8 @@ User-run results:
 User confirmed `no_start_t2v_four_sequential_real_paired_blocks` PASS: blocks 0–3, video [1,1768,4096], audio [1,101,2048], finite outputs; synthetic shape-valid contexts; 128 MiB maximum staged matrix per block; peak CUDA 558,110,208 bytes. No sampler, ComfyUI imports, or file writes.
 
 Do not lose the memory-management invariant: invoke Windows process working-set trim (`trim_working_set`) every 7 transformer blocks. It is not CUDA cache cleanup. Keep the cadence and verify the call in the next 8-block sequential test, immediately after block 7; check that execution continues and outputs remain finite.
+
+
+### 2026-12-16 — Next test: eight sequential paired blocks with working-set trim
+
+Added `temp_tests/test_no_start_t2v_eight_real_paired_blocks.py` (commit `2c80610b719db0c86cb409da72e445d469d43a03`). It executes blocks 0–7 sequentially and calls production `trim_working_set()` after block 7, with an explicit Windows failure if trimming is not invoked. GC and CUDA cache cleanup occur at each block boundary. Real GGUF weights; synthetic shape-valid conditioning contexts; no sampler, ComfyUI imports, or file writes. Awaiting local result.
