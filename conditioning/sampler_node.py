@@ -1,8 +1,11 @@
 """ComfyUI adapter for the streamed Sulphur 2 paired AV sampler."""
 from __future__ import annotations
 
+import ctypes
+import gc
 import json
 import logging
+import os
 from pathlib import Path
 
 import torch
@@ -10,6 +13,26 @@ import torch
 from ..management import settings
 from ..pipelines.t2v_pipeline import T2VPipeline, T2VPipelineConfig
 from .comfy_node import _list_models, _resolve_model
+
+
+def _trim_sampler_start_working_set() -> dict:
+    """Collect unreachable Python objects and ask Windows to trim this process once."""
+    gc.collect()
+    if os.name != "nt":
+        return {"supported": False, "trimmed": False}
+    try:
+        from ctypes import wintypes
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        psapi = ctypes.WinDLL("psapi", use_last_error=True)
+        kernel32.GetCurrentProcess.restype = wintypes.HANDLE
+        psapi.EmptyWorkingSet.argtypes = [wintypes.HANDLE]
+        psapi.EmptyWorkingSet.restype = wintypes.BOOL
+        if not psapi.EmptyWorkingSet(kernel32.GetCurrentProcess()):
+            raise ctypes.WinError(ctypes.get_last_error())
+        return {"supported": True, "trimmed": True}
+    except Exception as exc:
+        # Memory trimming is best-effort; it must never prevent a valid generation.
+        return {"supported": True, "trimmed": False, "error": type(exc).__name__}
 
 
 class CustomSulphur2Sampler:
@@ -48,7 +71,7 @@ class CustomSulphur2Sampler:
 
     def sample(self, conditioning, video_latent, audio_latent, sulphur2_model,
                steps, seed, frame_rate, safety_free_mib, unique_id):
-        if not isinstance(conditioning, (list, tuple)) or not conditioning:
+        # Conditioning has completed upstream; trim once before sampler setup/block execution.\n        working_set_trim = _trim_sampler_start_working_set()\n        if not isinstance(conditioning, (list, tuple)) or not conditioning:
             raise ValueError("conditioning_input_is_empty")
         item = conditioning[0]
         if not isinstance(item, (list, tuple)) or len(item) < 2:
@@ -182,7 +205,7 @@ class CustomSulphur2Sampler:
         diagnostics = {
             "status": "ok",
             "sampler": "Custom Sulphur 2 Sampler",
-            "steps": int(steps),
+            "working_set_trim_before_sampling": working_set_trim,\n            "steps": int(steps),
             "seed": int(seed),
             "mode": "i2v" if noise_mask is not None else "t2v",
             "video_shape": list(latents["video"].shape),
