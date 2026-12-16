@@ -832,3 +832,6 @@ Settings audit: `management/settings.py:LTX_GGUF` already resolves to `models/di
 
 - [x] Run first-block input boundary test: real GGUF patchify/AdaLN, six block-0 modulation tables, production RoPE; finite first-block AV inputs and expected shapes. GTX 1650 peak CUDA 589,608,448 bytes. Conditioning contexts were synthetic.
 - [ ] Execute exactly one real paired video/audio transformer block (block 0) using real block-0 GGUF weights and synthetic shape-valid conditioning contexts. Check finite outputs and VRAM; no sampler or full 48-block run.
+
+
+- [ ] Run the updated `test_no_start_t2v_first_block_input_boundary.py`; it now executes exactly one real paired AV transformer block (block 0), using synthetic shape-valid contexts. Check finite outputs, output shapes, peak CUDA memory, and safety guard. No sampler or other blocks.
