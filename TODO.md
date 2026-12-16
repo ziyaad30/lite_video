@@ -910,3 +910,7 @@ Settings audit: `management/settings.py:LTX_GGUF` already resolves to `models/di
 - [x] Add explicit prompt-cache bypass (`use_cache=False`) for tests that must prove real Gemma execution.
 - [ ] Run `python temp_tests\\test_no_start_t2v_real_gemma_conditioning.py` to validate isolated real Gemma+connector output and CPU context boundary without cache.
 - [ ] Feed real Gemma contexts into one real paired transformer block; then all 48 blocks and sampler. Keep no-start/no-reference-audio scope.
+
+
+- [x] Validate no-start T2V real Gemma GGUF + connector conditioning with cache bypassed: combined context `[1,1024,6144]` float32, split video/audio contexts `[1,1024,4096]` / `[1,1024,2048]`, valid `[1,1024]` mask, finite output, clean CUDA child-process exit, no parent `llama_cpp`, no transformer/sampler/files.
+- [ ] Integrate real Gemma conditioning into the sequential 48-block paired transformer execution; retain live progress and 7-block working-set trim cadence.
