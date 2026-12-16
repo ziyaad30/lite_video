@@ -19,6 +19,7 @@ import torch
 from gguf import GGUFReader
 
 from .i2v_preprocess import preprocess_reference_image
+from .i2v_latents import build_i2v_conditioning_latent
 from VAE.standalone_video_vae.runtime import StandaloneVideoVAE
 from .generation import (
     DEFAULT_BLOCKS, run_conditioning_isolated, parse_blocks, make_sigma_schedule,
@@ -252,12 +253,15 @@ def run(args):
 
         image_latent = image_latent_cpu.to(device=device, dtype=dtype)
         del image_latent_cpu
-        clean_video = torch.zeros(video_shape, device=device, dtype=dtype)
-        clean_video[:, :, :1] = image_latent
-        video_denoise_mask = torch.ones(
-            (1, 1, video_shape[2], 1, 1), device=device, dtype=dtype
+        empty_video = torch.zeros(video_shape, device=device, dtype=dtype)
+        prepared_video = build_i2v_conditioning_latent(
+            empty_video, image_latent, strength=1.0
         )
-        video_denoise_mask[:, :, :1] = 0.0
+        clean_video = prepared_video["samples"]
+        video_denoise_mask = prepared_video["noise_mask"].to(
+            device=device, dtype=dtype
+        )
+        del empty_video, prepared_video
 
         # Official GaussianNoiser semantics: noise target tokens, retain clean
         # conditioning tokens exactly. The first latent is the image latent.
