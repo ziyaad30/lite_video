@@ -16,6 +16,7 @@ from werkzeug.utils import secure_filename
 from pipelines.t2v_pipeline import T2VPipelineConfig, T2VPipeline
 from pipelines.i2v_pipeline import I2VPipeline, I2VPipelineConfig
 from pipelines.runtime.generation import _ffmpeg_executable
+from pipelines.runtime.session import PipelineCancelledError
 
 REPO_ROOT = Path(__file__).resolve().parent
 OUTPUT_DIR = REPO_ROOT / "outputs"
@@ -57,6 +58,12 @@ def seconds_to_ltx_frames(
         raise ValueError("invalid_duration_rounding_mode")
     frames = 8 * max(0, n) + 1
     return max(min_frames, min(max_frames, frames))
+
+
+def _job_cancel_requested(job_id: str) -> bool:
+    with JOBS_LOCK:
+        job = JOBS.get(job_id)
+        return bool(job and job.get("cancel_requested"))
 
 
 def _update_job(job_id: str, **values) -> None:
@@ -169,7 +176,7 @@ def _validate_i2v_result(result: dict, output: Path, steps: int):
         raise RuntimeError("i2v_mp4_output_missing_or_too_small")
 
 
-def generate_t2v_video(prompt, width, height, frames, fps, steps, seed, output: Path, progress_callback):
+def generate_t2v_video(prompt, width, height, frames, fps, steps, seed, output: Path, progress_callback, cancel_callback):
     config = T2VPipelineConfig(
         width=width,
         height=height,
@@ -192,12 +199,13 @@ def generate_t2v_video(prompt, width, height, frames, fps, steps, seed, output: 
         return_latents=False,
         decode_output=True,
         progress_callback=progress_callback,
+        cancel_callback=cancel_callback,
     )
     _validate_t2v_result(result, output, frames, width, height, steps)
     return result
 
 
-def generate_i2v_video(prompt, image: Path, width, height, frames, fps, steps, seed, output: Path, progress_callback):
+def generate_i2v_video(prompt, image: Path, width, height, frames, fps, steps, seed, output: Path, progress_callback, cancel_callback):
     if not image.is_file():
         raise FileNotFoundError(f"reference_image_not_found: {image}")
     config = I2VPipelineConfig(
@@ -218,18 +226,19 @@ def generate_i2v_video(prompt, image: Path, width, height, frames, fps, steps, s
         output_type="path",
         return_dict=True,
         progress_callback=progress_callback,
+        cancel_callback=cancel_callback,
     )
     _validate_i2v_result(result, output, steps)
     return result
 
 
-def generate_video(prompt, image, width, height, frames, fps, steps, seed, output, progress_callback):
+def generate_video(prompt, image, width, height, frames, fps, steps, seed, output, progress_callback, cancel_callback):
     if image is not None:
         return generate_i2v_video(
-            prompt, image, width, height, frames, fps, steps, seed, output, progress_callback
+            prompt, image, width, height, frames, fps, steps, seed, output, progress_callback, cancel_callback
         )
     return generate_t2v_video(
-        prompt, width, height, frames, fps, steps, seed, output, progress_callback
+        prompt, width, height, frames, fps, steps, seed, output, progress_callback, cancel_callback
     )
 
 
@@ -238,6 +247,7 @@ def _run_job(job_id: str, params: dict, image_path: Path | None):
     sampling_started = [None]
     output = OUTPUT_DIR / f"sulphur_{job_id}_{params['seed']}.mp4"
     callback = _progress_callback(job_id, started, sampling_started)
+    cancel_callback = lambda: _job_cancel_requested(job_id)
     _update_job(job_id, status="running", started_at=started, stage="conditioning")
 
     try:
@@ -245,7 +255,7 @@ def _run_job(job_id: str, params: dict, image_path: Path | None):
         result = generate_video(
             params["prompt"], image_path, params["width"], params["height"],
             params["frames"], params["fps"], params["steps"], params["seed"],
-            output, callback,
+            output, callback, cancel_callback,
         )
         elapsed = time.perf_counter() - started
         media = result.get("media") or {}
@@ -268,6 +278,15 @@ def _run_job(job_id: str, params: dict, image_path: Path | None):
                 "fps": media.get("fps", params["fps"]),
                 "bytes": output.stat().st_size,
             },
+        )
+    except PipelineCancelledError:
+        _update_job(
+            job_id,
+            status="cancelled",
+            stage="cancelled",
+            eta_seconds=None,
+            elapsed_seconds=time.perf_counter() - started,
+            error=None,
         )
     except Exception as exc:
         _update_job(
@@ -342,6 +361,7 @@ def api_generate():
         JOBS[job_id] = {
             "id": job_id,
             "status": "queued",
+            "cancel_requested": False,
             "stage": "queued",
             "progress": 0.0,
             "eta_seconds": None,
@@ -360,6 +380,20 @@ def api_generate():
     )
     worker.start()
     return jsonify(job_id=job_id, seed=actual_seed, frames=frames), 202
+
+
+@app.post("/api/jobs/<job_id>/cancel")
+def api_cancel_job(job_id):
+    with JOBS_LOCK:
+        job = JOBS.get(job_id)
+        if job is None:
+            return jsonify(error="job_not_found"), 404
+        if job.get("status") not in {"queued", "running", "cancelling"}:
+            return jsonify(status=job.get("status"), cancelled=False), 409
+        job["cancel_requested"] = True
+        job["status"] = "cancelling"
+        job["stage"] = "cancelling"
+    return jsonify(status="cancelling", cancelled=True), 202
 
 
 @app.get("/api/jobs/<job_id>")
