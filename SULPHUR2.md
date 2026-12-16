@@ -1294,3 +1294,8 @@ Added `temp_tests/test_no_start_t2v_real_gemma_mux.py`. This is the next runtime
 ## No-start T2V MP4 mux PASS (2026-12-16)
 
 User ran `temp_tests/test_no_start_t2v_real_gemma_mux.py`: status `ok`. Pipeline-owned real Gemma GGUF + connector; 48 transformer blocks; one sampler step; both standalone VAEs decoded successfully. Production H.264/AAC mux produced `C:\\Users\\User\\Desktop\\tests\\lite_video\\outputs\\no_start_t2v_mux_test.mp4` (2,580,835 bytes). Verified 97 frames at 544×256 / 24 FPS and stereo 48 kHz audio with 192,480 samples; both streams decoded successfully from the final MP4. Peak CUDA 542,465,536 bytes; elapsed 285.69 s; no latent file written. The complete no-start T2V generation, decode, encode, mux, and output-stream verification path now passes.
+
+
+## Real-image I2V integration test prepared (2026-12-16)
+
+Added `temp_tests/test_i2v_real_gemma_mux.py` (commit `e3988bda50304b49ebe37be5c476c3be1cac7f5e`). Uses the user-supplied `C:\\Users\\User\\PycharmProjects\\WAN_VIDEO\\frames\\Testing\\start_frame.png` and prompt: `the woman looks at the camera and says 'Well, sure looks like it works' and she giggles.` Reference audio is disabled. Runs 544×256, 97 frames at 24 FPS, 4 sampler steps, real Gemma GGUF + connector, 48 paired AV transformer blocks, standalone video/audio VAE decode, and production H.264/AAC MP4 mux to `outputs/i2v_start_frame_test.mp4`. Checks first latent is pinned exactly after every sampler step, video/audio streams exist and both decode, and no latent files are written. Includes flushed stage/block progress and working-set trim checkpoints. Awaiting user execution result.
