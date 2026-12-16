@@ -1210,3 +1210,13 @@ Added `temp_tests/test_no_start_t2v_four_real_paired_blocks.py`. It executes pro
 - Each block maximum staged matrix 134,217,728 bytes; peak CUDA allocation 558,110,208 bytes. Synthetic shape-valid contexts, not Gemma output; no sampler, ComfyUI imports, or file writes.
 - New invariant: every long-running test must print compact, flushed console progress during execution, including current stage and block X/N, completion, and working-set trim events. Do not leave users waiting for only a final JSON result.
 - Updated the 8-block test to emit live progress (commit `7d93d44caa3706411ad5b05cdc8655c5f4f3c1c4`). Added 16-block sequential test with progress and trim checkpoints after blocks 7 and 14 (commit `371007e0b303491a243b5a30207b6b2e67a9abd6`). Awaiting run.
+
+
+### 2026-12-16 — Sixteen sequential real paired T2V blocks PASS; reusable pipeline direction
+
+- User confirmed `no_start_t2v_sixteen_sequential_real_paired_blocks` PASS on GTX 1650: all blocks 0–15 executed sequentially; every video/audio output remained finite with expected shapes.
+- Real GGUF patchify/AdaLN/block weights and production RoPE; conditioning contexts remain synthetic shape-valid tensors, not Gemma output. Sampler was not invoked; no ComfyUI imports or file writes.
+- Maximum staged matrix was 134,217,728 bytes (128 MiB) for every block; peak CUDA allocation remained 558,110,208 bytes (~532 MiB).
+- Windows `trim_working_set()` was invoked successfully after completed blocks 7 and 14 (`working_set_trim_events`: after_block 6 and 13).
+- Reusable-pipeline requirement: expose the working-set trim cadence as a caller-configurable option, preferably `working_set_trim_interval` on `T2VPipelineConfig` with a per-call override. Default 7; validate positive integer; interval 0 must not silently disable mandatory trimming in the low-VRAM preset. Pipeline owns the cadence, invokes the production Windows trim at each boundary, and emits progress/telemetry for each event. Keep OS working-set trim distinct from `torch.cuda.empty_cache()`.
+- Added `temp_tests/test_no_start_t2v_forty_eight_real_paired_blocks.py` (commit `4e8775e4415e4dedef5cb76e589e389f41ea6401`) to execute all 48 paired blocks sequentially, with flushed block X/48 progress and trim checkpoints after every 7 completed blocks. Awaiting GTX 1650 run. Conditioning remains synthetic; no sampler.
