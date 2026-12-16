@@ -21,6 +21,12 @@ def main():
     assert default.working_set_trim_interval == 7
     assert _frames_for_audio(3.12, 24.0) == 73
     assert _frames_for_audio(5.0, 24.0) == 121
+    try:
+        _frames_for_audio(21.0, 24.0)
+    except ValueError as exc:
+        assert "reference_audio_exceeds_max_video_frames" in str(exc)
+    else:
+        raise AssertionError("audio_beyond_supported_frame_limit_accepted")
     assert "image" in inspect.signature(TIA2VPipeline.__call__).parameters
     assert inspect.signature(TIA2VPipeline.__call__).parameters["image"].default is None
 
