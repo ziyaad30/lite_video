@@ -1304,3 +1304,8 @@ Added `temp_tests/test_i2v_real_gemma_mux.py` (commit `e3988bda50304b49ebe37be5c
 ### I2V standalone import correction (2026-12-16)
 
 The first user run of `temp_tests/test_i2v_real_gemma_mux.py` stopped at import time: `pipelines/i2v_pipeline.py` used `from ..management.settings`, which attempts to traverse above the top-level package when launched from the repository root. Changed it to `from management.settings`, matching the working root-launched T2V pipeline. Fix commit: `d575ed71316c79e4e07201d455c5f37025291d9e`. The I2V integration test has not yet run past import; rerun it to validate the pipeline.
+
+
+## I2V configurable working-set trim API added (2026-12-16)
+
+Added working_set_trim_interval: int = 7 to I2VPipelineConfig, with config/constructor and per-call overrides. Values must be positive integers. The I2V runtime counts completed transformer block executions across sampler steps, calls the production Windows trim_working_set() at the configured cadence, emits flushed working_set_trim progress events, and reports interval/events/support in result metadata. OS working-set trimming remains distinct from CUDA cache cleanup. Added CPU-only contract test temp_tests/test_i2v_working_set_trim_api.py; awaiting user result. Default remains 7; generation test step count is unchanged.
