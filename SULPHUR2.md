@@ -958,3 +958,12 @@ This confirms that real Gemma capture, projection, and Sulphur connector conditi
 Added a separate ComfyUI node named **Scalerack Image Resize & Crop**. It uses Scalerack Magic Kernel Sharp to resize an image to cover the requested dimensions without stretching, then center-crops to the exact target width and height. It accepts batched IMAGE tensors with RGB or RGBA channels. The node is registered independently of the Sulphur 2 sampler.
 
 Dependency: `scalerack>=0.3.1` in `requirements.txt`. Local ComfyUI registration and image-output validation remain pending.
+
+
+### Sampler console progress and ETA
+
+- The Custom Sulphur 2 Sampler now mirrors each completed transformer block-step pair to ComfyUI's console as one compact JSON line.
+- Each line reports completed/total pairs, percentage, current step, last completed block, elapsed seconds, and ETA seconds.
+- ETA is estimated from the average duration of completed block pairs after the first pair, excluding model-loading/setup time before sampling. The first progress line reports a null ETA because there is not yet a measured block duration.
+- Console output is written to the original stdout so it remains visible while the pipeline captures its internal stderr progress events.
+- Code commits: `dd5b8e3`, `81c8383`. Local console output and ETA behavior require confirmation during a ComfyUI run.
