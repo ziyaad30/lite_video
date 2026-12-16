@@ -102,6 +102,9 @@ textarea:focus, input:focus { border-color: rgba(255,62,157,.75); box-shadow: 0 
 .ready-indicator { display: flex; align-items: center; gap: 7px; color: #9c99a5; font: 8px var(--mono); letter-spacing: .08em; white-space: nowrap; }
 .ready-indicator i { width: 5px; height: 5px; }
 .generate-button { min-height: 43px; display: inline-flex; align-items: center; justify-content: center; gap: 10px; padding: 0 16px; border: 0; border-radius: 6px; color: white; background: linear-gradient(105deg, #f32c8e, #ff4ba6); box-shadow: 0 7px 22px rgba(255,62,157,.18); cursor: pointer; font-size: 11px; font-weight: 700; transition: transform .16s, box-shadow .16s, opacity .16s; }
+.cancel-button { min-height: 43px; padding: 0 14px; border: 1px solid rgba(255,112,130,.42); border-radius: 6px; color: #ff9aa8; background: rgba(120,35,48,.18); cursor: pointer; font-size: 10px; font-weight: 650; }
+.cancel-button:hover { border-color: #ff7187; background: rgba(150,40,58,.28); }
+.cancel-button:disabled { opacity: .55; cursor: wait; }
 .generate-button:hover { transform: translateY(-1px); box-shadow: 0 9px 26px rgba(255,62,157,.3); }
 .generate-button:disabled { opacity: .55; cursor: wait; transform: none; }
 .button-spark { font-size: 14px; }
