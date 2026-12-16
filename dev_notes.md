@@ -1200,3 +1200,10 @@ User-run results:
 ### 2026-12-16 — T2V runtime trace after no-start-frame contract pass
 - Inspected `pipelines/t2v_pipeline.py` latent initialization. When no external video/audio latents are provided, it derives shapes from VAE metadata, seeds with `args.seed`, creates random video and audio noise, and uses an all-ones video mask.
 - Therefore the successful contract test's zero-filled tensors are shape/geometry fixtures, not the actual no-start sampler inputs. Actual runtime noise initialization and sampler handoff remain untested.
+
+
+### 2026-12-16 — Actual no-start T2V initializer test added
+- Extracted the exact runtime branch into `pipelines/runtime/t2v_latent_init.py`; `t2v_pipeline.py` now calls this helper when no external AV latents are supplied.
+- Preserved operation order and semantics: manual seed, random video tensor, random audio tensor, all-ones video mask with full spatial/temporal shape.
+- Added `temp_tests/test_no_start_t2v_noise_init.py` to test shapes, finite/nonzero noise, mask, deterministic seed repeatability, CPU-only operation, and absence of ComfyUI imports or file writes.
+- Awaiting user run. This validates initialization, not transformer projection or sampler execution.
