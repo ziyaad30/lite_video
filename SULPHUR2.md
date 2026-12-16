@@ -1157,3 +1157,13 @@ User ran the updated `temp_tests/test_no_start_t2v_first_block_input_boundary.py
 - No sampler, no other transformer blocks, no ComfyUI imports, and no file writes.
 
 Next bounded validation: execute two sequential real paired blocks (0 then 1), feeding block-0 outputs into block 1. Keep synthetic conditioning explicit; do not run the full stack or sampler.
+
+
+### Two sequential real paired blocks test prepared (2026-12-16)
+
+Added `temp_tests/test_no_start_t2v_two_real_paired_blocks.py`. It reuses the real no-start noise → GGUF patchify → AdaLN/RoPE preparation, then executes production `execute_block` for blocks 0 and 1 sequentially, feeding each block's video/audio outputs into the next. Both blocks use real GGUF weights; conditioning contexts remain synthetic shape-valid tensors, not Gemma output. Each block has the 1 GiB free-VRAM safety reserve. Checks output shapes and finiteness after each block and reports per-block staged-matrix bytes and peak CUDA allocation. No sampler, full stack, ComfyUI, or file writes. Awaiting GTX 1650 run.
+
+Run:
+```bat
+python temp_tests\\test_no_start_t2v_two_real_paired_blocks.py
+```
