@@ -1207,3 +1207,9 @@ User-run results:
 - Preserved operation order and semantics: manual seed, random video tensor, random audio tensor, all-ones video mask with full spatial/temporal shape.
 - Added `temp_tests/test_no_start_t2v_noise_init.py` to test shapes, finite/nonzero noise, mask, deterministic seed repeatability, CPU-only operation, and absence of ComfyUI imports or file writes.
 - Awaiting user run. This validates initialization, not transformer projection or sampler execution.
+
+
+### 2026-12-16 — Actual no-start T2V seeded noise initialization PASS
+- User result: `no_start_t2v_seeded_noise_init` status `ok`; video `[1,128,13,8,17]`, audio `[1,8,101,16]`, mask `[1,1,13,8,17]` all ones; deterministic seed repeatability; finite and nonzero noise; CPU float32.
+- No CUDA, ComfyUI imports, model loading, or file writes.
+- Exact extracted runtime initializer is validated. Next isolate and test the real latent-to-token reshape and patchify projection boundary before any transformer block execution.
