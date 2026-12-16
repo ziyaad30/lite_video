@@ -847,3 +847,10 @@ Settings audit: `management/settings.py:LTX_GGUF` already resolves to `models/di
 - [ ] Run `python temp_tests\\test_no_start_t2v_two_real_paired_blocks.py` on GTX 1650.
 - [ ] Verify blocks 0 and 1 execute sequentially with block-0 AV outputs passed into block 1; real GGUF weights; finite outputs after each block; 1 GiB free-VRAM reserve.
 - [ ] Keep conditioning contexts explicitly synthetic; no sampler, full 48-block stack, ComfyUI, or file writes.
+
+
+### Sequential real paired transformer blocks
+- [x] Execute blocks 0 and 1 sequentially with real GGUF weights; pass AV outputs from block 0 into block 1.
+- [x] GTX 1650 result: finite video [1,1768,4096] and audio [1,101,2048]; peak CUDA 558,110,208 bytes; 128 MiB maximum staged matrix per block.
+- [x] Confirm synthetic conditioning context, no sampler, no ComfyUI imports, and no file writes.
+- [ ] Run four sequential real paired blocks (0–3), validating finite outputs after each block with the 1 GiB free-VRAM reserve.
