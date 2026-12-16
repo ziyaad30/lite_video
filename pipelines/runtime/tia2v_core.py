@@ -449,12 +449,15 @@ def run(args):
                 tensors, "av_ca_video_scale_shift_adaln_single", VIDEO_WIDTH, 4,
                 sigma * tscale, conditioned_tokens, video_tokens, device, dtype,
             ).reshape(1, video_tokens, 4 * VIDEO_WIDTH)
-            a_t = run_adaln(tensors, "audio_adaln_single", AUDIO_WIDTH, 9, sigma * tscale)
+            # The reference-audio denoise mask is all zero. The input remains
+            # reference + sigma * fixed_noise, while its timestep embeddings
+            # use mask * sigma = 0 exactly, matching the tested reference path.
+            a_t = run_adaln(tensors, "audio_adaln_single", AUDIO_WIDTH, 9, 0.0)
             a_t = a_t.expand(1, audio_tokens, 9, AUDIO_WIDTH)
             outputs = {
                 "video_prompt": run_adaln(tensors, "prompt_adaln_single", VIDEO_WIDTH, 2, sigma * tscale),
-                "audio_prompt": run_adaln(tensors, "audio_prompt_adaln_single", AUDIO_WIDTH, 2, sigma * tscale),
-                "audio_av": run_adaln(tensors, "av_ca_audio_scale_shift_adaln_single", AUDIO_WIDTH, 4, sigma * tscale),
+                "audio_prompt": run_adaln(tensors, "audio_prompt_adaln_single", AUDIO_WIDTH, 2, 0.0),
+                "audio_av": run_adaln(tensors, "av_ca_audio_scale_shift_adaln_single", AUDIO_WIDTH, 4, 0.0),
                 "a2v_gate": run_adaln(tensors, "av_ca_a2v_gate_adaln_single", VIDEO_WIDTH, 1, sigma * tscale * av_factor),
                 "v2a_gate": run_adaln(tensors, "av_ca_v2a_gate_adaln_single", AUDIO_WIDTH, 1, sigma * tscale * av_factor),
             }
@@ -466,7 +469,7 @@ def run(args):
                 tensors, sigma * tscale, conditioned_tokens, video_tokens, device, dtype
             )
             audio_output_embedding = output_timestep_embedding(
-                tensors, "audio_adaln_single", AUDIO_WIDTH, sigma * tscale
+                tensors, "audio_adaln_single", AUDIO_WIDTH, 0.0
             )
             safety_bytes = args.safety_free_mib * 1024 * 1024
             baseline_allocated = snapshot()["allocated_bytes"]
