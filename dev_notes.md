@@ -1164,3 +1164,12 @@ User-run result for `temp_tests/test_i2v_preprocess_parity.py`:
 - Confirmed: finite output; no ComfyUI imports, CUDA, model loading, or file writes.
 - This passes preprocessing parity only; it does not validate latent creation.
 - Next: implement the isolated video-latent construction parity test for `LTXVImgToVideoInplace`, then test empty audio-latent construction. Continue to defer reference WAV and mask handling until the no-reference path works.
+
+
+### 2026-12-16 — Standalone I2V video-latent parity test added
+
+- Extracted the pure video-latent preparation operation into `pipelines/runtime/i2v_latents.py` and wired `i2v_core.py` to use it.
+- The helper clones the empty latent, copies the encoded image latent into the initial temporal frame(s), and builds the noise mask with conditioned frames set to `1 - strength` and remaining frames set to `1`.
+- Added a CPU-only synthetic parity test against a local reproduction of the upstream `LTXVImgToVideoInplace` tensor operations. Test geometry mirrors the current workflow: 97 video frames, 13 temporal latent frames, 544×256 pixels, latent grid 17×8.
+- No ComfyUI/custom-node imports, VAE weights, CUDA, image files, or disk writes.
+- Awaiting user test result: `python temp_tests\\test_i2v_video_latent_parity.py`.
