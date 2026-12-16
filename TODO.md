@@ -958,3 +958,16 @@ Settings audit: `management/settings.py:LTX_GGUF` already resolves to `models/di
 - [x] Apply cadence across completed transformer block executions and sampler steps; emit flushed trim progress events and result metadata; retain Windows failure checks.
 - [ ] Run python temp_tests\test_i2v_working_set_trim_api.py (CPU-only contract test).
 - [ ] Rerun python temp_tests\test_i2v_real_gemma_mux.py to validate real I2V execution with default trim cadence.
+
+
+## 2026-12-16 — TIA2V reference-audio pipeline
+
+- [x] Add separate `pipelines/tia2v_pipeline.py` public API and `pipelines/runtime/tia2v_core.py`; leave existing T2V/I2V files unchanged.
+- [x] Support text + reference WAV and optional image.
+- [x] Make reference WAV duration determine default legal causal video frame geometry; no fixed 97-frame assumption.
+- [x] Encode reference WAV with standalone Audio VAE; preserve fixed-noise reference latent across every sampler step with zero audio timestep/mask semantics; verify final latent is exact.
+- [x] Mux original reference WAV into final MP4; model audio prediction is not used as output audio.
+- [x] Add configurable working-set trim interval (default 7) and flushed progress events.
+- [x] Add CPU-only API contract test: `python temp_tests\\test_tia2v_pipeline_contract.py`.
+- [ ] Run CPU-only API contract test and report compact JSON.
+- [ ] Run first full TIA2V test with the previously used 3.12-second `output.wav`, prompt `The woman speaks with basic hand gestures.`, optional `start_frame.png`, 544×256, 24 FPS, and 2 inference steps (matching the already-passed audio-reference test). Verify 48 blocks, trim events, exact audio latent restoration, original WAV mux, and both MP4 streams. Do not overwrite the user's local I2V test step setting.
