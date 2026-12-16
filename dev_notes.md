@@ -1258,3 +1258,9 @@ User-run results:
 - AV contexts [1,1024,4096] and [1,1024,2048] were synthetic shape-valid tensors; not Gemma conditioning.
 - Peak CUDA allocation 589,608,448 bytes (~562.3 MiB). No transformer blocks loaded/forwarded, no sampler, ComfyUI import, or file writes.
 - Next bounded step: load/execute only paired block 0 using real GGUF weights and synthetic contexts; no full sampler/48-block stack.
+
+
+### 2026-12-16 — Single real paired block test prepared
+- Extended `temp_tests/test_no_start_t2v_first_block_input_boundary.py` beyond the input-only boundary to call production `sequential_paired_stream.execute_block` for block 0 only.
+- Uses real GGUF block-0 attention, FFN, and modulation weights; real patchify/AdaLN inputs and production RoPE. Context tensors remain synthetic shape-valid fixtures, not Gemma conditioning.
+- Adds a 1 GB free-VRAM safety reserve; checks video/audio output shapes and finite values. No sampler and no other transformer blocks. Awaiting user run.
