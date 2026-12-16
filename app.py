@@ -1,8 +1,9 @@
 from __future__ import annotations
 
-import gc
 import logging
 import math
+import multiprocessing as mp
+import queue
 import random
 import secrets
 import threading
@@ -12,14 +13,12 @@ from pathlib import Path
 
 from flask import Flask, jsonify, render_template, request, send_from_directory
 from PIL import Image
-import torch
 from werkzeug.utils import secure_filename
 
 from pipelines.t2v_pipeline import T2VPipelineConfig, T2VPipeline
 from pipelines.i2v_pipeline import I2VPipeline, I2VPipelineConfig
 from pipelines.runtime.generation import _ffmpeg_executable
 from pipelines.runtime.session import PipelineCancelledError
-from pipelines.runtime.sequential_paired_stream import trim_working_set
 
 REPO_ROOT = Path(__file__).resolve().parent
 OUTPUT_DIR = REPO_ROOT / "outputs"
@@ -36,6 +35,7 @@ app.config["JSON_SORT_KEYS"] = False
 
 JOBS: dict[str, dict] = {}
 JOBS_LOCK = threading.RLock()
+JOB_PROCESSES: dict[str, tuple[mp.Process, object]] = {}
 ALLOWED_IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
 
 
@@ -245,86 +245,131 @@ def generate_video(prompt, image, width, height, frames, fps, steps, seed, outpu
     )
 
 
-def _release_job_memory() -> None:
-    """Return reclaimable CUDA and Windows working-set memory after each job."""
-    gc.collect()
-    try:
-        if torch.cuda.is_available() and torch.cuda.is_initialized():
-            torch.cuda.synchronize()
-            torch.cuda.empty_cache()
-    except Exception:
-        logging.getLogger(__name__).exception("CUDA cleanup after generation failed")
-    gc.collect()
-    try:
-        if not trim_working_set() and __import__("os").name == "nt":
-            logging.getLogger(__name__).warning("Windows working-set trim was not available")
-    except Exception:
-        logging.getLogger(__name__).exception("Windows working-set trim after generation failed")
-
-
-def _run_job(job_id: str, params: dict, image_path: Path | None):
+def _generation_process(job_id: str, params: dict, image_path: str | None,
+                         event_queue, cancel_event) -> None:
+    """Run one generation in an isolated process so Windows reclaims its RAM on exit."""
+    output = OUTPUT_DIR / f"sulphur_{job_id}_{params['seed']}.mp4"
     started = time.perf_counter()
     sampling_started = [None]
-    output = OUTPUT_DIR / f"sulphur_{job_id}_{params['seed']}.mp4"
-    callback = _progress_callback(job_id, started, sampling_started)
-    cancel_callback = lambda: _job_cancel_requested(job_id)
-    _update_job(job_id, status="running", started_at=started, stage="conditioning")
+
+    def emit(event: dict) -> None:
+        try:
+            event_queue.put(("progress", event))
+        except Exception:
+            pass
 
     try:
         _ffmpeg_executable()
         result = generate_video(
-            params["prompt"], image_path, params["width"], params["height"],
-            params["frames"], params["fps"], params["steps"], params["seed"],
-            output, callback, cancel_callback,
+            params["prompt"], Path(image_path) if image_path else None,
+            params["width"], params["height"], params["frames"], params["fps"],
+            params["steps"], params["seed"], output, emit, cancel_event.is_set,
         )
-        elapsed = time.perf_counter() - started
         media = result.get("media") or {}
         if not output.is_file():
             raise RuntimeError("generated_mp4_not_found")
-        _update_job(
-            job_id,
-            status="completed",
-            stage="completed",
-            progress=0.0,
-            eta_seconds=None,
-            elapsed_seconds=elapsed,
-            output_url=f"/outputs/{output.name}",
-            download_url=f"/outputs/{output.name}?download=1",
-            actual_seed=params["seed"],
-            media={
+        event_queue.put(("completed", {
+            "elapsed_seconds": time.perf_counter() - started,
+            "media": {
                 "width": media.get("width", params["width"]),
                 "height": media.get("height", params["height"]),
                 "frames": media.get("video_frames", params["frames"]),
                 "fps": media.get("fps", params["fps"]),
                 "bytes": output.stat().st_size,
             },
-        )
+        }))
     except PipelineCancelledError:
         output.unlink(missing_ok=True)
-        _update_job(
-            job_id,
-            status="cancelled",
-            stage="cancelled",
-            eta_seconds=None,
-            elapsed_seconds=time.perf_counter() - started,
-            error=None,
-        )
+        event_queue.put(("cancelled", {"elapsed_seconds": time.perf_counter() - started}))
     except Exception as exc:
+        output.unlink(missing_ok=True)
+        event_queue.put(("error", {
+            "elapsed_seconds": time.perf_counter() - started,
+            "error": f"{type(exc).__name__}: {str(exc)[:500]}",
+        }))
+    finally:
+        # Drop all result references before the process exits. Process termination
+        # is the final allocator boundary for CUDA, PyTorch, and native libraries.
+        result = None
+
+
+def _run_job(job_id: str, params: dict, image_path: Path | None):
+    started = time.perf_counter()
+    sampling_started = [None]
+    callback = _progress_callback(job_id, started, sampling_started)
+    event_queue = mp.get_context("spawn").Queue()
+    cancel_event = mp.get_context("spawn").Event()
+    process = mp.get_context("spawn").Process(
+        target=_generation_process,
+        args=(job_id, params, str(image_path) if image_path else None,
+              event_queue, cancel_event),
+        name=f"sulphur-generation-{job_id}",
+        daemon=False,
+    )
+    terminal = None
+    _update_job(job_id, status="running", started_at=started, stage="conditioning")
+    with JOBS_LOCK:
+        JOB_PROCESSES[job_id] = (process, cancel_event)
+
+    try:
+        process.start()
+        while True:
+            try:
+                kind, payload = event_queue.get(timeout=0.25)
+                if kind == "progress":
+                    callback(payload)
+                else:
+                    terminal = (kind, payload)
+                    break
+            except queue.Empty:
+                if not process.is_alive():
+                    process.join()
+                    break
+
+        process.join()
+        if terminal is None:
+            terminal = ("error", {
+                "elapsed_seconds": time.perf_counter() - started,
+                "error": f"Generation worker exited without a result (exit code {process.exitcode}).",
+            })
+
+        kind, payload = terminal
+        if kind == "completed":
+            _update_job(
+                job_id, status="completed", stage="completed", progress=0.0,
+                eta_seconds=None, elapsed_seconds=payload["elapsed_seconds"],
+                output_url=f"/outputs/sulphur_{job_id}_{params['seed']}.mp4",
+                download_url=f"/outputs/sulphur_{job_id}_{params['seed']}.mp4?download=1",
+                actual_seed=params["seed"], media=payload["media"],
+            )
+        elif kind == "cancelled":
+            _update_job(
+                job_id, status="cancelled", stage="cancelled", eta_seconds=None,
+                elapsed_seconds=payload["elapsed_seconds"], error=None,
+            )
+        else:
+            _update_job(
+                job_id, status="error", stage="failed", eta_seconds=None,
+                elapsed_seconds=payload["elapsed_seconds"], error=payload["error"],
+            )
+    except Exception as exc:
+        if process.is_alive():
+            cancel_event.set()
+            process.join()
         _update_job(
-            job_id,
-            status="error",
-            stage="failed",
-            eta_seconds=None,
+            job_id, status="error", stage="failed", eta_seconds=None,
             elapsed_seconds=time.perf_counter() - started,
             error=f"{type(exc).__name__}: {str(exc)[:500]}",
         )
     finally:
         if image_path is not None:
             image_path.unlink(missing_ok=True)
-        # The path-output API returns metadata only, but drop the final result
-        # reference before collecting and trimming the long-lived Flask process.
-        result = None
-        _release_job_memory()
+        if process.pid is not None:
+            process.close()
+        event_queue.close()
+        event_queue.join_thread()
+        with JOBS_LOCK:
+            JOB_PROCESSES.pop(job_id, None)
 
 
 @app.get("/")
@@ -418,6 +463,9 @@ def api_cancel_job(job_id):
         job["cancel_requested"] = True
         job["status"] = "cancelling"
         job["stage"] = "cancelling"
+        worker_entry = JOB_PROCESSES.get(job_id)
+        if worker_entry is not None:
+            worker_entry[1].set()
     return jsonify(status="cancelling", cancelled=True), 202
 
 
