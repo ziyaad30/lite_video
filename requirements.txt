@@ -1,1 +1,2 @@
 scalerack>=0.3.1
+soundfile>=0.12.1
