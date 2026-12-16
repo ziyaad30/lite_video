@@ -554,6 +554,10 @@ def run(args):
             # latent plus the same fixed noise at the next sigma. The model's
             # audio prediction is diagnostic only and never replaces the WAV.
             audio_next = audio_reference + audio_fixed_noise * float(sigma_next)
+            expected_reference_state = audio_reference + audio_fixed_noise * float(sigma_next)
+            if not torch.equal(audio_next, expected_reference_state):
+                raise RuntimeError(f"reference_audio_mask_restore_failed:step={step_index}")
+            del expected_reference_state
 
             if not finite(video_next, audio_next, video_x0, audio_x0):
                 raise RuntimeError(f"i2v_sampler_non_finite:step={step_index}")
