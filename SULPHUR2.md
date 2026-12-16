@@ -1253,3 +1253,11 @@ Added `temp_tests/test_no_start_t2v_four_real_paired_blocks.py`. It executes pro
 - Conditioning ran in a CUDA child process which exited cleanly; `llama_cpp` absent from parent process.
 - Zero transformer blocks and no sampler; no files written.
 - Result: PASS. Next integration boundary is feeding this real conditioning into the production 48-block paired transformer path.
+
+
+### Real Gemma + full sampler integration test prepared
+- Added `temp_tests/test_no_start_t2v_real_gemma_full_sampler.py`.
+- Uses pipeline-owned isolated real Gemma GGUF + connector conditioning (cache behavior follows production default), then executes all 48 real paired transformer blocks and one denoising step.
+- Uses no-start seeded video/audio noise; no start image or reference audio.
+- Checks child-process lifecycle, no `llama_cpp` leakage, finite latent updates for both modalities, output latent geometry, and the default 7-block working-set trim cadence.
+- VAE decode is disabled; no media or latent files are written. Awaiting local GTX 1650 run.
