@@ -8,7 +8,7 @@ import tempfile
 import numpy as np
 import soundfile as sf
 
-from pipelines.tia2v_pipeline import (
+from pipelines import TIA2VPipeline as ExportedTIA2VPipeline\nfrom pipelines import TIA2VPipelineConfig as ExportedTIA2VPipelineConfig\nfrom pipelines.tia2v_pipeline import (
     TIA2VPipeline,
     TIA2VPipelineConfig,
     _frames_for_audio,
@@ -17,7 +17,7 @@ from pipelines.tia2v_pipeline import (
 
 
 def main():
-    default = TIA2VPipelineConfig()
+    assert ExportedTIA2VPipeline is TIA2VPipeline\n    assert ExportedTIA2VPipelineConfig is TIA2VPipelineConfig\n    default = TIA2VPipelineConfig()
     assert default.working_set_trim_interval == 7
     assert _frames_for_audio(3.12, 24.0) == 73
     assert _frames_for_audio(5.0, 24.0) == 121
