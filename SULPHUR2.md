@@ -1092,3 +1092,8 @@ User ran `temp_tests/test_no_start_t2v_noise_init.py`: status `ok`; video `[1,12
 ### No-start T2V real patchify projection test added
 
 Added `temp_tests/test_no_start_t2v_real_projection.py`. It uses the exact shared no-start noise initializer, 97-frame 544×256 VAE-derived geometry, actual GGUF patchify projection weights, production `project()` implementation, and production latent-to-token reshape order. It checks video/audio token counts, hidden widths (4096/2048), finite outputs, and all-ones video mask. Uses CUDA FP16 to match the runtime projection path; does not load transformer blocks or invoke the sampler. No ComfyUI imports or output files. Awaiting user run.
+
+
+### Projection test import fix
+
+User's first run exposed package-relative imports (`...management` and `.inspect_t2v_latent_geometry`) in `pipelines/runtime/transformer_input_projection.py`, which fail when the test imports the module from the repository root. Replaced them with standalone absolute imports from `management.settings` and `pipelines.runtime.inspect_t2v_latent_geometry`. No projection logic changed. Awaiting rerun.
