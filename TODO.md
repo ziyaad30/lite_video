@@ -781,3 +781,7 @@ Settings audit: `management/settings.py:LTX_GGUF` already resolves to `models/di
 - [ ] Validate the no-start-frame video/audio latent inputs, then the sampler path.
 - [ ] Defer `test_i2v_preprocess_parity.py` and `test_i2v_video_latent_parity.py` until start-frame I2V work.
 - [ ] Defer reference WAV/audio-mask support until after no-reference audio works.
+
+
+- [x] Previous image-conditioned combined test passed (image preprocessing + synthetic video latent/mask parity + empty audio latent); retain as deferred start-frame evidence only.
+- [ ] Pull corrected no-start-frame test commit 7fe7e6233e3288d8430191c0fedb5734ebd854e3 and run python temp_tests\test_i2v_no_ref_input_contract.py with no image argument.
