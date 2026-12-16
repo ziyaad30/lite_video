@@ -1213,3 +1213,10 @@ User-run results:
 - User result: `no_start_t2v_seeded_noise_init` status `ok`; video `[1,128,13,8,17]`, audio `[1,8,101,16]`, mask `[1,1,13,8,17]` all ones; deterministic seed repeatability; finite and nonzero noise; CPU float32.
 - No CUDA, ComfyUI imports, model loading, or file writes.
 - Exact extracted runtime initializer is validated. Next isolate and test the real latent-to-token reshape and patchify projection boundary before any transformer block execution.
+
+
+### 2026-12-16 — No-start T2V real projection test added
+- Added `temp_tests/test_no_start_t2v_real_projection.py`.
+- Test uses VAE metadata for 97 frames at 24 FPS and 544×256, the exact shared seeded-noise initializer, real GGUF patchify weights, production `project()` function, and runtime reshape ordering.
+- Checks token counts, video/audio projected widths 4096/2048, finite outputs, and all-ones mask. CUDA FP16; no transformer blocks or sampler; no ComfyUI imports or file writes.
+- Awaiting local result.
