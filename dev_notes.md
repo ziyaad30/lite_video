@@ -1125,3 +1125,13 @@ The ComfyUI sampler adapter now writes one compact JSON progress record to the o
 ## 2026-12-16 — One-time ComfyUI working-set trim before sampling
 
 Implemented in `conditioning/sampler_node.py` on `comyfy-sulphur2-dev` (commits `8294b03` and `22280f5`). At the start of the sampler node, after upstream conditioning has completed, the adapter now runs `gc.collect()` and invokes Windows `psapi.EmptyWorkingSet` once. This occurs before pipeline construction and transformer block execution. Existing per-7-block trimming remains untouched. The trim is best-effort and is reported in `working_set_trim_before_sampling` diagnostics; failures do not stop generation. This is an OS working-set trim only: it does not unload ComfyUI's audio/video VAEs, clear CUDA cache, or alter sampling state. Windows runtime validation remains pending.
+
+
+## 2026-12-16 — First standalone I2V input-parity test added
+
+- Added `temp_tests/test_i2v_preprocess_parity.py` on branch `standalone_sulphur2-dev`.
+- The test feeds the same local reference image through the standalone PIL/Scalerack preprocessing function and the ComfyUI `ScalerackImageResizeCrop` node implementation, then compares output shape, finite values, resized geometry, and pixel differences.
+- Default target is 544×256, matching the current ComfyUI workflow. Acceptance threshold is one 8-bit pixel level (1/255 maximum absolute difference).
+- CPU-only; does not import ComfyUI, load model weights, use CUDA, or write files. Output is one compact JSON object.
+- Not yet run: the local reference image and Windows Python environment are available only on the user's machine.
+- Next: user runs the script locally. If it passes, add the next isolated tests for `LTXVImgToVideoInplace` and `LTXVEmptyLatentAudio`. Reference WAV/mask work remains deferred until the no-reference path is validated.
