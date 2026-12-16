@@ -23,7 +23,7 @@ from gguf import GGUFReader
 from ..management.settings import LTX_GGUF, GEMMA_GGUF, CONNECTOR_PROJECTION, VIDEO_VAE, AUDIO_VAE
 from .runtime.generation import (
     DEFAULT_BLOCKS, _ffmpeg_executable, run_conditioning_isolated,
-    parse_blocks, make_sigma_schedule, make_ltx_sigma_schedule, output_timestep_embedding,
+    parse_blocks, make_sigma_schedule, output_timestep_embedding,
     output_head, decode_latents,
 )
 from .runtime.inspect_t2v_latent_geometry import build_geometry, checkpoint_config
@@ -48,7 +48,7 @@ def _masked_video_adaln(tensors, prefix, width, coefficient, sigma,
     values = torch.unique(token_mask)
     result = torch.empty(
         (1, token_mask.shape[1], coefficient, width), device=device, dtype=dtype
-    )
+    ).zero_()
     for value in values:
         selected = token_mask == value
         timestep = float((value * sigma).item()) * timestep_scale
