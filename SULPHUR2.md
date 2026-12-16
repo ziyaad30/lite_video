@@ -1183,3 +1183,13 @@ Next: validate four sequential paired blocks (0–3), checking finite AV outputs
 
 ### Four-block sequential test prepared (2026-12-16)
 Added `temp_tests/test_no_start_t2v_four_real_paired_blocks.py`. It executes production paired blocks 0, 1, 2, and 3 sequentially, passing each AV output to the next; checks output shapes and finiteness after every block. Real GGUF weights, synthetic shape-valid contexts, 1 GiB free-VRAM safety reserve per block. No sampler, full stack, ComfyUI, or file writes. Awaiting GTX 1650 run.
+
+
+### 2026-12-16 — Four sequential real paired T2V blocks PASS; preserve 7-block working-set trim
+
+- User result: `no_start_t2v_four_sequential_real_paired_blocks`, status `ok`, 97 frames @24 FPS, 544×256; blocks 0, 1, 2, 3 executed sequentially with each AV output passed to the next block.
+- Real GGUF patchify/AdaLN/block weights and production RoPE. Video output [1,1768,4096], audio output [1,101,2048], both finite. Conditioning contexts remain synthetic shape-valid fixtures, not Gemma output.
+- Each block's maximum staged matrix was 134,217,728 bytes (128 MiB); peak CUDA allocation was 558,110,208 bytes (~532 MiB).
+- No sampler, ComfyUI imports, or file writes.
+- **Mandatory memory rule:** retain Windows process working-set trimming via `trim_working_set` every 7 transformer blocks. This is beneficial working-set management, not CUDA cache cleanup; do not remove it or replace it with `empty_cache()`. The next multi-block test must preserve this cadence. The four-block test does not reach the first trim boundary.
+- Next bounded validation: execute blocks 0–7 sequentially with the working-set trim after block 7; report that the trim was actually invoked and whether execution continues with finite outputs.
