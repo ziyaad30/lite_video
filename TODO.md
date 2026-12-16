@@ -713,3 +713,10 @@
 - Replaced the direct `sys.__stdout__` write with `logging.getLogger(__name__).info(...)` in `conditioning/sampler_node.py`.
 - Progress JSON records now go through Python's configured logging handlers and propagate to ComfyUI's root logging configuration, instead of bypassing it to the launching terminal (such as PyCharm).
 - This is a source-level change. Verify on the next local run that records appear in the ComfyUI console; no local runtime is available in this editing session.
+
+### ComfyUI I2V sampling parity
+
+- [x] Keep upstream ComfyUI mask semantics: zero preserves the reference latent; one allows denoising.
+- [x] Use Sulphur 2's native shifted LTX sigma schedule for masked I2V (`max_shift=4`, `base_shift=1.5`, terminal `0.1`).
+- [x] Use Euler-ancestral updates for masked I2V while retaining the fixed-noise reference trajectory.
+- [ ] User-run Windows I2V generation to confirm the subject identity and frame quality are preserved. Do not mark I2V accepted based on static checks alone.
