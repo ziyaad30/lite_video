@@ -895,3 +895,10 @@ Settings audit: `management/settings.py:LTX_GGUF` already resolves to `models/di
 - [x] Emit flushed `working_set_trim` progress events and return trim cadence/event metadata. Preserve Windows OS working-set trim separately from `torch.cuda.empty_cache()`.
 - [ ] Run CPU-only API contract test: `python temp_tests\\test_t2v_working_set_trim_api.py` (commit `e3e5ecb934e860bc9e71921d7f36366834cd1cd6`).
 - [ ] After API test passes, integrate real Gemma conditioning into the full 48-block path and validate sampler behavior; only then proceed to VAE decode/output.
+
+
+## 2026-12-16 — Reusable trim API test PASS
+
+- [x] CPU-only `t2v_working_set_trim_api`: default 7, config override 3, constructor override 5, and 10 invalid values rejected.
+- [x] Confirms trim API configuration and validation. Runtime trim cadence remains covered by the 48-block test.
+- [ ] Next: standalone real Gemma conditioning test, then real Gemma context through 48 paired blocks and sampler. Keep this phase no-start/no-reference-audio.
