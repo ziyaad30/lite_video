@@ -977,3 +977,6 @@ Settings audit: `management/settings.py:LTX_GGUF` already resolves to `models/di
 
 - [x] Fix first TIA2V contract-test import failure: correct indentation around optional-image first-latent pinning in `pipelines/runtime/tia2v_core.py` (commit `53187127fd6de73608783352e2a1e5fa8bd8e366`).
 - [ ] Rerun `python temp_tests\\test_tia2v_pipeline_contract.py`; report result before starting the full model test.
+
+- [x] CPU API contract test PASS: `python temp_tests\\test_tia2v_pipeline_contract.py` — default trim 7; config override 3; constructor override 5; 12 invalid trim values rejected; optional image API; 3.12s audio at 24fps derives 73 frames; no CUDA required.
+- [ ] Run full real-Gemma reference-audio MP4 test: `python temp_tests\\test_tia2v_real_gemma_mux.py`.
