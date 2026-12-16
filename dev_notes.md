@@ -1146,6 +1146,13 @@ Implemented in `conditioning/sampler_node.py` on `comyfy-sulphur2-dev` (commits 
 - Not yet run locally; preprocessing parity remains unverified.
 
 
+### 2026-12-16 — Standalone test project-root import fix
+
+- User's run exposed `ModuleNotFoundError: pipelines`: Python starts with `temp_tests/` on `sys.path` when the script is invoked by file path.
+- Test now derives the repository root from `Path(__file__).resolve().parents[1]` and adds it to `sys.path` before importing the standalone `pipelines` package. No ComfyUI path or import is added.
+- Code commit: `1aba054938d55b49fac8144124225328b116bcc6`. Test remains pending.
+
+
 ## Standalone Sulphur 2 I2V parity — 2026-12-16
 
 User-run results:
