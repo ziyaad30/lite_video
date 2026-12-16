@@ -1421,3 +1421,6 @@ The image argument is optional. If supplied, the first video latent is pinned us
 The new API exposes `working_set_trim_interval=7`, positive-integer validation, optional per-call override, cancellation/progress callbacks, LoRA options, and optional configured maximum audio duration. The core emits flushed stage/block/trim progress and does not import ComfyUI or write intermediate latents.
 
 Added `temp_tests/test_tia2v_pipeline_contract.py` for CPU-only public API checks. It is pending execution. Full runtime remains unvalidated until the real audio-reference end-to-end test passes. First regression should reproduce the previously passed 3.12-second `output.wav` case at 2 sampler steps; no step count is hard-coded into the pipeline.
+
+
+Added the full TIA2V regression harness `temp_tests/test_tia2v_real_gemma_mux.py`. It uses the established 3.12-second reference WAV, optional start image, prompt “The woman speaks with basic hand gestures.”, 544×256, 24 FPS, and 2 sampler steps. It verifies 48 paired blocks per step, configured trim events, exact reference-latent restoration, source-WAV mux, and FFmpeg decoding of both streams. First run the CPU-only API contract test, then the full integration harness.
