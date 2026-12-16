@@ -950,3 +950,11 @@ Settings audit: `management/settings.py:LTX_GGUF` already resolves to `models/di
 - [x] Fixed root-launched import failure in `pipelines/i2v_pipeline.py`: `..management.settings` → `management.settings`.
 - Fix commit: `d575ed71316c79e4e07201d455c5f37025291d9e`.
 - [ ] Rerun `python temp_tests\\test_i2v_real_gemma_mux.py`; the I2V integration test remains unvalidated beyond import.
+
+
+## 2026-12-16 — I2V working-set trim API
+
+- [x] Add configurable working_set_trim_interval (default 7) to I2V config, constructor, and per-call API; validate positive integers.
+- [x] Apply cadence across completed transformer block executions and sampler steps; emit flushed trim progress events and result metadata; retain Windows failure checks.
+- [ ] Run python temp_tests\test_i2v_working_set_trim_api.py (CPU-only contract test).
+- [ ] Rerun python temp_tests\test_i2v_real_gemma_mux.py to validate real I2V execution with default trim cadence.
