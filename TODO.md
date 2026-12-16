@@ -842,3 +842,8 @@ Settings audit: `management/settings.py:LTX_GGUF` already resolves to `models/di
 - [x] GTX 1650 result: video [1,1768,4096], audio [1,101,2048], finite; peak CUDA 543,213,056 bytes; maximum staged matrix 134,217,728 bytes.
 - [x] Confirm only one block executed; no sampler, ComfyUI imports, or file writes. Conditioning contexts are synthetic shape-valid fixtures, not Gemma output.
 - [ ] Validate two sequential real paired blocks (0 then 1), passing block-0 AV outputs into block 1; no sampler or full-stack execution.
+
+
+- [ ] Run `python temp_tests\\test_no_start_t2v_two_real_paired_blocks.py` on GTX 1650.
+- [ ] Verify blocks 0 and 1 execute sequentially with block-0 AV outputs passed into block 1; real GGUF weights; finite outputs after each block; 1 GiB free-VRAM reserve.
+- [ ] Keep conditioning contexts explicitly synthetic; no sampler, full 48-block stack, ComfyUI, or file writes.
