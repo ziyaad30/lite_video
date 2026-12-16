@@ -23,7 +23,7 @@ from gguf import GGUFReader
 from ..management.settings import LTX_GGUF, GEMMA_GGUF, CONNECTOR_PROJECTION, VIDEO_VAE, AUDIO_VAE
 from .runtime.generation import (
     DEFAULT_BLOCKS, _ffmpeg_executable, run_conditioning_isolated,
-    parse_blocks, make_sigma_schedule, make_ltx_sigma_schedule, output_timestep_embedding,
+    parse_blocks, make_sigma_schedule, output_timestep_embedding,
     output_head, decode_latents,
 )
 from .runtime.inspect_t2v_latent_geometry import build_geometry, checkpoint_config
@@ -303,11 +303,9 @@ def _execute(args, progress_callback=None):
             if frames_count < 9 or (frames_count - 9) % 8:
                 raise ValueError("video_latent_temporal_length_must_map_to_9_plus_8k_frames")
             video_tokens, audio_tokens = int(np.prod(video_shape[2:])), int(audio_shape[2])
-        # Match ComfyUI's token-shifted LTXV video schedule without changing
-        # the validated distilled audio schedule.
-        video_sigmas = (make_ltx_sigma_schedule(steps, video_tokens)
-                        if args.video_noise_mask is not None
-                        else make_sigma_schedule(steps))
+        # Sulphur 2 uses the validated distilled schedule for both streams.
+        # Keep the ComfyUI I2V path aligned with the standalone I2V reference.
+        video_sigmas = make_sigma_schedule(steps)
         audio_sigmas = make_sigma_schedule(steps)
         tensors = index_tensors(reader)
         adaln.DEVICE, adaln.DTYPE = device, dtype
@@ -335,14 +333,17 @@ def _execute(args, progress_callback=None):
                     or bool((video_mask < 0).any().item()) or bool((video_mask > 1).any().item())):
                 raise ValueError("video_noise_mask_must_be_finite_between_zero_and_one")
             video_noise, audio_noise = torch.randn_like(video_clean), torch.randn_like(audio_clean)
-            video_latent = video_clean + video_noise
+            sigma_initial = float(video_sigmas[0])
+            # noise_mask=0 denotes a preserved reference latent; only masked
+            # target tokens receive diffusion noise, matching standalone I2V.
+            video_latent = video_clean + video_noise * video_mask * sigma_initial
             audio_latent = audio_clean + audio_noise
         video_sample, audio_sample = video_latent, audio_latent
+        # Reference tokens (noise_mask=0) remain clean throughout sampling.
+        # Target tokens (noise_mask=1) retain their denoised sample.
         if video_clean is not None:
-            sigma_initial = float(video_sigmas[0])
             video_sample.copy_(
-                video_sample * video_mask
-                + (video_clean + sigma_initial * video_noise) * (1.0 - video_mask)
+                video_sample * video_mask + video_clean * (1.0 - video_mask)
             )
         context_video_clean = context_video_noise = None
         context_audio_clean = context_audio_noise = None
@@ -580,8 +581,7 @@ def _execute(args, progress_callback=None):
             video_sample, audio_sample = video_next, audio_next
             if video_clean is not None:
                 video_sample.copy_(
-                    video_sample * video_mask
-                    + (video_clean + video_sigma_next * video_noise) * (1.0 - video_mask)
+                    video_sample * video_mask + video_clean * (1.0 - video_mask)
                 )
             if context_video_count:
                 video_sample[:, :, :context_video_count].copy_(context_video_clean + video_sigma_next * context_video_noise)
