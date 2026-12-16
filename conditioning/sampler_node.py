@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 
 import torch
@@ -110,11 +111,10 @@ class CustomSulphur2Sampler:
                 raise
             return False
 
-        progress_started_at = None
         first_progress_elapsed = None
 
         def report_progress(event):
-            nonlocal progress_started_at, first_progress_elapsed
+            nonlocal first_progress_elapsed
             if not isinstance(event, dict) or event.get("event") != "block_progress":
                 return
             total_pairs = int(event.get("total_pairs", 0))
@@ -129,7 +129,6 @@ class CustomSulphur2Sampler:
             # Estimate from measured block execution time only; exclude model
             # loading and setup before the first completed block.
             if completed_pairs == 1:
-                progress_started_at = elapsed
                 first_progress_elapsed = elapsed
                 eta_seconds = None
             elif completed_pairs > 1 and first_progress_elapsed is not None:
@@ -150,7 +149,7 @@ class CustomSulphur2Sampler:
                 "elapsed_seconds": round(elapsed, 1),
                 "eta_seconds": eta_seconds,
             }
-            print(json.dumps(console_event, separators=(",", ":")), file=__import__("sys").__stdout__, flush=True)
+            print(json.dumps(console_event, separators=(",", ":")), file=sys.__stdout__, flush=True)
 
         try:
             result = pipeline(
