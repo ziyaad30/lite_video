@@ -1072,3 +1072,8 @@ Important: this output is from the earlier image-conditioned version of the comb
 ### Corrected no-start-frame / no-reference-audio input contract — PASS (2026-12-16)
 
 User ran the corrected test without an image argument. Result: status=ok, test=no_start_frame_empty_av_latent_contract; start_image_used=false; reference_audio_used=false; sampler_invoked=false; video latent [1,128,13,8,17] float32 zero-filled; audio latent [1,8,101,16] float32 zero-filled; 97 frames at 24 FPS. No ComfyUI imports, CUDA, VAE weights, or file writes. This validates geometry and empty-input construction only; it does not validate actual sampler noise behavior or full T2V generation.
+
+
+### No-start-frame runtime trace
+
+Inspected `pipelines/t2v_pipeline.py` latent initialization. With neither external video nor audio latents supplied, the pipeline derives both shapes from VAE checkpoint metadata, then seeds RNG with `args.seed` and creates video and audio noise using `torch.randn` / `torch.randn` respectively. The video mask is initialized to all ones. It does not use zero-filled latent tensors as sampler inputs in this branch. The passing no-start-frame contract test verifies geometry/empty input construction only; it does not yet exercise this actual seeded-noise initialization or sampler handoff.
