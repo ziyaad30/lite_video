@@ -1273,3 +1273,11 @@ User-run results:
 - Peak CUDA allocation: 543,213,056 bytes (~518 MiB); largest staged matrix: 134,217,728 bytes (128 MiB).
 - No sampler, no second block, no ComfyUI imports, and no file writes.
 - Next: bounded two-block sequential test, passing block-0 outputs to block 1; still no sampler/full stack.
+
+
+### 2026-12-16 — Two-block sequential T2V test prepared
+- Added `temp_tests/test_no_start_t2v_two_real_paired_blocks.py`.
+- Reuses real no-start latent initialization, patchify projection, AdaLN and production RoPE setup; executes real paired blocks 0 then 1, feeding the first block's AV outputs into the second.
+- Checks both block outputs for expected video/audio shapes and finite values; reports staged matrix bytes by block and peak CUDA memory.
+- Retains a 1 GiB free-VRAM safety reserve per block. Contexts are synthetic shape-valid fixtures, not Gemma conditioning.
+- No sampler, full 48-block stack, ComfyUI imports, or file writes. Awaiting GTX 1650 result.
