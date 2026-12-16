@@ -825,3 +825,6 @@ Settings audit: `management/settings.py:LTX_GGUF` already resolves to `models/di
 - [ ] Run `python temp_tests\\test_no_start_t2v_first_block_input_boundary.py` on the GTX 1650.
 - [ ] Confirm first-block input shapes/finite values with real GGUF patchify, AdaLN, block-0 tables, and production RoPE. Conditioning contexts are synthetic shape-valid fixtures; Gemma is not part of this test.
 - [ ] After boundary pass, execute one real block only; do not run the full 48-block stack.
+
+
+- [x] Fix root-level management imports in `adaln_timestep.py` and `t2v_pipeline.py` so standalone root-launched test scripts resolve imports consistently.
