@@ -1309,3 +1309,19 @@ The first user run of `temp_tests/test_i2v_real_gemma_mux.py` stopped at import 
 ## I2V configurable working-set trim API added (2026-12-16)
 
 Added working_set_trim_interval: int = 7 to I2VPipelineConfig, with config/constructor and per-call overrides. Values must be positive integers. The I2V runtime counts completed transformer block executions across sampler steps, calls the production Windows trim_working_set() at the configured cadence, emits flushed working_set_trim progress events, and reports interval/events/support in result metadata. OS working-set trimming remains distinct from CUDA cache cleanup. Added CPU-only contract test temp_tests/test_i2v_working_set_trim_api.py; awaiting user result. Default remains 7; generation test step count is unchanged.
+
+
+## 2026-12-16 — TIA2V reference-audio pipeline implementation
+
+Added the separate public API `pipelines/tia2v_pipeline.py` and isolated runtime `pipelines/runtime/tia2v_core.py`. Existing T2V and I2V source files were not modified.
+
+- Supports text + reference WAV, with an optional first-frame image.
+- Reference WAV is encoded by the standalone Audio VAE before Gemma/transformer execution. The WAV's measured duration determines the default causal video frame geometry (nearest valid `9 + 8k` frame count at the selected FPS); frame count is not hard-coded to 97.
+- The reference audio latent uses an all-zero denoise mask: transformer input is reference latent + fixed noise scaled by sigma; audio timestep/AdaLN uses zero; after each sampler step the reference latent plus the same fixed noise at the next sigma is restored. At sigma zero the final latent must be bit-exact to the encoded reference.
+- The model's predicted audio lane is diagnostic only. The final MP4 muxes the user's original WAV, not a generated audio prediction or an audio-VAE re-encode.
+- Optional image uses the existing first-latent pinning behavior. Without an image, all video tokens are denoised.
+- Exposes `working_set_trim_interval` (default 7), validates positive integers, emits existing flushed stage/block/trim progress, and preserves Windows working-set trimming separately from CUDA cache cleanup.
+- No ComfyUI imports and no intermediate latent files.
+- Added CPU-only API contract test: `python temp_tests\\test_tia2v_pipeline_contract.py`.
+- Implementation commits: `027af378bf98c3ea02a010ab3f26155254dc3c1c`, `efaf2655d40c1840302a6da30bd7911d09a44819`, `52a2fe8b994025cbde75073cf7b2f8238d1e743b`, `de5f93818ca950c1f8aba8f4a78d3a867932315b`, `89fd48de31c93d3cfbadc912331013c4da1a58a1`, `10230e9faeb88ebd7f1551ed387727f0a329e473`.
+- Status: implementation committed; CPU API test and first full real-Gemma/48-block audio-reference mux test are pending. Do not treat the runtime as validated until those tests pass.
