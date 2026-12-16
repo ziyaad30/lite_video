@@ -1378,3 +1378,8 @@ User result `no_start_t2v_real_gemma_full_sampler`: status `ok`. Pipeline-owned 
 
 ### 2026-12-16 — Real Gemma T2V VAE decode integration test prepared
 Added `temp_tests/test_no_start_t2v_real_gemma_vae_decode.py`. It runs the complete no-start T2V pipeline with real Gemma GGUF + connector conditioning, 48 paired transformer blocks, one sampler step, and both standalone VAEs. Checks decoded video `[1,97,256,544,3]`, stereo audio shape/sample rate, finite tensors, and no media/latent file output. Includes preflight for all model assets and flushed stage/block/trim progress. Awaiting GTX 1650 result; no start image/reference audio.
+
+
+## 2026-12-16 — Full no-start T2V VAE decode PASS
+
+Test `temp_tests/test_no_start_t2v_real_gemma_vae_decode.py`: real pipeline-owned Gemma GGUF + connector; 48 transformer blocks; 1 sampler step; standalone video and audio VAE decode. Video `[1,97,256,544,3]`, audio `[1,2,192480]`, sample rate 48,000 Hz; both outputs finite. Peak CUDA 542,465,536 bytes; elapsed 291.051 s. No media or latent file written. Confirms full in-memory generation/decode path, not media encoding/muxing.
