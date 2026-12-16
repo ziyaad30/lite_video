@@ -718,5 +718,5 @@
 
 - [x] Keep upstream ComfyUI mask semantics: zero preserves the reference latent; one allows denoising.
 - [x] Use Sulphur 2's native shifted LTX sigma schedule for masked I2V (`max_shift=4`, `base_shift=1.5`, terminal `0.1`).
-- [x] Use Euler-ancestral updates for masked I2V while retaining the fixed-noise reference trajectory.
+- [x] Retain deterministic Euler for the positive-only conditioning interface; do not invoke CFG++ without a real unconditional conditioning pass.
 - [ ] User-run Windows I2V generation to confirm the subject identity and frame quality are preserved. Do not mark I2V accepted based on static checks alone.
