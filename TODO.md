@@ -971,3 +971,6 @@ Settings audit: `management/settings.py:LTX_GGUF` already resolves to `models/di
 - [x] Add CPU-only API contract test: `python temp_tests\\test_tia2v_pipeline_contract.py`.
 - [ ] Run CPU-only API contract test and report compact JSON.
 - [ ] Run first full TIA2V test with the previously used 3.12-second `output.wav`, prompt `The woman speaks with basic hand gestures.`, optional `start_frame.png`, 544×256, 24 FPS, and 2 inference steps (matching the already-passed audio-reference test). Verify 48 blocks, trim events, exact audio latent restoration, original WAV mux, and both MP4 streams. Do not overwrite the user's local I2V test step setting.
+
+- [x] Add full real-Gemma integration harness `temp_tests/test_tia2v_real_gemma_mux.py` using the known reference image/audio and previously passed 2-step audio-reference setting.
+- [ ] After CPU contract PASS, run `python temp_tests\\test_tia2v_real_gemma_mux.py` and return its compact JSON result.
