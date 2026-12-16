@@ -1299,3 +1299,8 @@ User ran `temp_tests/test_no_start_t2v_real_gemma_mux.py`: status `ok`. Pipeline
 ## Real-image I2V integration test prepared (2026-12-16)
 
 Added `temp_tests/test_i2v_real_gemma_mux.py` (commit `e3988bda50304b49ebe37be5c476c3be1cac7f5e`). Uses the user-supplied `C:\\Users\\User\\PycharmProjects\\WAN_VIDEO\\frames\\Testing\\start_frame.png` and prompt: `the woman looks at the camera and says 'Well, sure looks like it works' and she giggles.` Reference audio is disabled. Runs 544×256, 97 frames at 24 FPS, 4 sampler steps, real Gemma GGUF + connector, 48 paired AV transformer blocks, standalone video/audio VAE decode, and production H.264/AAC MP4 mux to `outputs/i2v_start_frame_test.mp4`. Checks first latent is pinned exactly after every sampler step, video/audio streams exist and both decode, and no latent files are written. Includes flushed stage/block progress and working-set trim checkpoints. Awaiting user execution result.
+
+
+### I2V standalone import correction (2026-12-16)
+
+The first user run of `temp_tests/test_i2v_real_gemma_mux.py` stopped at import time: `pipelines/i2v_pipeline.py` used `from ..management.settings`, which attempts to traverse above the top-level package when launched from the repository root. Changed it to `from management.settings`, matching the working root-launched T2V pipeline. Fix commit: `d575ed71316c79e4e07201d455c5f37025291d9e`. The I2V integration test has not yet run past import; rerun it to validate the pipeline.
