@@ -1271,3 +1271,11 @@ Added `temp_tests/test_no_start_t2v_four_real_paired_blocks.py`. It executes pro
 - Working-set trim interval 7; all six events invoked successfully after completed blocks 7, 14, 21, 28, 35, 42.
 - Peak CUDA allocation 542,465,536 bytes; elapsed 317.245 seconds.
 - VAE decode disabled; no files written. This validates the real no-start T2V conditioning-to-sampler path. Next: validate VAE decode/output separately, retaining the same no-start/no-reference-audio scope.
+
+
+### Real Gemma full T2V + VAE decode test prepared
+- Added `temp_tests/test_no_start_t2v_real_gemma_vae_decode.py`.
+- Runs pipeline-owned real Gemma conditioning, all 48 paired transformer blocks, one sampler step, then standalone video and audio VAE decode.
+- Validates video output `[1,97,256,544,3]`, stereo audio output shape/sample rate, finite decoded tensors, and no media/latent file output.
+- Preflights transformer, Gemma, connector, video VAE, and audio VAE assets. Emits stage/block/trim progress.
+- Awaiting GTX 1650 run. No start image or reference audio.
