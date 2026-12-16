@@ -874,3 +874,13 @@ Settings audit: `management/settings.py:LTX_GGUF` already resolves to `models/di
 - [x] Require visible, flushed console progress for every long-running test: stage markers, block X/N, completion, and trim events.
 - [x] Added progress to the eight-block test (`7d93d44caa3706411ad5b05cdc8655c5f4f3c1c4`).
 - [ ] Run `temp_tests/test_no_start_t2v_sixteen_real_paired_blocks.py` (`371007e0b303491a243b5a30207b6b2e67a9abd6`); verify finite outputs and working-set trims after blocks 7 and 14. Keep synthetic contexts and no sampler/full stack.
+
+
+## 2026-12-16 — Sixteen-block PASS; full-stack validation and reusable trim setting
+
+- [x] Execute all 16 paired AV transformer blocks sequentially using real GGUF weights; finite video/audio outputs after the full run.
+- [x] Confirm Windows working-set trims after blocks 7 and 14; peak CUDA allocation 558,110,208 bytes; max staged matrix 128 MiB/block.
+- [x] Keep conditioning status explicit: synthetic shape-valid contexts, not Gemma conditioning. No sampler, ComfyUI imports, or file writes.
+- [ ] Run `python temp_tests\\test_no_start_t2v_forty_eight_real_paired_blocks.py` and verify all 48 blocks, finite outputs, and trim events after completed blocks 7, 14, 21, 28, 35, and 42. Test commit: `4e8775e4415e4dedef5cb76e589e389f41ea6401`.
+- [ ] After 48-block pass, integrate the same trim policy into the callable `T2VPipeline`: expose `working_set_trim_interval` through `T2VPipelineConfig` and a per-call override, default 7, validate it, report effective cadence/events, and retain flushed progress callbacks. Do not conflate working-set trim with CUDA cache cleanup.
+- [ ] Next, replace synthetic conditioning with actual Gemma conditioning and validate the full sampler path; only then proceed to VAE decode/output.
