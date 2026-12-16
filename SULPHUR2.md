@@ -1229,3 +1229,10 @@ Added `temp_tests/test_no_start_t2v_four_real_paired_blocks.py`. It executes pro
 - Production Windows `trim_working_set()` succeeded after completed blocks 7, 14, 21, 28, 35, and 42. No sampler, ComfyUI imports, or file writes. Contexts remain synthetic shape-valid fixtures, not Gemma conditioning.
 - Implemented reusable setting in `pipelines/t2v_pipeline.py` (commit `273e6a986db45cc4969ecba1e93222bfc3261691`, helper refinement `5f07b1ca7fffb094db7b5c12afc26fe38aa7065c`, compatibility/comment refinement `7f9b2d9230ef92c6bf5fc72ea812d7cfe3289e59`): `T2VPipelineConfig.working_set_trim_interval` defaults to 7; `T2VPipeline.__call__(..., working_set_trim_interval=...)` supports a per-call override. Positive integers only; 0/negative/bool/non-integer values rejected. Effective cadence is counted across completed transformer block executions, including across sampler steps. Each trim emits a flushed `working_set_trim` event to progress callbacks and is included in result metadata. Windows trim remains distinct from CUDA cache cleanup.
 - Added CPU-only API contract test `temp_tests/test_t2v_working_set_trim_api.py` (commit `e3e5ecb934e860bc9e71921d7f36366834cd1cd6`); awaiting user run. Next test command: `python temp_tests\\test_t2v_working_set_trim_api.py`.
+
+
+### 2026-12-16 — Reusable T2V working-set trim API contract PASS
+
+- User ran `temp_tests/test_t2v_working_set_trim_api.py`: status `ok`; default interval 7, config override 3, constructor override 5; 10 invalid constructor/per-call interval values rejected; no CUDA required.
+- This confirms the reusable `T2VPipelineConfig.working_set_trim_interval` and per-call override validation contract. Full runtime cadence was already exercised by the 48-block test, which confirmed six successful production Windows trims.
+- Next bounded milestone: replace synthetic transformer context fixtures with actual Gemma-generated conditioning context in a standalone test, then feed it through the real 48-block paired stack and sampler. Keep no-start/no-reference-audio scope; do not add I2V or reference audio here.
