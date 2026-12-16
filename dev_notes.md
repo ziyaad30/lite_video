@@ -1195,3 +1195,8 @@ User-run results:
 - Video latent `[1,128,13,8,17]`, audio latent `[1,8,101,16]`; both float32 and zero-filled; 97 frames at 24 FPS.
 - No ComfyUI imports, CUDA, VAE weights, or file writes.
 - Scope is geometry and empty-input construction only. Next investigate the real standalone T2V runtime's latent construction and sampler handoff; do not mistake this for sampler or full-generation validation.
+
+
+### 2026-12-16 — T2V runtime trace after no-start-frame contract pass
+- Inspected `pipelines/t2v_pipeline.py` latent initialization. When no external video/audio latents are provided, it derives shapes from VAE metadata, seeds with `args.seed`, creates random video and audio noise, and uses an all-ones video mask.
+- Therefore the successful contract test's zero-filled tensors are shape/geometry fixtures, not the actual no-start sampler inputs. Actual runtime noise initialization and sampler handoff remain untested.
