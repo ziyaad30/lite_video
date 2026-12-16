@@ -979,4 +979,17 @@ Settings audit: `management/settings.py:LTX_GGUF` already resolves to `models/di
 - [ ] Rerun `python temp_tests\\test_tia2v_pipeline_contract.py`; report result before starting the full model test.
 
 - [x] CPU API contract test PASS: `python temp_tests\\test_tia2v_pipeline_contract.py` — default trim 7; config override 3; constructor override 5; 12 invalid trim values rejected; optional image API; 3.12s audio at 24fps derives 73 frames; no CUDA required.
-- [ ] Run full real-Gemma reference-audio MP4 test: `python temp_tests\\test_tia2v_real_gemma_mux.py`.
+- [x] Full real-Gemma reference-audio MP4 test PASS: `python temp_tests\\test_tia2v_real_gemma_mux.py` — image-conditioned; 3.12s source WAV; 73 frames at 544×256 / 24 FPS; 2 steps; 48 blocks / 96 block-step pairs; 13 working-set trims; exact reference audio latent; original WAV mux; FFmpeg decoded both streams; 286,120-byte MP4; no latent file; 582.73 s.
+
+
+### 2026-12-16 — Full real-Gemma TIA2V reference-audio + image MP4 integration — PASS
+
+User-reported result: `tia2v_real_gemma_reference_audio_mux`, status `ok`.
+
+- Image-conditioned TIA2V completed with the 3.12-second reference WAV; duration-derived video output: 73 frames, 544×256 at 24 FPS (3.0417 s), 2 sampler steps.
+- All 48 transformer blocks executed for each step: 96 block-step pairs. Working-set trim events: 13, matching the configured 7-block cadence across the complete run.
+- Reference audio latent remained bit-exact; final mux used the original WAV; FFmpeg decoded both MP4 streams.
+- Output: `C:\\Users\\User\\Desktop\\tests\\lite_video\\temp_tests\\outputs\\tia2v_reference_audio_test.mp4` (286,120 bytes).
+- No latent file written. Elapsed: 582.73 s.
+
+This validates the full image-conditioned TIA2V path: real Gemma conditioning, 48-block AV sampling, fixed reference-audio preservation, standalone VAE/media output, original-WAV mux, and successful decode. The earlier CPU API contract test also passed. TIA2V is now end-to-end validated for this reference-audio case.
