@@ -1296,3 +1296,10 @@ User-run results:
 - Added `temp_tests/test_no_start_t2v_four_real_paired_blocks.py`, executing paired blocks 0–3 sequentially and feeding each AV output forward.
 - Checks shapes and finite values after every block; 1 GiB free-VRAM reserve per block.
 - Real GGUF weights; contexts remain synthetic shape-valid fixtures. No sampler, full stack, ComfyUI, or file writes. Awaiting GTX 1650 result.
+
+
+### 2026-12-16 — Four-block T2V result and working-set trim invariant
+
+User confirmed `no_start_t2v_four_sequential_real_paired_blocks` PASS: blocks 0–3, video [1,1768,4096], audio [1,101,2048], finite outputs; synthetic shape-valid contexts; 128 MiB maximum staged matrix per block; peak CUDA 558,110,208 bytes. No sampler, ComfyUI imports, or file writes.
+
+Do not lose the memory-management invariant: invoke Windows process working-set trim (`trim_working_set`) every 7 transformer blocks. It is not CUDA cache cleanup. Keep the cadence and verify the call in the next 8-block sequential test, immediately after block 7; check that execution continues and outputs remain finite.
