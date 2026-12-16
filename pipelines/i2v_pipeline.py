@@ -21,6 +21,16 @@ from .runtime.i2v_core import run as _run
 from .runtime.session import GPU_EXECUTION_LOCK, PipelineCancelledError
 
 
+def _validate_working_set_trim_interval(value):
+    if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+        raise ValueError("working_set_trim_interval_must_be_a_positive_integer")
+    return value
+
+
+def _resolve_working_set_trim_interval(configured, override=None):
+    return _validate_working_set_trim_interval(configured if override is None else override)
+
+
 class _ProgressCapture(io.StringIO):
     """Parse compact JSON progress events emitted by the internal runtime."""
     def __init__(self, callback, cancel_callback=None):
@@ -64,6 +74,7 @@ class I2VPipelineConfig:
     seed: int = 1234
     gpu_layers: int = 15
     safety_free_mib: int = 512
+    working_set_trim_interval: int = 7
     blocks: str = DEFAULT_BLOCKS
     output_dir: Path = Path("outputs/generated")
     lora_path: Path | str | list[Path | str] | tuple[Path | str, ...] | None = None
@@ -82,6 +93,7 @@ class I2VPipeline:
             if not hasattr(self.config, key):
                 raise TypeError(f"Unknown pipeline option: {key}")
             setattr(self.config, key, value)
+        _validate_working_set_trim_interval(self.config.working_set_trim_interval)
 
     def __call__(
         self,
@@ -99,6 +111,7 @@ class I2VPipeline:
         return_dict=True,
         progress_callback=None,
         cancel_callback=None,
+        working_set_trim_interval=None,
         lora_path=None,
         lora_scale=None,
     ):
@@ -136,6 +149,9 @@ class I2VPipeline:
             if not image_path.is_file():
                 raise FileNotFoundError(str(image_path))
 
+        trim_interval = _resolve_working_set_trim_interval(
+            c.working_set_trim_interval, working_set_trim_interval
+        )
         output = Path(output_path) if output_path else (Path(c.output_dir) / "i2v.mp4" if output_type == "path" else None)
         selected_lora = c.lora_path if lora_path is None else lora_path
         selected_lora_scale = c.lora_scale if lora_scale is None else lora_scale
@@ -151,6 +167,7 @@ class I2VPipeline:
             blocks=c.blocks,
             gpu_layers=int(c.gpu_layers),
             safety_free_mib=int(c.safety_free_mib),
+            working_set_trim_interval=trim_interval,
             gguf=Path(c.transformer),
             gemma=Path(c.gemma),
             projection=Path(c.connector),
