@@ -1094,3 +1094,10 @@ Added `Scalerack Image Resize & Crop` as an independent ComfyUI IMAGE node. It c
 ## 2026-12-16 — Sampler console progress and ETA
 
 The ComfyUI sampler adapter now writes one compact JSON progress record to the original stdout after each completed transformer block-step pair. Records include completed/total pairs, percentage, current step, last completed block, elapsed seconds, and ETA seconds. ETA uses the measured average duration between completed pairs after the first pair, deliberately excluding pre-sampling model load/setup time; the first record uses a null ETA until a duration can be measured. This reuses the existing pipeline progress callback and adds no model execution. Source-level review only; local ComfyUI console behavior and ETA accuracy still require a user run. Code commits: `dd5b8e3`, `81c8383`.
+
+
+### 2026-12-16 — Sampler progress uses ComfyUI logging
+
+- Replaced the direct `sys.__stdout__` write with `logging.getLogger(__name__).info(...)` in `conditioning/sampler_node.py`.
+- Progress JSON records now go through Python's configured logging handlers and propagate to ComfyUI's root logging configuration, instead of bypassing it to the launching terminal (such as PyCharm).
+- This is a source-level change. Verify on the next local run that records appear in the ComfyUI console; no local runtime is available in this editing session.
