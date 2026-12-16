@@ -807,3 +807,7 @@ Settings audit: `management/settings.py:LTX_GGUF` already resolves to `models/di
 
 - [ ] Run `python temp_tests\\test_no_start_t2v_real_projection.py` (requires the configured Sulphur GGUF and CUDA).
 - [ ] If it passes, validate the first transformer-block input boundary and sampler handoff, without executing all blocks.
+
+
+- [x] Fix `transformer_input_projection.py` package-relative imports for direct standalone test execution; use absolute repository-root imports.
+- [ ] Rerun `python temp_tests\\test_no_start_t2v_real_projection.py`.
