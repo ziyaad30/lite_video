@@ -316,7 +316,8 @@ def _execute(args, progress_callback=None):
         if args.video_latent is None:
             video_latent = torch.randn(video_shape, device=device, dtype=dtype)
             audio_latent = torch.randn(audio_shape, device=device, dtype=dtype)
-            video_clean = video_noise = video_mask = None
+            video_clean = video_noise = None
+            video_mask = torch.ones((1, 1, *video_shape[2:]), device=device, dtype=dtype)
         else:
             video_clean = torch.as_tensor(args.video_latent, device=device, dtype=dtype).contiguous()
             audio_clean = torch.as_tensor(args.audio_latent, device=device, dtype=dtype).contiguous()
@@ -540,9 +541,10 @@ def _execute(args, progress_callback=None):
             # blends clean reference latents back into masked positions.
             video_sigma = video_mask * video_sigma_value
             video_x0 = video_sample - video_sigma * video_velocity
-            video_x0 = (
-                video_x0 * video_mask + video_clean * (1.0 - video_mask)
-            ).to(video_sample.dtype)
+            if video_clean is not None:
+                video_x0 = (
+                    video_x0 * video_mask + video_clean * (1.0 - video_mask)
+                ).to(video_sample.dtype)
             audio_x0 = audio_sample - audio_sigma_value * audio_velocity
             video_derivative = (video_sample - video_x0) / video_sigma_value
             audio_derivative = (audio_sample - audio_x0) / audio_sigma_value
@@ -562,8 +564,13 @@ def _execute(args, progress_callback=None):
             step_checksum = float(video_next.float().sum().item() + audio_next.float().sum().item())
             if not np.isfinite(step_checksum):
                 raise RuntimeError(f"denoising_step_checksum_non_finite:{step_index}")
-            step_summaries.append({"step": step_index, "sigma": sigma, "sigma_next": sigma_next,
-                                   "finite": step_finite, "video_audio_updated": step_changed,
+            step_summaries.append({
+                "step": step_index,
+                "video_sigma": video_sigma_value,
+                "video_sigma_next": video_sigma_next,
+                "audio_sigma": audio_sigma_value,
+                "audio_sigma_next": audio_sigma_next,
+                "finite": step_finite, "video_audio_updated": step_changed,
                                    "checksum": round(step_checksum, 6)})
             del video, audio, video_velocity_tokens, audio_velocity_tokens
             del video_velocity, audio_velocity, video_x0, audio_x0
@@ -577,8 +584,8 @@ def _execute(args, progress_callback=None):
                     + (video_clean + video_sigma_next * video_noise) * (1.0 - video_mask)
                 )
             if context_video_count:
-                video_sample[:, :, :context_video_count].copy_(context_video_clean + sigma_next * context_video_noise)
-                audio_sample[:, :, :context_audio_count].copy_(context_audio_clean + sigma_next * context_audio_noise)
+                video_sample[:, :, :context_video_count].copy_(context_video_clean + video_sigma_next * context_video_noise)
+                audio_sample[:, :, :context_audio_count].copy_(context_audio_clean + audio_sigma_next * context_audio_noise)
             del video_next, audio_next
             torch.cuda.synchronize(device)
             if not finite(video_sample, audio_sample):
@@ -644,7 +651,8 @@ def _execute(args, progress_callback=None):
                 "all_eight_real_adaln_paths", "real_gemma_projection_connector_context",
                 "real_video_audio_output_heads", "real_output_timestep_embeddings",
             ],
-            "sampler": {"steps": steps, "sigma_schedule": list(sigmas),
+            "sampler": {"steps": steps, "video_sigma_schedule": list(video_sigmas),
+                "audio_sigma_schedule": list(audio_sigmas),
                 "canonical_eight_step_schedule": steps == 8,
                 "schedule_method": "piecewise_linear_resample_of_canonical_distilled_schedule",
                 "cfg": False, "norm_eps": norm_eps,
