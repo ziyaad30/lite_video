@@ -1332,3 +1332,16 @@ User result: `no_start_t2v_sixteen_sequential_real_paired_blocks`, status `ok`, 
 Reusable API design decision: make working-set trimming a first-class pipeline setting rather than a test-only behavior. Add `working_set_trim_interval` to `T2VPipelineConfig` (default 7), allow a per-call override, validate positive integer values, and centralize boundary counting in the production paired-block execution loop. Emit progress/telemetry when each trim is invoked. The production Windows `trim_working_set()` remains separate from CUDA cache cleanup. Do not silently disable the trim in the low-VRAM default configuration.
 
 Added `temp_tests/test_no_start_t2v_forty_eight_real_paired_blocks.py` (commit `4e8775e4415e4dedef5cb76e589e389f41ea6401`): full 48-block sequential execution, real GGUF block weights, synthetic contexts, flushed per-block progress, and working-set trim every 7 completed blocks. Awaiting user run.
+
+
+### 2026-12-16 — Full 48-block sequential paired T2V PASS and trim API implementation
+
+User result: `no_start_t2v_48_sequential_real_paired_blocks`, status `ok`, GTX 1650.
+
+- Blocks 0–47 executed sequentially with real GGUF block weights; AV outputs passed forward; all video/audio outputs finite.
+- Output shapes: video `[1,1768,4096]`, audio `[1,101,2048]`. Maximum staged matrix 134,217,728 bytes/block. Peak CUDA allocation 558,110,208 bytes.
+- Working-set trim events after zero-based blocks 6, 13, 20, 27, 34, and 41 (human blocks 7, 14, 21, 28, 35, 42), all invoked successfully. No sampler, ComfyUI imports, or file writes; contexts remain synthetic, not Gemma output.
+
+Reusable API implemented in `pipelines/t2v_pipeline.py`: `T2VPipelineConfig.working_set_trim_interval` defaults to 7; constructor/config and per-call override supported. Only positive integers accepted. Trim cadence counts completed transformer block executions across sampler steps. Every trim produces a flushed `working_set_trim` progress event and is included in result metadata. Keep OS working-set trim separate from CUDA cache cleanup. Implementation commits: `273e6a986db45cc4969ecba1e93222bfc3261691`, `5f07b1ca7fffb094db7b5c12afc26fe38aa7065c`, `7f9b2d9230ef92c6bf5fc72ea812d7cfe3289e59`.
+
+Added CPU-only API contract test `temp_tests/test_t2v_working_set_trim_api.py` (commit `e3e5ecb934e860bc9e71921d7f36366834cd1cd6`), awaiting user result. Test command: `python temp_tests/test_t2v_working_set_trim_api.py`.
