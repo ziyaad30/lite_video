@@ -1290,3 +1290,9 @@ User-run results:
 - Per-block maximum staged matrix: 134,217,728 bytes (128 MiB); peak CUDA allocation: 558,110,208 bytes (~532 MiB).
 - Conditioning contexts remain synthetic shape-valid fixtures, not Gemma output. No sampler, ComfyUI imports, or file writes.
 - Next bounded test: four sequential real paired blocks (0–3), checking finiteness after every block; no sampler/full stack.
+
+
+### 2026-12-16 — Four-block sequential T2V test prepared
+- Added `temp_tests/test_no_start_t2v_four_real_paired_blocks.py`, executing paired blocks 0–3 sequentially and feeding each AV output forward.
+- Checks shapes and finite values after every block; 1 GiB free-VRAM reserve per block.
+- Real GGUF weights; contexts remain synthetic shape-valid fixtures. No sampler, full stack, ComfyUI, or file writes. Awaiting GTX 1650 result.
