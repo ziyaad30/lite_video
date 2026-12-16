@@ -1317,3 +1317,18 @@ User confirmed `no_start_t2v_eight_sequential_real_paired_blocks` PASS: blocks 0
 Important workflow rule: all long-running tests must emit compact, flushed console progress while executing—stage labels, block X/N, block completion, and working-set trim events. Never rely on a final JSON-only result. Updated eight-block test to print progress (commit `7d93d44caa3706411ad5b05cdc8655c5f4f3c1c4`).
 
 Next test is 16 sequential blocks (0–15), with progress and mandatory Windows `trim_working_set()` after block 7 and block 14; script `temp_tests/test_no_start_t2v_sixteen_real_paired_blocks.py`, commit `371007e0b303491a243b5a30207b6b2e67a9abd6`.
+
+
+### 2026-12-16 — Sixteen-block sequential real paired T2V PASS
+
+User result: `no_start_t2v_sixteen_sequential_real_paired_blocks`, status `ok`, GTX 1650.
+
+- Blocks 0–15 executed sequentially with real GGUF weights; AV outputs were passed from each block into the next.
+- All outputs finite; video `[1,1768,4096]`, audio `[1,101,2048]`.
+- Real patchify/AdaLN/block weights and production RoPE; contexts synthetic shape-valid, not Gemma output.
+- Maximum staged matrix per block 134,217,728 bytes; peak CUDA 558,110,208 bytes.
+- Working-set trim events after zero-based blocks 6 and 13 (human blocks 7 and 14), both invoked successfully. No sampler, ComfyUI imports, or file writes.
+
+Reusable API design decision: make working-set trimming a first-class pipeline setting rather than a test-only behavior. Add `working_set_trim_interval` to `T2VPipelineConfig` (default 7), allow a per-call override, validate positive integer values, and centralize boundary counting in the production paired-block execution loop. Emit progress/telemetry when each trim is invoked. The production Windows `trim_working_set()` remains separate from CUDA cache cleanup. Do not silently disable the trim in the low-VRAM default configuration.
+
+Added `temp_tests/test_no_start_t2v_forty_eight_real_paired_blocks.py` (commit `4e8775e4415e4dedef5cb76e589e389f41ea6401`): full 48-block sequential execution, real GGUF block weights, synthetic contexts, flushed per-block progress, and working-set trim every 7 completed blocks. Awaiting user run.
