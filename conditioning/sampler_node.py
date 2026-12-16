@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import json
-import sys
+import logging
 from pathlib import Path
 
 import torch
@@ -149,7 +149,9 @@ class CustomSulphur2Sampler:
                 "elapsed_seconds": round(elapsed, 1),
                 "eta_seconds": eta_seconds,
             }
-            print(json.dumps(console_event, separators=(",", ":")), file=sys.__stdout__, flush=True)
+            logging.getLogger(__name__).info(
+                "%s", json.dumps(console_event, separators=(",", ":"))
+            )
 
         try:
             result = pipeline(
