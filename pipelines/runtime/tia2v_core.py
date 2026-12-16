@@ -228,8 +228,15 @@ def decode_tia2v_video_and_mux(video_latent, args):
                         "height": int(args.height), "fps": float(args.fps),
                         "reference_audio": str(args.audio), "audio_stream": True,
                         "video_stream": True, "audio_is_original_reference": True}
+        import soundfile as sf
+        source, source_rate = sf.read(str(args.audio), dtype="float32", always_2d=True)
+        if source.shape[1] == 1:
+            source = np.repeat(source, 2, axis=1)
+        elif source.shape[1] > 2:
+            source = source[:, :2]
+        audio_cpu = torch.from_numpy(source.T.copy()).unsqueeze(0).contiguous()
         return {"video_vae": {"status": "ok", "shape": expected}, "mux": mux_info,
-                "video": video_cpu}
+                "video": video_cpu, "audio": audio_cpu, "sample_rate": int(source_rate)}
     finally:
         if vae is not None:
             vae.close()
@@ -547,19 +554,20 @@ def run(args):
 
             if not finite(video_next, audio_next, video_x0, audio_x0):
                 raise RuntimeError(f"i2v_sampler_non_finite:step={step_index}")
-            pinned = video_next[:, :, :1]
-            if not torch.equal(pinned, image_latent):
-                max_error = float((pinned.float() - image_latent.float()).abs().max().item())
-                raise RuntimeError(f"conditioned_first_latent_drifted:{max_error}")
-            target_video_changed = not torch.equal(
-                video_next[:, :, 1:], video_sample[:, :, 1:]
-            )
+                if image_latent is not None:
+                pinned = video_next[:, :, :1]
+                if not torch.equal(pinned, image_latent):
+                    max_error = float((pinned.float() - image_latent.float()).abs().max().item())
+                    raise RuntimeError(f"conditioned_first_latent_drifted:{max_error}")
+                target_video_changed = not torch.equal(video_next[:, :, 1:], video_sample[:, :, 1:])
+            else:
+                target_video_changed = not torch.equal(video_next, video_sample)
             audio_changed = not torch.equal(audio_next, audio_sample)
             if not target_video_changed:
                 raise RuntimeError(f"sampler_video_latents_not_updated:step={step_index}")
             step_summaries.append({
                 "step": step_index, "sigma": sigma, "sigma_next": sigma_next,
-                "finite": True, "first_latent_exact": True,
+                "finite": True, "first_latent_exact": (image_latent is not None),
                 "target_video_changed": target_video_changed,
                 "audio_changed": audio_changed,
             })
