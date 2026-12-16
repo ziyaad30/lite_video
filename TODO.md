@@ -740,3 +740,11 @@ No further I2V architecture change is needed. Keep I2V on the current masked pat
 - [x] Make trimming best-effort so an API failure never prevents generation; report the result in sampler diagnostics.
 - [ ] User-run Windows test: compare process/system RAM immediately before sampler start and during initial block execution; confirm T2V and I2V remain unchanged.
 - Note: this trims reclaimable process working-set pages; it does not unload ComfyUI-managed VAEs or guarantee that their backing memory is freed. It may cause later page-ins if those CPU-resident models are reused.
+
+
+## Standalone I2V parity tests — 2026-12-16
+
+- [ ] Run `python temp_tests\\test_i2v_preprocess_parity.py "D:\\path\\to\\reference.png"` from the repository root.
+- [ ] Confirm standalone PIL preprocessing matches the ComfyUI Scalerack IMAGE-node path at the default 544×256 target (maximum absolute pixel difference ≤ 1/255).
+- [ ] If parity passes, add focused tests for `LTXVImgToVideoInplace` video-latent construction and `LTXVEmptyLatentAudio` audio-latent construction.
+- Scope: no reference WAV, audio mask, sampler, model loading, CUDA, or latent disk writes in this first test.
