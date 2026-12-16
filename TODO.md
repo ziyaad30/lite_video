@@ -706,3 +706,10 @@
 - [x] Mirror every completed transformer block-step pair to ComfyUI's console as compact JSON.
 - [x] Include completed/total pairs, percentage, current step, last block, elapsed time, and ETA.
 - [ ] Verify console output and ETA behavior during a local ComfyUI sampler run.
+
+
+### 2026-12-16 — Sampler progress uses ComfyUI logging
+
+- Replaced the direct `sys.__stdout__` write with `logging.getLogger(__name__).info(...)` in `conditioning/sampler_node.py`.
+- Progress JSON records now go through Python's configured logging handlers and propagate to ComfyUI's root logging configuration, instead of bypassing it to the launching terminal (such as PyCharm).
+- This is a source-level change. Verify on the next local run that records appear in the ComfyUI console; no local runtime is available in this editing session.
