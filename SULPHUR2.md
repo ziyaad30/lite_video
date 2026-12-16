@@ -1244,3 +1244,12 @@ Added `temp_tests/test_no_start_t2v_four_real_paired_blocks.py`. It executes pro
 - Added `use_cache=False` support to `run_conditioning_isolated()` so a conditioning validation can prove it executed the real Gemma GGUF + connector path rather than loading cached embeddings (commit `6b3d9fd400c748be94cddec866cd8cbc43e71ee4`).
 - Added `temp_tests/test_no_start_t2v_real_gemma_conditioning.py` (commit `bfcfa95473d15500e8e556de3d68ec0099ff078a`). It runs the real conditioning worker in an isolated process, validates finite CPU float32 `[1,1024,6144]`, boolean all-valid mask `[1,1024]`, split video `[1,1024,4096]` and audio `[1,1024,2048]` contexts, and verifies `llama_cpp` did not leak into the parent. No transformer blocks, sampler, or output files. Awaiting GTX 1650 run.
 - Next after pass: integrate real Gemma context into the existing 48-block path, initially one transformer block to isolate context semantics, then expand to full stack and sampler.
+
+
+### Real Gemma conditioning validation — PASS
+- Test: `no_start_t2v_real_gemma_conditioning`.
+- Conditioning generated from the real Gemma GGUF and connector; cache bypassed.
+- Combined context `[1,1024,6144]` float32; video context `[1,1024,4096]`; audio context `[1,1024,2048]`; mask `[1,1024]`, all valid; context finite.
+- Conditioning ran in a CUDA child process which exited cleanly; `llama_cpp` absent from parent process.
+- Zero transformer blocks and no sampler; no files written.
+- Result: PASS. Next integration boundary is feeding this real conditioning into the production 48-block paired transformer path.
