@@ -1145,3 +1145,15 @@ User ran `temp_tests/test_no_start_t2v_first_block_input_boundary.py`: status `o
 
 ### Single real paired transformer block test prepared (2026-12-16)
 Extended `temp_tests/test_no_start_t2v_first_block_input_boundary.py` to execute exactly block 0 through production `sequential_paired_stream.execute_block`, after constructing and validating the same real-GGUF patchify/AdaLN inputs and production RoPE. It loads real block-0 GGUF attention/FFN/modulation weights and runs the paired video/audio forward. Conditioning contexts remain synthetic shape-valid tensors (not Gemma output). No sampler or additional transformer blocks are executed. A 1 GB free-VRAM safety reserve is enforced before block execution. Awaiting GTX 1650 run.
+
+
+### No-start T2V single real paired transformer block — PASS on GTX 1650 (2026-12-16)
+
+User ran the updated `temp_tests/test_no_start_t2v_first_block_input_boundary.py`: status `ok`, test `no_start_t2v_single_real_paired_block`.
+- Executed exactly paired transformer block 0 using real GGUF block weights, real patchify/AdaLN inputs, six block-0 tables, and production RoPE.
+- Video output [1,1768,4096], audio output [1,101,2048]; both finite.
+- Text-conditioning contexts remain synthetic shape-valid tensors, not Gemma output.
+- Maximum staged matrix 134,217,728 bytes (128 MiB); peak CUDA allocation 543,213,056 bytes (~518 MiB).
+- No sampler, no other transformer blocks, no ComfyUI imports, and no file writes.
+
+Next bounded validation: execute two sequential real paired blocks (0 then 1), feeding block-0 outputs into block 1. Keep synthetic conditioning explicit; do not run the full stack or sampler.
