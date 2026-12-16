@@ -924,3 +924,6 @@ Settings audit: `management/settings.py:LTX_GGUF` already resolves to `models/di
 - [x] Final latents finite: video `[1,128,13,8,17]`, audio `[1,8,101,16]`; peak CUDA 542,465,536 bytes; elapsed 317.245 seconds.
 - [x] Working-set trim every 7 blocks, all invoked after 7, 14, 21, 28, 35, 42. No VAE decode or file writes.
 - [ ] Validate VAE decode/output from the real sampled video/audio latents; keep no-start/no-reference-audio scope and preserve live progress/memory cleanup.
+
+
+- [ ] Run `python temp_tests\\test_no_start_t2v_real_gemma_vae_decode.py`: real Gemma conditioning + 48 paired blocks + one sampler step + video/audio VAE decode. Validate finite decoded outputs and expected video/audio shapes. Do not write media or latent files.
