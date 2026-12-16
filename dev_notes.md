@@ -1169,3 +1169,9 @@ User-run results:
 - No ComfyUI imports, CUDA, VAE weight loading, or file writes.
 - This closes the third isolated no-reference I2V input check; next combine preprocessing, video latent insertion/mask, and empty audio latent construction into one input-contract test, without running the sampler.
 - Audited `management/settings.py`: `LTX_GGUF` already targets the required Sulphur 2 GGUF filename. No settings edit needed.
+
+
+### 2026-12-16 — Combined no-reference I2V input-contract test added
+- Added `temp_tests/test_i2v_no_ref_input_contract.py` (commit `f1e563d7996844fa5a910154ae72447408529f0f`).
+- Combines the passing image preprocessing, video latent/mask, and empty audio latent checks into one run. Uses the same reference image and configured VAE metadata; no VAE weights, CUDA, sampler, ComfyUI imports, or file writes.
+- Awaiting user result. This remains input preparation only, not a generation test.
