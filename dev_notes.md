@@ -1162,3 +1162,10 @@ User-run results:
 - Next: empty audio latent parity, then combined no-reference I2V input preparation. Reference audio remains Phase 2.
 
 - Empty-audio parity test first run failed before assertions: `inspect_t2v_latent_geometry.py` used `from ...management.settings` despite being imported as top-level `pipelines.runtime...`. Replaced with `from management.settings`; repo root is added to `sys.path` by the test. Fix commit `0cc07f3b03d628b1c78ffa7871bec17c8fd4edb6`. Awaiting user rerun.
+
+
+### 2026-12-16 — Standalone empty-audio latent parity passed
+- User's CPU-only test confirms the empty audio latent shape equals geometry: `[1,8,101,16]` for 97 frames at 24 FPS; values are finite and zero-filled, dtype `torch.float32`, device CPU.
+- No ComfyUI imports, CUDA, VAE weight loading, or file writes.
+- This closes the third isolated no-reference I2V input check; next combine preprocessing, video latent insertion/mask, and empty audio latent construction into one input-contract test, without running the sampler.
+- Audited `management/settings.py`: `LTX_GGUF` already targets the required Sulphur 2 GGUF filename. No settings edit needed.
