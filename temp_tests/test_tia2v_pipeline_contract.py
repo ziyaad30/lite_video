@@ -4,6 +4,7 @@ from __future__ import annotations
 import inspect
 import json
 import tempfile
+from pathlib import Path
 
 import numpy as np
 import soundfile as sf
@@ -54,12 +55,13 @@ def main():
         else:
             raise AssertionError(f"invalid_constructor_trim_interval_accepted:{value!r}")
 
-    with tempfile.NamedTemporaryFile(suffix=".wav") as handle:
-        sf.write(handle.name, np.zeros(16000, dtype=np.float32), 16000)
+    with tempfile.TemporaryDirectory() as temp_dir:
+        audio_path = Path(temp_dir) / "contract.wav"
+        sf.write(str(audio_path), np.zeros(16000, dtype=np.float32), 16000)
         for steps in (0, -1):
             pipeline = TIA2VPipeline(TIA2VPipelineConfig(num_inference_steps=steps))
             try:
-                pipeline("test prompt", handle.name)
+                pipeline("test prompt", audio_path)
             except ValueError as exc:
                 assert "num_inference_steps_must_be_positive_integer" in str(exc)
             else:
