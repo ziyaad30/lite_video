@@ -18,6 +18,14 @@ import torch
 import scalerack
 from PIL import Image
 
+# When executed as `python temp_tests\\script.py`, Python puts temp_tests/
+# rather than the repository root on sys.path. Add the project root so the
+# standalone package imports resolve regardless of the caller's working dir.
+import sys
+REPO_ROOT = Path(__file__).resolve().parents[1]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
 from pipelines.runtime.i2v_preprocess import preprocess_reference_image
 
 
