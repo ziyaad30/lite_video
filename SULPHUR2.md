@@ -1087,3 +1087,8 @@ Extracted the existing no-start initialization into `pipelines/runtime/t2v_laten
 ### Actual no-start T2V seeded noise initialization — PASS (2026-12-16)
 
 User ran `temp_tests/test_no_start_t2v_noise_init.py`: status `ok`; video `[1,128,13,8,17]`, audio `[1,8,101,16]`, mask `[1,1,13,8,17]`; mask all ones; seeded outputs reproducible; both noise tensors finite/nonzero; CPU float32. No CUDA, ComfyUI imports, model loads, or file writes. This validates the exact extracted runtime initializer only, not projection or transformer/sampler execution.
+
+
+### No-start T2V real patchify projection test added
+
+Added `temp_tests/test_no_start_t2v_real_projection.py`. It uses the exact shared no-start noise initializer, 97-frame 544×256 VAE-derived geometry, actual GGUF patchify projection weights, production `project()` implementation, and production latent-to-token reshape order. It checks video/audio token counts, hidden widths (4096/2048), finite outputs, and all-ones video mask. Uses CUDA FP16 to match the runtime projection path; does not load transformer blocks or invoke the sampler. No ComfyUI imports or output files. Awaiting user run.
