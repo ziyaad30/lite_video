@@ -214,6 +214,7 @@
     } catch (error) {
       stopPolling();
       generateButton.disabled = false;
+      cancelButton.disabled = true;
       generateButton.querySelector("span:nth-child(2)").textContent = "Generate video";
       setStatus("error", "CONNECTION LOST");
       showError(error.message);
