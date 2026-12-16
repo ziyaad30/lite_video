@@ -1129,3 +1129,15 @@ python temp_tests\\test_no_start_t2v_first_block_input_boundary.py
 
 ### Standalone import-path correction (2026-12-16)
 The first-block boundary test exposed another root-level relative import that cannot resolve when scripts are launched from the repository root: `pipelines/runtime/adaln_timestep.py` imported `...management.settings`. Changed it to `management.settings`. Also corrected the equivalent `..management.settings` import in `pipelines/t2v_pipeline.py`, which the boundary test imports for production AdaLN helpers. Audited the other modules imported by this test; their remaining relative imports are package-local (for example `.runtime` / `.video_attn1`) and valid. No model or sampler logic changed.
+
+
+### No-start first transformer-block input boundary — PASS on GTX 1650 (2026-12-16)
+
+User ran `temp_tests/test_no_start_t2v_first_block_input_boundary.py`: status `ok`.
+- 97 frames @24 FPS, 544×256; 1,768 video tokens and 101 audio tokens.
+- Real GGUF patchify projections and AdaLN; all six block-0 modulation tables verified; production RoPE generated.
+- First-block tensors all finite with expected shapes: video [1,1768,4096], audio [1,101,2048], video context [1,1024,4096], audio context [1,1024,2048], video AdaLN [1,1768,9,4096], audio AdaLN [1,101,9,2048], video AV AdaLN [1,1768,16384], audio AV AdaLN [1,1,8192], video prompt AdaLN [1,1,2,4096], audio prompt AdaLN [1,1,2,2048].
+- Conditioning context is synthetic shape-valid input, not Gemma output.
+- Peak CUDA allocation 589,608,448 bytes (~562.3 MiB).
+- No transformer block loaded or executed; no sampler, ComfyUI import, or file writes.
+- Next: load only transformer block 0 weights and execute exactly one real paired video/audio block forward with these synthetic contexts. Do not run the 48-block stack or full sampler.
