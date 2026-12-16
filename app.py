@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import math
 import random
 import secrets
@@ -23,6 +24,9 @@ OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
 app = Flask(__name__)
+
+# Keep Werkzeug warnings/errors, but silence repetitive HTTP access logs.
+logging.getLogger("werkzeug").setLevel(logging.WARNING)
 app.config["MAX_CONTENT_LENGTH"] = 16 * 1024 * 1024
 app.config["JSON_SORT_KEYS"] = False
 
