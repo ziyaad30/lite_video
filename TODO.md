@@ -917,3 +917,10 @@ Settings audit: `management/settings.py:LTX_GGUF` already resolves to `models/di
 
 
 - [ ] Run `python temp_tests\\test_no_start_t2v_real_gemma_full_sampler.py`: pipeline-owned real Gemma conditioning, all 48 paired transformer blocks, one denoising step, finite updated video/audio latents, and working-set trims every 7 blocks. Keep no-start/no-reference-audio scope; VAE decode and file writes disabled.
+
+
+- [x] Run `no_start_t2v_real_gemma_full_sampler`: real pipeline-owned Gemma GGUF + connector context `[1,1024,6144]`; isolated worker exited before transformer and no `llama_cpp` leakage.
+- [x] Execute all 48 real paired transformer blocks for one sampler step (48 block-step pairs); both video/audio latents updated and finite.
+- [x] Final latents finite: video `[1,128,13,8,17]`, audio `[1,8,101,16]`; peak CUDA 542,465,536 bytes; elapsed 317.245 seconds.
+- [x] Working-set trim every 7 blocks, all invoked after 7, 14, 21, 28, 35, 42. No VAE decode or file writes.
+- [ ] Validate VAE decode/output from the real sampled video/audio latents; keep no-start/no-reference-audio scope and preserve live progress/memory cleanup.
