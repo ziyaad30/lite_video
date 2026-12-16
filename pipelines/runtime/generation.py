@@ -148,6 +148,27 @@ def make_sigma_schedule(steps):
         np.asarray(BASE_SIGMAS, dtype=np.float64),
     ))
 
+def make_ltx_sigma_schedule(steps, video_tokens, max_shift=4.0, base_shift=1.5, terminal=0.1):
+    """Match ComfyUI's native LTXVScheduler for externally conditioned I2V."""
+    if isinstance(steps, bool) or int(steps) != steps or steps <= 0:
+        raise ValueError("steps_must_be_positive_integer")
+    if isinstance(video_tokens, bool) or int(video_tokens) != video_tokens or video_tokens <= 0:
+        raise ValueError("video_tokens_must_be_positive_integer")
+    if not 0.0 <= float(terminal) < 1.0:
+        raise ValueError("terminal_must_be_between_zero_and_one")
+    slope = (float(max_shift) - float(base_shift)) / (4096.0 - 1024.0)
+    shift = int(video_tokens) * slope + (float(base_shift) - slope * 1024.0)
+    base = np.linspace(1.0, 0.0, int(steps) + 1, dtype=np.float64)
+    nonzero = base != 0.0
+    base[nonzero] = np.exp(shift) / (
+        np.exp(shift) + (1.0 / base[nonzero] - 1.0)
+    )
+    values = base[nonzero]
+    one_minus = 1.0 - values
+    scale = one_minus[-1] / (1.0 - float(terminal))
+    base[nonzero] = 1.0 - one_minus / scale
+    return tuple(float(v) for v in base)
+
 
 def output_timestep_embedding(tensors, prefix, width, timestep):
     embedded = adaln.sinusoidal_timestep(timestep)
