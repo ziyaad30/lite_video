@@ -992,4 +992,10 @@ User-run ComfyUI generation tests passed after the I2V sampling correction:
 - T2V: perfect result in the follow-up regression test.
 
 This confirms both ComfyUI generation modes on the user's machine. The I2V result also confirms that the current masked I2V path in `pipelines/t2v_pipeline.py` works with the supplied video latents from `LTXVImgToVideoInplace` and the reference-audio path. Keep the current shared ComfyUI pipeline architecture; do not route I2V to standalone `i2v_core.py` unless a future regression justifies that change. The standalone reference branch remains untouched.
+## 2026-12-16 — One-time working-set trim before ComfyUI sampling
 
+- Added a single best-effort Python garbage collection and Windows `psapi.EmptyWorkingSet` call at the beginning of `CustomSulphur2Sampler.sample`, after upstream conditioning has completed and before sampler setup/block execution.
+- The trim is performed once per sampler invocation; the existing every-7-block trim behaviour inside the streamed transformer path is unchanged.
+- The operation does not unload ComfyUI's audio/video VAEs, clear CUDA cache, alter latents/conditioning, or change transformer execution. It only asks Windows to trim reclaimable pages from the ComfyUI process working set.
+- The sampler continues if the Windows trim API is unavailable or fails; its result is included in final diagnostics as `working_set_trim_before_sampling`.
+- Source-level change only. Validate on Windows by comparing RAM immediately before sampler start and during the first blocks; no local ComfyUI runtime test was run here.
