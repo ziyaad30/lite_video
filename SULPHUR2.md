@@ -1328,3 +1328,8 @@ Added the separate public API `pipelines/tia2v_pipeline.py` and isolated runtime
 
 
 Integration harness added: `temp_tests/test_tia2v_real_gemma_mux.py`. It uses the previously supplied `start_frame.png`, `output.wav`, prompt “The woman speaks with basic hand gestures.”, 544×256, 24 FPS, and 2 steps (the prior successful audio-reference setting). It checks full 48-block execution, working-set trims, reference-latent restoration, original-WAV mux, and FFmpeg decode of both streams. Run only after the CPU contract test passes.
+
+
+### TIA2V first contract-test failure — indentation fixed
+
+The first local API contract-test run stopped at import time with an `IndentationError` in `pipelines/runtime/tia2v_core.py` around the optional-image pinning check (the check had been accidentally nested beneath the non-finite error branch). Corrected the sampler block so the finite check, optional first-latent pin validation, and no-image video-change check are at the correct sibling indentation levels. Commit: `53187127fd6de73608783352e2a1e5fa8bd8e366`. The contract test has not yet been rerun; do not mark it passed.
