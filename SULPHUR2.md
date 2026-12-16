@@ -1167,3 +1167,15 @@ Run:
 ```bat
 python temp_tests\\test_no_start_t2v_two_real_paired_blocks.py
 ```
+
+
+### No-start T2V two sequential real paired blocks — PASS on GTX 1650 (2026-12-16)
+
+User ran `temp_tests/test_no_start_t2v_two_real_paired_blocks.py`: status `ok`.
+- Blocks 0 then 1 executed sequentially with real GGUF weights; block-0 AV outputs were passed into block 1.
+- Final video [1,1768,4096] and audio [1,101,2048] outputs were finite.
+- Each block's largest staged matrix: 134,217,728 bytes (128 MiB); peak CUDA allocation: 558,110,208 bytes (~532 MiB).
+- Conditioning contexts remain synthetic shape-valid tensors, not Gemma output.
+- No sampler, ComfyUI imports, or file writes.
+
+Next: validate four sequential paired blocks (0–3), checking finite AV outputs after each block and retaining the 1 GiB free-VRAM safety reserve. Still no sampler or full-stack execution.
