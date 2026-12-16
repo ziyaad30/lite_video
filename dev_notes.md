@@ -1408,3 +1408,16 @@ The initial I2V test run failed before execution because `pipelines/i2v_pipeline
 ### 2026-12-16 — I2V configurable working-set trim implementation
 
 Added the T2V-equivalent reusable trim setting to I2V. I2VPipelineConfig.working_set_trim_interval defaults to 7; config/constructor and per-call overrides are supported and strictly validated as positive integers. The I2V runtime now counts completed transformer block executions across all sampler steps, calls trim_working_set() at the configured cadence, raises on Windows trim failure, emits flushed working_set_trim progress events, and returns interval/event/support metadata. This is process working-set trimming, not a replacement for CUDA cache cleanup. Added CPU-only API contract test temp_tests/test_i2v_working_set_trim_api.py. Awaiting user test and full I2V rerun.
+
+
+### 2026-12-16 — TIA2V reference-audio implementation
+
+Created a separate callable API in `pipelines/tia2v_pipeline.py` and its runtime in `pipelines/runtime/tia2v_core.py`. No edits were made to `pipelines/t2v_pipeline.py` or `pipelines/i2v_pipeline.py`.
+
+The TIA2V contract is intentionally different from T2V/I2V: the source WAV is the duration authority and the final output audio. The Audio VAE encodes the WAV for transformer conditioning. The reference latent is paired with one fixed noise tensor; every sampler step restores `reference_latent + sigma_next * fixed_noise`, with zero audio denoise-mask timestep/AdaLN. The final sigma is zero, so the final reference latent must equal the encoded latent exactly. The model's audio velocity remains diagnostic and is not substituted for the source audio. Final MP4 mux uses the original WAV directly.
+
+The image argument is optional. If supplied, the first video latent is pinned using the existing standalone I2V semantics. If omitted, the full video latent is denoised with no image-conditioned token prefix. Default frame count is selected from audio duration and FPS using the nearest valid causal frame count `9 + 8k`; the WAV itself is not truncated to that video frame count during mux.
+
+The new API exposes `working_set_trim_interval=7`, positive-integer validation, optional per-call override, cancellation/progress callbacks, LoRA options, and optional configured maximum audio duration. The core emits flushed stage/block/trim progress and does not import ComfyUI or write intermediate latents.
+
+Added `temp_tests/test_tia2v_pipeline_contract.py` for CPU-only public API checks. It is pending execution. Full runtime remains unvalidated until the real audio-reference end-to-end test passes. First regression should reproduce the previously passed 3.12-second `output.wav` case at 2 sampler steps; no step count is hard-coded into the pipeline.
