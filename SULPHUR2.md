@@ -1193,3 +1193,11 @@ Added `temp_tests/test_no_start_t2v_four_real_paired_blocks.py`. It executes pro
 - No sampler, ComfyUI imports, or file writes.
 - **Mandatory memory rule:** retain Windows process working-set trimming via `trim_working_set` every 7 transformer blocks. This is beneficial working-set management, not CUDA cache cleanup; do not remove it or replace it with `empty_cache()`. The next multi-block test must preserve this cadence. The four-block test does not reach the first trim boundary.
 - Next bounded validation: execute blocks 0–7 sequentially with the working-set trim after block 7; report that the trim was actually invoked and whether execution continues with finite outputs.
+
+
+### 2026-12-16 — Eight-block sequential T2V test prepared; trim boundary included
+
+- Added `temp_tests/test_no_start_t2v_eight_real_paired_blocks.py` (commit `2c80610b719db0c86cb409da72e445d469d43a03`).
+- Executes real paired blocks 0–7 sequentially, passing each AV output forward; uses real GGUF weights, actual no-start noise/projection/AdaLN/RoPE, and synthetic shape-valid contexts (not Gemma output).
+- Performs GC/CUDA cache cleanup at block boundaries and explicitly invokes production Windows `trim_working_set()` immediately after the seventh completed block. On Windows, a missing trim invocation fails the test. Reports trim result, per-block staged matrix bytes, and peak CUDA allocation.
+- 1 GiB free-VRAM safety reserve per block. No sampler, ComfyUI imports, or file writes. Awaiting user run.
