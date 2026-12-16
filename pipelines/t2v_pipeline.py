@@ -23,7 +23,7 @@ from gguf import GGUFReader
 from ..management.settings import LTX_GGUF, GEMMA_GGUF, CONNECTOR_PROJECTION, VIDEO_VAE, AUDIO_VAE
 from .runtime.generation import (
     DEFAULT_BLOCKS, _ffmpeg_executable, run_conditioning_isolated,
-    parse_blocks, make_sigma_schedule, output_timestep_embedding,
+    parse_blocks, make_sigma_schedule, make_ltx_sigma_schedule, output_timestep_embedding,
     output_head, decode_latents,
 )
 from .runtime.inspect_t2v_latent_geometry import build_geometry, checkpoint_config
@@ -188,7 +188,6 @@ def _execute(args, progress_callback=None):
             if encoder_check.returncode != 0 or "libx264" not in encoder_check.stdout:
                 raise RuntimeError("ffmpeg_libx264_encoder_unavailable")
         blocks = parse_blocks(args.blocks)
-        sigmas = make_sigma_schedule(steps)
         torch.manual_seed(args.seed)
         gc.collect()
 
@@ -263,6 +262,10 @@ def _execute(args, progress_callback=None):
             if frames_count < 9 or (frames_count - 9) % 8:
                 raise ValueError("video_latent_temporal_length_must_map_to_9_plus_8k_frames")
             video_tokens, audio_tokens = int(np.prod(video_shape[2:])), int(audio_shape[2])
+        # ComfyUI's official Sulphur 2 I2V workflow uses the native LTXV
+        # shifted sigma schedule. Keep the established T2V schedule unchanged.
+        sigmas = (make_ltx_sigma_schedule(steps, video_tokens)
+                  if args.video_noise_mask is not None else make_sigma_schedule(steps))
         tensors = index_tensors(reader)
         adaln.DEVICE, adaln.DTYPE = device, dtype
 
@@ -481,8 +484,29 @@ def _execute(args, progress_callback=None):
                 raise RuntimeError(f"output_unpatchify_shape_mismatch:step={step_index}")
             video_x0 = video_sample - sigma * video_velocity
             audio_x0 = audio_sample - sigma * audio_velocity
-            video_next = video_sample + ((video_sample - video_x0) / sigma) * (sigma_next - sigma)
-            audio_next = audio_sample + ((audio_sample - audio_x0) / sigma) * (sigma_next - sigma)
+            video_derivative = (video_sample - video_x0) / sigma
+            audio_derivative = (audio_sample - audio_x0) / sigma
+            if video_mask is not None:
+                # Match ComfyUI's euler_ancestral_cfg_pp I2V sampling path.
+                sigma_next_sq = sigma_next * sigma_next
+                sigma_up = min(
+                    sigma_next,
+                    float(np.sqrt(max(0.0, sigma_next_sq * (sigma * sigma - sigma_next_sq)
+                                      / (sigma * sigma)))),
+                )
+                sigma_down = float(np.sqrt(max(0.0, sigma_next_sq - sigma_up * sigma_up)))
+                if sigma_up > 0.0:
+                    video_ancestral_noise = torch.randn_like(video_sample)
+                    audio_ancestral_noise = torch.randn_like(audio_sample)
+                else:
+                    video_ancestral_noise = audio_ancestral_noise = 0.0
+                video_next = (video_sample + video_derivative * (sigma_down - sigma)
+                              + video_ancestral_noise * sigma_up)
+                audio_next = (audio_sample + audio_derivative * (sigma_down - sigma)
+                              + audio_ancestral_noise * sigma_up)
+            else:
+                video_next = video_sample + video_derivative * (sigma_next - sigma)
+                audio_next = audio_sample + audio_derivative * (sigma_next - sigma)
             step_finite = finite(video_velocity, audio_velocity, video_x0, audio_x0, video_next, audio_next)
             if not step_finite:
                 raise RuntimeError(f"denoising_step_non_finite:{step_index}")
