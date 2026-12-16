@@ -936,3 +936,10 @@ Settings audit: `management/settings.py:LTX_GGUF` already resolves to `models/di
 
 
 - [x] Validate complete no-start T2V MP4 export. PASS (2026-12-16): real Gemma + 48 blocks + 1 sampler step + both standalone VAEs; H.264 video 97 frames at 544×256 / 24 FPS; AAC stereo 48 kHz, 192,480 samples; final MP4 2,580,835 bytes; FFmpeg decoded both streams; peak CUDA 542,465,536 bytes; 285.69 s; no latent files written. Next: prepare the separate I2V test using the user's source image path and prompt.
+
+
+## 2026-12-16 — Real-image I2V integration test prepared
+
+- [ ] Run `python temp_tests\\test_i2v_real_gemma_mux.py` using `C:\\Users\\User\\PycharmProjects\\WAN_VIDEO\\frames\\Testing\\start_frame.png` and the user-supplied dialogue/giggle prompt.
+- Test settings: 544×256, 97 frames at 24 FPS, 4 sampler steps; no reference audio; pipeline-owned real Gemma + connector; 48 paired AV blocks; standalone video/audio VAE decode; production MP4 mux to `outputs/i2v_start_frame_test.mp4`.
+- Validate image encode geometry, exact first-latent pinning after every sampler step, both MP4 streams and FFmpeg decode, and no latent-file writes. Test commit `e3988bda50304b49ebe37be5c476c3be1cac7f5e`.
