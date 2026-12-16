@@ -811,3 +811,12 @@ Settings audit: `management/settings.py:LTX_GGUF` already resolves to `models/di
 
 - [x] Fix `transformer_input_projection.py` package-relative imports for direct standalone test execution; use absolute repository-root imports.
 - [ ] Rerun `python temp_tests\\test_no_start_t2v_real_projection.py`.
+
+
+### No-start T2V projection — PASS (2026-12-16)
+- [x] Run `temp_tests/test_no_start_t2v_real_projection.py` on the GTX 1650.
+- [x] Verify production latent reshape and real Sulphur GGUF video/audio patchify projections.
+- [x] Confirm video [1,1768,128] → [1,1768,4096] and audio [1,101,128] → [1,101,2048], finite FP16 outputs; peak CUDA 61,575,680 bytes.
+- [x] Confirm no transformer blocks, sampler, ComfyUI imports, or file writes.
+- [ ] Validate exact first transformer-block input preparation/handoff with real projected AV hidden states and conditioning inputs; do not execute the full 48-block stack.
+- [ ] After the first-block boundary passes, execute one real transformer block only, with strict VRAM cleanup/finite checks, before attempting multi-block denoising.
