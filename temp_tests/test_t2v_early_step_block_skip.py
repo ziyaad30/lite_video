@@ -134,7 +134,7 @@ def main():
         height=256,
         num_frames=97,
         frame_rate=24.0,
-        num_inference_steps=3,
+        num_inference_steps=4,
         working_set_trim_interval=7,
     )
     pipeline = T2VPipeline(config)
@@ -181,7 +181,7 @@ def main():
     if not conditioning.get("llama_cpp_absent_in_transformer_process"):
         raise RuntimeError("llama_cpp_leaked_into_transformer_process")
     if result["sampler"]["steps"] != 4:
-        raise RuntimeError("sampler_did_not_run_three_steps")
+        raise RuntimeError("sampler_did_not_run_four_steps")
     if not result["sampler"]["all_steps_finite"] or not result[
         "sampler"
     ]["all_steps_updated_both_modalities"]:
