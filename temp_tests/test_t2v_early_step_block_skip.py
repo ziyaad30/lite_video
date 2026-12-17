@@ -36,15 +36,27 @@ SKIPPED_BLOCKS = {5, 11, 17, 23, 29, 35, 41, 47}
 EXPECTED_EXECUTED_PER_STEP = [40, 40, 48]
 
 
+def _format_duration(seconds):
+    seconds = max(0, int(seconds))
+    hours, remainder = divmod(seconds, 3600)
+    minutes, seconds = divmod(remainder, 60)
+    return f"{hours:02d}:{minutes:02d}:{seconds:02d}"
+
+
 def progress(event):
     kind = event.get("event")
     if kind == "stage":
         print(f"[stage] {event.get('stage')}", flush=True)
     elif kind == "block_progress":
+        elapsed = float(event.get("elapsed_seconds") or 0.0)
+        completed = int(event.get("completed_pairs") or 0)
+        total = int(event.get("total_pairs") or 0)
+        eta = (elapsed * (total - completed) / completed) if completed > 0 else 0.0
         print(
             f"[step {event.get('step')}/{event.get('steps')}] "
             f"block {event.get('completed_blocks')}/{event.get('total_blocks')} "
-            f"(global {event.get('completed_pairs')}/{event.get('total_pairs')})",
+            f"(global {completed}/{total}) | "
+            f"elapsed {_format_duration(elapsed)} | ETA {_format_duration(eta)}",
             flush=True,
         )
     elif kind == "working_set_trim":
