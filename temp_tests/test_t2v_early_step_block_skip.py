@@ -28,7 +28,7 @@ from management.settings import (
 from pipelines.t2v_pipeline import T2VPipeline, T2VPipelineConfig
 from pipelines.runtime.generation import _ffmpeg_executable
 
-PROMPT = "A red fox walking through a quiet snowy forest at sunrise."
+PROMPT = "The woman says 'Hey I'm gonna let you in on a secret okay.'"
 OUTPUT = ROOT / "outputs" / "t2v_early_step_block_skip_b.mp4"
 
 # Zero-based block indices: eight evenly distributed blocks across the stack.
