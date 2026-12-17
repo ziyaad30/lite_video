@@ -5,7 +5,10 @@ wrapper around execute_block. Skipped blocks pass their video/audio hidden
 states through unchanged. Steps 1-2 execute 40 real blocks each; step 3
 executes all 48. The wrapper is always restored, including on exceptions.
 """
-\n# STOP: Read TODO.md and dev_notes.md before editing this project.\n\nfrom __future__ import annotations
+
+# STOP: Read TODO.md and dev_notes.md before editing this project.
+
+from __future__ import annotations
 
 import json
 import sys
