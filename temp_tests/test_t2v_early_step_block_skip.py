@@ -1,9 +1,9 @@
-"""Experiment B: T2V with eight evenly spaced blocks bypassed in steps 1 and 2.
+"""Experiment B: four-step T2V; eight evenly spaced blocks bypassed in steps 1 and 2.
 
 Uses the production T2VPipeline unchanged except for a temporary, test-local
 wrapper around execute_block. Skipped blocks pass their video/audio hidden
-states through unchanged. Steps 1-2 execute 40 real blocks each; step 3
-executes all 48. The wrapper is always restored, including on exceptions.
+states through unchanged. Steps 1-2 execute 40 real blocks each; steps 3-4
+execute all 48. The wrapper is always restored, including on exceptions.
 """
 
 # STOP: Read TODO.md and dev_notes.md before editing this project.
@@ -29,11 +29,11 @@ from pipelines.t2v_pipeline import T2VPipeline, T2VPipelineConfig
 from pipelines.runtime.generation import _ffmpeg_executable
 
 PROMPT = "The woman says 'Hey I'm gonna let you in on a secret okay.'"
-OUTPUT = ROOT / "outputs" / "t2v_early_step_block_skip_b.mp4"
+OUTPUT = ROOT / "outputs" / "t2v_early_step_block_skip_b_4step.mp4"
 
 # Zero-based block indices: eight evenly distributed blocks across the stack.
 SKIPPED_BLOCKS = {5, 11, 17, 23, 29, 35, 41, 47}
-EXPECTED_EXECUTED_PER_STEP = [40, 40, 48]
+EXPECTED_EXECUTED_PER_STEP = [40, 40, 48, 48]
 
 
 def _format_duration(seconds):
@@ -72,8 +72,8 @@ def install_test_local_block_skip():
     original = t2v_module.execute_block
     state = {
         "step": 0,
-        "executed": [0, 0, 0],
-        "skipped": [[], [], []],
+        "executed": [0, 0, 0, 0],
+        "skipped": [[], [], [], []],
         "step_started": None,
         "step_seconds": [],
     }
@@ -82,18 +82,18 @@ def install_test_local_block_skip():
         # Production iterates block IDs in ascending order, starting at zero.
         if block == 0:
             state["step"] += 1
-            if state["step"] > 3:
+            if state["step"] > 4:
                 raise RuntimeError("unexpected_sampler_step_count")
             state["step_started"] = time.perf_counter()
 
         step_index = state["step"] - 1
-        if step_index < 0 or step_index >= 3:
+        if step_index < 0 or step_index >= 4:
             raise RuntimeError(f"invalid_step_for_block:{block}")
 
         if step_index in (0, 1) and block in SKIPPED_BLOCKS:
             state["skipped"][step_index].append(block)
             print(
-                f"[block-skip] step={state['step']}/3 "
+                f"[block-skip] step={state['step']}/4 "
                 f"block={block + 1}/48 bypassed (hidden states passed through)",
                 flush=True,
             )
@@ -145,7 +145,7 @@ def main():
     try:
         print(
             "[run] Experiment B: steps 1-2 execute 40/48 blocks; "
-            "step 3 executes 48/48",
+            "steps 3-4 execute 48/48",
             flush=True,
         )
         result = pipeline(
@@ -162,13 +162,13 @@ def main():
         t2v_module.execute_block = original_execute_block
 
     elapsed = round(time.perf_counter() - started, 3)
-    if skip_state["step"] != 3:
-        raise RuntimeError(f"expected_3_steps_got:{skip_state['step']}")
+    if skip_state["step"] != 4:
+        raise RuntimeError(f"expected_4_steps_got:{skip_state['step']}")
     if skip_state["executed"] != EXPECTED_EXECUTED_PER_STEP:
         raise RuntimeError(f"executed_block_counts_invalid:{skip_state['executed']}")
-    if skip_state["skipped"] != [sorted(SKIPPED_BLOCKS), sorted(SKIPPED_BLOCKS), []]:
+    if skip_state["skipped"] != [sorted(SKIPPED_BLOCKS), sorted(SKIPPED_BLOCKS), [], []]:
         raise RuntimeError(f"skipped_block_pattern_invalid:{skip_state['skipped']}")
-    if len(skip_state["step_seconds"]) != 3:
+    if len(skip_state["step_seconds"]) != 4:
         raise RuntimeError("step_timing_incomplete")
 
     if result.get("status") != "ok":
@@ -180,13 +180,13 @@ def main():
         raise RuntimeError("conditioning_worker_lifecycle_invalid")
     if not conditioning.get("llama_cpp_absent_in_transformer_process"):
         raise RuntimeError("llama_cpp_leaked_into_transformer_process")
-    if result["sampler"]["steps"] != 3:
+    if result["sampler"]["steps"] != 4:
         raise RuntimeError("sampler_did_not_run_three_steps")
     if not result["sampler"]["all_steps_finite"] or not result[
         "sampler"
     ]["all_steps_updated_both_modalities"]:
         raise RuntimeError("sampler_validation_failed")
-    if result["block_step_pairs_completed"] != 144:
+    if result["block_step_pairs_completed"] != 192:
         raise RuntimeError("production_block_loop_pair_count_invalid")
 
     media = result.get("media")
@@ -227,9 +227,9 @@ def main():
 
     print(json.dumps({
         "status": "ok",
-        "test": "t2v_early_step_block_skip_experiment_b",
+        "test": "t2v_early_step_block_skip_experiment_b_4step",
         "conditioning_source": "pipeline_owned_real_gemma_gguf_and_connector",
-        "sampler_steps": 3,
+        "sampler_steps": 4,
         "blocks_per_step": {
             "step_1_executed": skip_state["executed"][0],
             "step_1_skipped": skip_state["skipped"][0],
@@ -237,6 +237,8 @@ def main():
             "step_2_skipped": skip_state["skipped"][1],
             "step_3_executed": skip_state["executed"][2],
             "step_3_skipped": skip_state["skipped"][2],
+            "step_4_executed": skip_state["executed"][3],
+            "step_4_skipped": skip_state["skipped"][3],
         },
         "skipped_block_indices_zero_based": sorted(SKIPPED_BLOCKS),
         "per_step_seconds": skip_state["step_seconds"],
